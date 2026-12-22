@@ -29,9 +29,9 @@ internal class PoseFrameBuffer {
         true
     }
 
-    /** Stop atomically with respect to frame appends and return an immutable snapshot. */
+    /** Stop atomically with respect to frame appends and hand over the frames, keeping none. */
     fun stop(): List<PoseFrame> = synchronized(lock) {
         recording = false
-        frames.toList()
+        frames.toList().also { frames.clear() }
     }
 }

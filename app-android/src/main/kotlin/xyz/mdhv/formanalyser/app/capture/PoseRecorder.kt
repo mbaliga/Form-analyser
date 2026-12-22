@@ -57,6 +57,10 @@ class PoseRecorder(
     private val _liveTracking = MutableStateFlow(false)
     val liveTracking: StateFlow<Boolean> = _liveTracking
 
+    /** The newest frame with a body in it, for telling the athlete whether they are fully in view. */
+    private val _liveFrame = MutableStateFlow<PoseFrame?>(null)
+    val liveFrame: StateFlow<PoseFrame?> = _liveFrame
+
     /** Live bow-arm angle (deg) for an in-the-moment form readout, or null when no pose. */
     private val _liveBowArmAngle = MutableStateFlow<Double?>(null)
     val liveBowArmAngle: StateFlow<Double?> = _liveBowArmAngle
@@ -85,6 +89,7 @@ class PoseRecorder(
             val poses = result.landmarks()
             if (poses.isEmpty()) {
                 _liveTracking.value = false
+                _liveFrame.value = null
                 return
             }
             // Landmarks come back in the raw buffer's orientation, whatever rotation was requested.
@@ -93,6 +98,7 @@ class PoseRecorder(
             )
             val frame = poses[0].toPoseFrame(image.imageInfo.timestamp, upright)
             _liveTracking.value = true
+            _liveFrame.value = frame
             _liveBowArmAngle.value = Geometry.angleDeg(
                 frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist],
             )
