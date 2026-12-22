@@ -1,7 +1,7 @@
 package xyz.mdhv.formanalyser.coach
 
-import xyz.mdhv.formanalyser.wellness.AcwrZone
 import xyz.mdhv.formanalyser.wellness.InjurySummary
+import xyz.mdhv.formanalyser.wellness.LoadRatio
 import xyz.mdhv.formanalyser.wellness.PrivacyClass
 import xyz.mdhv.formanalyser.wellness.ReadinessLevel
 import xyz.mdhv.formanalyser.wellness.StreakState
@@ -15,6 +15,9 @@ data class ShotLoadSummary(
 ) {
     val avgShotsPerSession7d: Int get() = if (sessions7d == 0) 0 else shots7d / sessions7d
 }
+
+/** Time spent on one sport. Opponents, notes and results stay out of it. */
+data class PracticeSummary(val sport: String, val sessions28d: Int, val minutes28d: Int)
 
 /** The athlete's active bow setup, for tuning-aware coaching. */
 data class RigSummary(
@@ -49,8 +52,9 @@ data class CoachFacts(
     val readinessLevel: ReadinessLevel? = null,
     val readinessReasons: List<String> = emptyList(),
     val acwr: Double? = null,
-    val acwrZone: AcwrZone? = null,
     val load: ShotLoadSummary? = null,
+    /** One entry per sport with sessions in the last 28 days. */
+    val practice: List<PracticeSummary> = emptyList(),
     val streak: StreakState? = null,
     /** Active injuries as region+severity only (SHAREABLE per PrivacyRegistry: table `injury`). */
     val activeInjuries: List<InjurySummary> = emptyList(),
@@ -90,8 +94,7 @@ object Grounding {
             out += FactLine("readiness", text, PrivacyClass.SHAREABLE)
         }
         facts.acwr?.let { a ->
-            val zone = facts.acwrZone?.let { " [$it]" } ?: ""
-            out += FactLine("acwr", "ACWR: ${fmt2(a)}$zone", PrivacyClass.SHAREABLE)
+            out += FactLine("acwr", "ACWR: ${fmt2(a)} (${LoadRatio.phrase(a)}; not a measure of injury risk)", PrivacyClass.SHAREABLE)
         }
         facts.load?.let { l ->
             out += FactLine(
@@ -101,6 +104,10 @@ object Grounding {
                     "avg ${l.avgShotsPerSession7d} shots/session)",
                 PrivacyClass.SHAREABLE,
             )
+        }
+        if (facts.practice.isNotEmpty()) {
+            val text = facts.practice.joinToString("; ") { "${it.sport} ${it.sessions28d} sessions / ${it.minutes28d} min" }
+            out += FactLine("practice", "Practice in 28d: $text", PrivacyClass.SHAREABLE)
         }
         facts.streak?.let { s ->
             val prov = if (s.provisionalToday) ", today provisional" else ""

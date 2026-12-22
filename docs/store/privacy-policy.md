@@ -10,7 +10,7 @@
 
 **Last updated: 24 October 2026** [OWNER: set the date on which the hosted copy goes live.]
 
-Crocodyl is an archery form analyser and training log for Android (package `com.asoc.crocodyl`),
+Crocodyl is a training log and camera review for archery, fencing, Muay Thai and climbing, for Android (package `com.asoc.crocodyl`),
 made by [OWNER: legal name and postal address of the data controller]. This policy says exactly
 what the app does with data, including the two things that can move data off your phone, both of
 which you start yourself.
@@ -25,7 +25,7 @@ which you start yourself.
   <!-- C02: app-android/src/main/AndroidManifest.xml:30-32; app-android/src/main/res/xml/backup_rules.xml:4; app-android/src/main/res/xml/data_extraction_rules.xml:4-9 -->
 - **Data leaves your phone in two ways, and only because you ask:** the optional cloud AI coach,
   and a file you export or share. With no API key entered, the app makes no network request at all.
-  <!-- C03: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:148-152; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:114-117 -->
+  <!-- C03: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-154; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:114-117 -->
 - **Exports are signed, not encrypted.** Anyone who receives an export file can read it.
   <!-- C04: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:379-401 -->
 - **One Google library inside the app contains a usage-statistics reporter. Crocodyl switches it
@@ -45,16 +45,23 @@ Crocodyl watches you through the camera to estimate your pose.
 - What is stored from the analysis is derived data: joint angles, timings and the scores computed
   from them, not imagery. <!-- C09: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Entities.kt:63-70; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ArcheryAnalyzer.kt:26-36 -->
 - **Raw video is off by default.** Only if you switch on "Keep raw video" in Settings → Capture does
-  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:346-352; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:443-445 -->
+  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:347-353; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:443-445 -->
 - That file is written without sound to the app's own storage area (the Movies folder inside the
   app's external files directory, or the app's private files if that is unavailable).
   <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:383-396; app-android/src/main/AndroidManifest.xml:6-18 -->
 - You choose how long clips are kept: forever (the default), 30 days or 7 days. Expired clips are
-  removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39-41; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:353-362; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:110-118 -->
+  removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39-41; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:354-363; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:110-118 -->
 - You can delete a clip yourself from the Review screen at any time.
   <!-- C13: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ReviewScreen.kt:100; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:384-393; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Repository.kt:108-113 -->
 - Raw video is never included in an export and is never sent to an AI provider.
   <!-- C14: core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:28-29; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:879-880; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:56-62 -->
+- **Filming in fencing, Muay Thai and climbing never saves a picture or a video.** That screen has no
+  video recorder at all, whatever the raw-video setting says. The positions of your joints are held
+  in memory while you film, turned into a few numbers (for example, how many lunges), and dropped.
+  Only the numbers are saved, and only if you add them to the session.
+  <!-- C66: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseCamera.kt:19-22,55; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/sport/MovementReviewViewModel.kt:54-58; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseFrameBuffer.kt:32-36 -->
+- **Other people.** Crocodyl measures one body and does not recognise anyone. If someone else is in
+  the picture, please ask them first, and for anyone under 18, a parent or guardian too.
 - **End Scan** reads a photo of a target into memory so you can mark your arrows. Crocodyl does
   not save that photo and does not send it anywhere.
   <!-- C15: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/EndScanCapture.kt:19-24; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/components/EndScanPhoto.kt:67-72 -->
@@ -67,6 +74,7 @@ Crocodyl watches you through the camera to estimate your pose.
 | What | Where and how | How you remove it |
 |---|---|---|
 | Your profile, sessions, per-shot features, scores, plans, check-ins, injuries, pain and physio logs, medication list, and mood, life-event and cycle logs | One local database, `form-analyser.db`, in the app's private storage. <!-- C17: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppDatabase.kt:84,150; core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:21-60 --> | Delete items in the app (see below), or wipe everything. |
+| Fencing, Muay Thai, climbing and practice sessions: times, bouts, touches, rounds, climbs, effort, your notes, and an opponent's name if you type one | The same database. A session under way is also kept in the app's settings file until you save or discard it. <!-- C67: core-session/src/main/kotlin/xyz/mdhv/crocodyl/session/SessionDocument.kt:11-22,26-51; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:73-76 --> | Delete the session, or wipe everything. |
 | Documents you add (reports, photos) | Encrypted with AES-256-GCM streaming encryption (Tink) in the app's private `vault` folder; the key is wrapped by the Android Keystore. <!-- C18: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/vault/Vault.kt:14-17,26-35,41-66 --> A readable copy exists in the app's cache only while you view a document, and is removed when you press Close in the viewer, when you reset the app's data, and the next time the app starts (leaving the viewer with the back gesture does not remove it until then). <!-- C19: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/vault/Vault.kt:76-102,121-133; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:629-633; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/MainActivity.kt:110 --> | Delete, then erase permanently (see below), or wipe everything. |
 | Your AI provider API keys (if you enter any) | Encrypted with AES-256-GCM (Tink) under a key wrapped by the Android Keystore, in a private preferences file. <!-- C20: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/KeyVault.kt:23-36,41-49,67-72 --> | "Remove" on the key in Settings → AI coach, or wipe everything. <!-- C20b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/KeyVault.kt:61-63; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:103-107 --> |
 | Preferences | Your chosen coach model, the coach privacy switches, the location of an imported model, and a counter of coach requests and tokens per model (never prompt or answer text), plus ordinary app settings. <!-- C21: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/AiSettings.kt:30-36,63-69,82-88; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:17-31 --> | Wipe everything. |
@@ -78,13 +86,13 @@ Crocodyl watches you through the camera to estimate your pose.
 **What "delete" means.** Deleting a session, scorecard, check-in, pain entry, injury or document
 hides it: it leaves your lists, your trends and your exports, but stays on your phone under
 Settings → Data → Recently deleted until you restore it.
-<!-- C25: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SettingsViewModel.kt:58-78; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:459-473; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:881-887 -->
+<!-- C25: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SettingsViewModel.kt:58-78; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:460-474; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:881-887 -->
 A deleted document can then be erased permanently, which removes its encrypted file, after a second
 confirmation.
-<!-- C26: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:479-501; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/DocumentRetraction.kt:14-36 -->
+<!-- C26: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:480-502; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/DocumentRetraction.kt:14-36 -->
 **Settings → Data → Wipe everything** (you must type WIPE) erases the database, the documents,
 your API keys, imported models, raw video, caches, preferences and the Keystore keys.
-<!-- C27: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppDataReset.kt:17,32-88; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:536-560 -->
+<!-- C27: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppDataReset.kt:17,32-88; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:537-561 -->
 
 [OWNER: state what happens to Crocodyl's data and to any raw-video clips when the app is
 uninstalled, and the retention promise you want to make.]
@@ -94,32 +102,32 @@ uninstalled, and the retention promise you want to make.]
 ### 1. The optional AI coach
 
 Crocodyl has a built-in rule-based coach that works entirely on your phone with no key and no
-network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:44-46,134-136 --> You can also use a cloud AI coach (Anthropic, OpenAI, Google or DeepSeek), or an AI model that runs on your phone.
+network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:46-48,136-138 --> You can also use a cloud AI coach (Anthropic, OpenAI, Google or DeepSeek), or an AI model that runs on your phone.
 
 - **Off until you switch it on.** The cloud coach needs your own API key for a provider you choose.
   With no key stored for the chosen model, tapping a coach task stops before any call is made.
-  <!-- C29: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/CloudLlmClients.kt:18-26; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:148-152; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:38-39 -->
+  <!-- C29: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/CloudLlmClients.kt:18-26; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-154; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:38-39 -->
 - **Only when you tap.** A request is sent only when you tap a coach task. Nothing is sent on
   launch or on a schedule: the coach request and the model check below are the only callers of the
   app's network code.
-  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:145; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:148-169; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:119 -->
+  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:145; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-171; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:119 -->
 - **Model check.** The "Check available models" button in Settings → AI coach asks the provider
   which models your key can reach. It sends only your API key, and only when you press it.
   <!-- C31: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:91,114-122; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:74-96; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:160-164 -->
 - **What is sent.** The model id, fixed coaching instructions, a fixed question for the task you
   tapped, and a factsheet built from your own logs: readiness level and reasons (which can reflect your check-in sleep, energy and soreness ratings), training-load
-  counts and the acute-to-chronic load ratio, streak, active injuries as body region and severity, your bow set-up (name, type, draw
+  counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, active injuries as body region and severity, your bow set-up (name, type, draw
   weight, draw length) and hours since your last check-in, depending on what you have logged.
-  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:49-59,84-128; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:300-325 -->
-- **What is never sent to a cloud provider.** The text of your mood notes and life events, and your cycle information, are
-  never included (a life event can only make the readiness reasons say "high-stress window"). <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-71; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:65-71 --> Your medications are included only while you have switched on "Include medications" on the coach screen; that switch is off by default.
+  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-135; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:306-331 -->
+- **What is never sent to a cloud provider.** The text of your mood notes and life events, your cycle information, opponents' names and session notes are
+  never included (a life event can only make the readiness reasons say "high-stress window"). <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-71; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:69-75 --> Your medications are included only while you have switched on "Include medications" on the coach screen; that switch is off by default.
   <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:69; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:72,126-145 -->
   Camera frames, video, photos and documents are never included, and there is no free-typed chat:
   the prompt is the fixed instructions, the factsheet and the fixed question.
   <!-- C35: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:3-6,56-67 -->
 - **You can see what was held back.** After each request the coach screen lists the facts that were
   not sent and why.
-  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:341-345; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:144-146 -->
+  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:341-345; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:146-148 -->
 - **On-device model.** If you import a model file and select it, the coach runs on your phone and
   makes no network request.
   <!-- C37: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:46,53-60; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:97-98 -->
@@ -152,6 +160,9 @@ maker runs no server and receives none of these requests.
   <!-- C44: core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ExportTier.kt:13-21; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:94-129 -->
 - Before you export, the screen lists what will leave the device and what stays.
   <!-- C45: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:131-156 -->
+- Your sport sessions are part of an export, including your notes and any opponent's name you typed.
+  Before you share one, check that the other person would not mind.
+  <!-- C68: core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:42 -->
 - Items you deleted, and the items that belonged to them, are left out.
   <!-- C46: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:877-888 -->
 - **An export is a zip of readable JSON files plus a manifest. The manifest is signed with your
@@ -208,7 +219,7 @@ licences.
 | Permission | Why |
 |---|---|
 | `CAMERA` | To see your form, to photograph a document for the vault and to photograph a target for End Scan. Camera frames are analysed on your device. The camera is optional: the app installs and works without one. <!-- C60: app-android/src/main/AndroidManifest.xml:6,11-14; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:101-103; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:261-273; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/EndScanScreen.kt:116-122 --> |
-| `VIBRATE` | Haptic cues, for example to confirm a recorded arrow. You can turn them off in Settings → Appearance. <!-- C61: app-android/src/main/AndroidManifest.xml:7-10; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/theme/HyleHaptics.kt:61-66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:402-409 --> |
+| `VIBRATE` | Haptic cues, for example to confirm a recorded arrow. You can turn them off in Settings → Appearance. <!-- C61: app-android/src/main/AndroidManifest.xml:7-10; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/theme/HyleHaptics.kt:61-66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:403-410 --> |
 | `INTERNET` | Only for the optional cloud AI coach and the manual model check described above. <!-- C62: app-android/src/main/AndroidManifest.xml:16-18; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66,115,172 --> |
 
 These three are the complete list. The app does not ask for location, contacts, the microphone,
@@ -221,8 +232,9 @@ something you are asked about.
 
 ## Not a medical device
 
-Crocodyl analyses sports form. It does not diagnose, treat or prevent any medical condition, and it
-is not for clinical decisions.
+Crocodyl records and measures sports training. It is not a medical device. It does not diagnose,
+treat, cure or prevent any medical condition, and it is not for clinical decisions. Ask a doctor or
+another qualified professional before you act on anything in it that concerns your health.
 
 ## Children
 

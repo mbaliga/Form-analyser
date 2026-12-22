@@ -22,6 +22,9 @@ secrets.properties
 release-signing.properties
 app-android/release.keystore
 
+# Python
+__pycache__/
+
 # IDE / OS junk
 .kotlin/
 .idea/

@@ -1,8 +1,10 @@
-# Crocodyl — Athlete Performance, Starting with Archery
+# Crocodyl: training log and camera review for four sports
 
 > **Product name: Crocodyl.** `form-analyser` is the historical repository/codename. The app ships as **Crocodyl**. See [`docs/naming.md`](docs/naming.md).
 
-Crocodyl is a **local-first athlete performance app**. Its first complete sport/discipline is **Olympic Recurve archery**.
+Crocodyl is a **local-first training app** for **archery, fencing (foil, épée, sabre), Muay Thai and climbing**.
+Archery is the deepest of the four. The other three share one session screen with a tool of their own
+(a bout scorer, a round timer, a climb log) and a short camera review.
 
 For Recurve, the product direction combines:
 
@@ -29,9 +31,8 @@ gates are recorded in [`docs/crocodyl/RELEASE_ACCEPTANCE_CHECKLIST.md`](docs/cro
 The implementation is **not equivalent to the full product blueprint yet**. Signed `.croc` exchange,
 the paid multi-athlete Coach workspace, static web viewer, fully validated automatic/live scoring,
 complete equipment intelligence, and the complete training/recovery system remain phased work. The
-The Fencing surface now includes a live manual two-fencer referee console as the next production slice;
-automatic camera adjudication and the community-directory ingestion/contribution system remain
-documented future work and are not part of the current Recurve release gate.
+camera does not judge fencing touches or right of way. Local Multiplayer and the community directory
+are shells with nothing behind them yet, so Home does not show them.
 
 See [`CROCODYL_STATUS.md`](CROCODYL_STATUS.md) for the implementation snapshot and [`docs/crocodyl/`](docs/crocodyl/) for the current product direction and execution plan.
 
@@ -41,9 +42,11 @@ See [`CROCODYL_STATUS.md`](CROCODYL_STATUS.md) for the implementation snapshot a
 form-analyser/
 ├── engine/              # sport-neutral Crocodyl analysis engine (pure Kotlin/JVM)
 ├── archery-module/      # Recurve pose/shot/form implementation over the SportModule seam
-├── fencing-module/      # Fencing (Sabre, Foil, Epee) sport module over the SportModule seam
-├── muaythai-module/     # Muay Thai training-journal sport module over the SportModule seam
-├── bouldering-module/   # Bouldering training-journal sport module over the SportModule seam
+├── fencing-module/      # Foil, épée and sabre: bout rules, clock and touches
+├── muaythai-module/     # Muay Thai: round timer and techniques
+├── bouldering-module/   # Climbing: grade scales, ascents and climb statistics
+├── core-session/        # one training session of any sport: parts, clock, saved document
+├── core-pose/           # body landmarks, geometry and the camera movement reviews
 ├── core-model/          # shared model types
 ├── core-equipment/      # equipment/tuning domain logic
 ├── core-wellness/       # wellness/readiness/privacy domain logic
@@ -87,9 +90,7 @@ Requires JDK 21. The Android app requires the Android toolchain and is built thr
 
 ## Launch focus
 
-The first product to prove is not “generic form analysis.” It is **Crocodyl for Recurve athletes**: a range-usable performance system where scoring, camera-based technique evidence, equipment context, training/recovery context and coach feedback can eventually be understood together without giving up local data ownership.
-
-## Licence
-
-No licence has been granted yet. See [LICENSING.md](LICENSING.md) for the intended licence
-(AGPL-3.0-or-later with a commercial exception) and what must happen before it is granted.
+The first release covers the four sports above. What was checked, what is missing and what only a
+person with a phone can check is in
+[`docs/crocodyl/LAUNCH_AUDIT_2026-12.md`](docs/crocodyl/LAUNCH_AUDIT_2026-12.md) and
+[`docs/crocodyl/DEVICE_CHECKS.md`](docs/crocodyl/DEVICE_CHECKS.md).

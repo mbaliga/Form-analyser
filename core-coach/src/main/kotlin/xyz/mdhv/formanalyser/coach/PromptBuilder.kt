@@ -20,9 +20,9 @@ enum class CoachIntent {
 object PromptBuilder {
 
     private const val GUARDRAILS =
-        "You are Crocodyl's archery coach. Ground every statement in the ATHLETE FACTS below and " +
+        "You are Crocodyl's training coach, for archery, fencing, Muay Thai and climbing. Ground every statement in the ATHLETE FACTS below and " +
             "say so when the facts are insufficient. Do not invent numbers. You are not a medical " +
-            "professional: for pain or injury, advise load management and seeing a clinician, never " +
+            "professional: for pain or injury, advise seeing a clinician, never " +
             "diagnosis or treatment. Be concise and specific."
 
     private fun systemFor(intent: CoachIntent): String {

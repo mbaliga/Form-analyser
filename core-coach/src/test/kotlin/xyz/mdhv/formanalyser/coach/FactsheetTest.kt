@@ -1,6 +1,5 @@
 package xyz.mdhv.formanalyser.coach
 
-import xyz.mdhv.formanalyser.wellness.AcwrZone
 import xyz.mdhv.formanalyser.wellness.InjurySummary
 import xyz.mdhv.formanalyser.wellness.PrivacyClass
 import xyz.mdhv.formanalyser.wellness.ReadinessLevel
@@ -17,7 +16,7 @@ class FactsheetTest {
             readinessLevel = ReadinessLevel.CAUTION,
             readinessReasons = listOf("Poor sleep"),
             acwr = 1.42,
-            acwrZone = AcwrZone.CAUTION,
+            practice = listOf(PracticeSummary("Fencing", 3, 240)),
             load = ShotLoadSummary(3, 240, 12, 900),
             streak = StreakState(7, 1, null, provisionalToday = true),
             activeInjuries = listOf(InjurySummary(listOf("lat_l"), 2)),
@@ -28,6 +27,7 @@ class FactsheetTest {
         assertEquals(a, b)
         assertTrue(a.contains("Readiness: CAUTION"))
         assertTrue(a.contains("ACWR: 1.42"))
+        assertTrue(a.contains("Fencing 3 sessions / 240 min"))
         assertTrue(a.contains("Rig: Recurve A"))
     }
 

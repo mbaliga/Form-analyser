@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.coach
 
+import kotlin.math.roundToInt
+import xyz.mdhv.formanalyser.wellness.LoadRatio
 import xyz.mdhv.formanalyser.wellness.WellnessConstants as K
 
 /** How loud an insight is. WARNING outranks ADVICE outranks INFO. */
@@ -29,41 +31,35 @@ object RuleCoach {
     fun insights(facts: CoachFacts): List<CoachInsight> {
         val out = ArrayList<CoachInsight>()
 
-        // 1. ACWR spike → deload.
+        // 1. More training than usual. Said as a fact, because no ratio is shown to be a safe limit.
         facts.acwr?.let { a ->
-            if (a > K.ACWR_CAUTION_HI) {
+            if (a > K.ACWR_SWEET_HI) {
                 out += CoachInsight(
-                    "acwr_spike",
-                    InsightSeverity.WARNING,
-                    "Acute load spike",
-                    "Your ACWR is ${fmt2(a)} (> ${K.ACWR_CAUTION_HI}). Deload for a few days — cut volume and keep intensity easy.",
-                )
-            } else if (a > K.ACWR_SWEET_HI) {
-                out += CoachInsight(
-                    "acwr_climbing",
+                    if (a > K.ACWR_CAUTION_HI) "acwr_spike" else "acwr_climbing",
                     InsightSeverity.ADVICE,
-                    "Load climbing",
-                    "Your ACWR is ${fmt2(a)}, above the sweet spot (${K.ACWR_SWEET_HI}). Hold volume steady rather than adding.",
+                    "More training than usual",
+                    "${LoadRatio.phrase(a)}, going by the last few weeks. Worth knowing when you plan the next few days.",
                 )
             }
         }
 
-        // 2. Injuries → protect the region. Severity>=3 is a warning, severity 2 is advice.
+        // 2. Injuries the athlete logged. The app cannot judge one, so it sends them to someone who can.
         facts.activeInjuries.filter { it.severity >= 3 }.forEach { inj ->
+            val where = inj.regions.joinToString(", ")
             out += CoachInsight(
                 "injury_protect_severe",
                 InsightSeverity.WARNING,
-                "Protect ${inj.regions.joinToString(", ")}",
-                "A severity-${inj.severity} injury is active. Avoid loading ${inj.regions.joinToString(", ")}; " +
-                    "train around it and consider seeing a clinician.",
+                "Severe injury: $where",
+                "You logged this as severe. Crocodyl cannot judge an injury, so ask a clinician before you train on it.",
             )
         }
         facts.activeInjuries.filter { it.severity == 2 }.forEach { inj ->
+            val where = inj.regions.joinToString(", ")
             out += CoachInsight(
                 "injury_protect",
                 InsightSeverity.ADVICE,
-                "Ease load on ${inj.regions.joinToString(", ")}",
-                "A moderate injury is active in ${inj.regions.joinToString(", ")}. Reduce load on that region and monitor it.",
+                "Injury: $where",
+                "You logged this as moderate. If it does not settle, or training makes it worse, ask a clinician.",
             )
         }
 
@@ -74,7 +70,7 @@ object RuleCoach {
                     "checkin_stale",
                     InsightSeverity.ADVICE,
                     "Log a check-in",
-                    "Your last check-in was ${fmt1(h)}h ago (> ${K.STALENESS_H}h). Log one for a truer readiness read.",
+                    "Your last check-in was ${daysAgo(h)}. Readiness only knows what you log.",
                 )
             }
         }
@@ -95,7 +91,8 @@ object RuleCoach {
         return out.sortedByDescending { it.severity.ordinal }
     }
 
-    // Locale.US: insight text must be identical across devices (see Grounding.fmt for rationale).
-    private fun fmt1(x: Double): String = String.format(java.util.Locale.US, "%.1f", x)
-    private fun fmt2(x: Double): String = String.format(java.util.Locale.US, "%.2f", x)
+    private fun daysAgo(hours: Double): String {
+        val days = (hours / 24).roundToInt().coerceAtLeast(1)
+        return if (days == 1) "about a day ago" else "about $days days ago"
+    }
 }

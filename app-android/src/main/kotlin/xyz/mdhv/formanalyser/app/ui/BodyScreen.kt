@@ -22,6 +22,7 @@ import xyz.mdhv.formanalyser.app.domain.*
 import xyz.mdhv.formanalyser.app.ui.components.*
 import xyz.mdhv.formanalyser.app.ui.theme.*
 import xyz.mdhv.formanalyser.body.BodyFace
+import xyz.mdhv.formanalyser.body.RegionIds
 
 private val PAIN_TAGS = listOf("sharp", "dull", "ache", "tingling", "stiff")
 
@@ -292,6 +293,12 @@ private fun BodyRegionPickerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** Swaps region ids inside a sentence ("Injury: lat_l") for the names people use. */
+internal fun plainRegions(text: String): String =
+    Regex("[a-z]+(?:_[a-z]+)+").replace(text) {
+        if (it.value in RegionIds.ALL) bodyRegionDisplayName(it.value).lowercase() else it.value
+    }
 
 internal fun bodyRegionDisplayName(regionId: String): String {
     val side = when {

@@ -267,7 +267,7 @@ private fun InsightCard(insight: CoachInsight) {
     ) {
         Text(glyph, color = color, fontWeight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(insight.title, color = Hyle.OnBackground, fontWeight = FontWeight.SemiBold)
+            Text(plainRegions(insight.title), color = Hyle.OnBackground, fontWeight = FontWeight.SemiBold)
             Text(
                 insight.detail,
                 color = Hyle.OnSurfaceDim,

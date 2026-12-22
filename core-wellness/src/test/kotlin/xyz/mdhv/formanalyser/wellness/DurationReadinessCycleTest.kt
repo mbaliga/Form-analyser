@@ -24,10 +24,23 @@ class DurationTest {
 class ReadinessTest {
     @Test fun cascadePrecedenceAndReasonAccumulation() {
         val r = Readiness.assess(ReadinessInput(acwr = 1.6, sleep = 1, sorenessRegionCount = 4))
-        assertEquals(ReadinessLevel.REST_ADVISED, r.level)          // acwr>1.5 wins the level
-        assertTrue(r.reasons.any { it.startsWith("High acute load") })
+        // More training than usual is worth weighing, but is not on its own a reason to rest.
+        assertEquals(ReadinessLevel.CAUTION, r.level)
+        assertTrue(r.reasons.any { it.startsWith("Training ") })
         assertTrue(r.reasons.contains("Poor sleep"))               // lower-section clauses still add reasons
         assertTrue(r.reasons.any { it.startsWith("Soreness in 4") })
+    }
+
+    @Test fun aHigherSectionSetsTheLevel() {
+        val r = Readiness.assess(ReadinessInput(acwr = 1.6, energy = 1))
+        assertEquals(ReadinessLevel.REST_ADVISED, r.level)
+        assertEquals(listOf("Very low energy", "Training 60% above your usual"), r.reasons)
+    }
+
+    @Test fun loadIsPutInPlainWords() {
+        assertEquals("Training 60% above your usual", LoadRatio.phrase(1.6))
+        assertEquals("Training about as much as usual", LoadRatio.phrase(1.05))
+        assertEquals("Training 40% below your usual", LoadRatio.phrase(0.6))
     }
 
     @Test fun lifeEventEmitsContextNotContent() {

@@ -11,10 +11,13 @@ class RuleCoachTest {
     private fun codes(facts: CoachFacts) = RuleCoach.insights(facts).map { it.code }
 
     @Test
-    fun `high acwr fires deload warning`() {
+    fun `far more training than usual is told as a fact, not a warning or an order`() {
         val c = codes(CoachFacts(acwr = 1.8))
         assertTrue("acwr_spike" in c)
-        assertEquals(InsightSeverity.WARNING, RuleCoach.insights(CoachFacts(acwr = 1.8)).first { it.code == "acwr_spike" }.severity)
+        val insight = RuleCoach.insights(CoachFacts(acwr = 1.8)).first { it.code == "acwr_spike" }
+        assertEquals(InsightSeverity.ADVICE, insight.severity)
+        assertTrue(insight.detail.startsWith("Training 80% above your usual"))
+        assertTrue(listOf("deload", "rest", "risk", "injur").none { it in insight.detail.lowercase() })
     }
 
     @Test
@@ -34,7 +37,8 @@ class RuleCoachTest {
         val insights = RuleCoach.insights(CoachFacts(activeInjuries = listOf(InjurySummary(listOf("rotator_cuff_r"), 3))))
         val i = insights.first { it.code == "injury_protect_severe" }
         assertEquals(InsightSeverity.WARNING, i.severity)
-        assertTrue(i.detail.contains("rotator_cuff_r"))
+        assertTrue(i.title.contains("rotator_cuff_r"))
+        assertTrue(i.detail.contains("clinician"))
     }
 
     @Test
@@ -66,8 +70,8 @@ class RuleCoachTest {
     @Test
     fun `insights are ordered by severity`() {
         val facts = CoachFacts(
-            acwr = 1.9, // WARNING
-            activeInjuries = listOf(InjurySummary(listOf("lat_l"), 2)), // ADVICE
+            acwr = 1.9, // ADVICE
+            activeInjuries = listOf(InjurySummary(listOf("lat_l"), 3)), // WARNING
             streak = StreakState(3, 0, null, provisionalToday = true), // INFO
         )
         val sev = RuleCoach.insights(facts).map { it.severity.ordinal }

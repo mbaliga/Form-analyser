@@ -76,6 +76,16 @@ class WellnessAssembler(private val repo: Repository) {
     suspend fun srpeAcwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
         Acwr.computeSrpe(dailyLoads(athleteId), today)
 
+    /**
+     * This week against the weeks before, or null until there is enough history. Arrows shot for
+     * people who mainly shoot; effort times minutes for everyone else, which counts every sport.
+     */
+    suspend fun loadRatio(athleteId: String, today: LocalDate = LocalDate.now()): Double? {
+        val loads = dailyLoads(athleteId)
+        fun AcwrSeries.settled() = if (warmupComplete) latest?.acwr else null
+        return Acwr.compute(loads, today).settled() ?: Acwr.computeSrpe(loads, today).settled()
+    }
+
     suspend fun streak(athleteId: String, plannedRestCsv: String, today: LocalDate = LocalDate.now()): StreakState {
         val sessions = repo.allSessions(athleteId)
         val sessionDays =
@@ -120,8 +130,7 @@ class WellnessAssembler(private val repo: Repository) {
 
     suspend fun readiness(athleteId: String, today: LocalDate = LocalDate.now(), nowMs: Long = System.currentTimeMillis()): ReadinessResult {
         val hiatus = repo.wellness.openHiatus() != null
-        val acwrSeries = acwr(athleteId, today)
-        val acwrVal = if (acwrSeries.warmupComplete) acwrSeries.latest?.acwr else null
+        val acwrVal = loadRatio(athleteId, today)
         val latest = repo.wellness.latestCheckin(athleteId)
         val soreness = latest?.let { repo.wellness.sorenessFor(it.id).size } ?: 0
         val lifeImpact = repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact }

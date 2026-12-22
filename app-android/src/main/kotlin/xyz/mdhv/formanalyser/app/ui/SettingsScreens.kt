@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import xyz.mdhv.formanalyser.app.BuildConfig
 import xyz.mdhv.formanalyser.app.domain.RigsViewModel
 import xyz.mdhv.formanalyser.app.domain.PoundageValidation
 import xyz.mdhv.formanalyser.app.domain.SettingsViewModel
@@ -573,12 +574,17 @@ internal const val THIRD_PARTY_NOTICES_ASSET = "licenses/THIRD_PARTY_NOTICES.md"
 fun SettingsAboutScreen(onLicences: () -> Unit) {
     Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("About", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
-        Text("Crocodyl 0.1.0", color = Hyle.OnBackground)
+        Text("Crocodyl ${BuildConfig.VERSION_NAME}", color = Hyle.OnBackground)
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
                 "analytics or tracking. Nothing leaves it unless you send it: the optional cloud AI " +
                 "coach contacts the provider you choose, with your own key, only when you ask it to, " +
                 "and an export goes only where you save or share it.",
+            color = Hyle.OnSurfaceDim,
+        )
+        Text(
+            "Crocodyl is not a medical device. It does not diagnose, treat, cure or prevent any medical condition. " +
+                "Ask a doctor or another qualified professional before you act on anything here about your health.",
             color = Hyle.OnSurfaceDim,
         )
         HyleListRow(
