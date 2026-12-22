@@ -37,4 +37,16 @@ class LoadModelTest {
         assertEquals(90.0 * 6.0, daily[0].srpeLoad, 1e-9)
         assertTrue(daily[0].complete)
     }
+
+    @Test fun trainingWithoutABowAddsEffortOnly() {
+        val day = LoadModel.dailyLoads(
+            listOf(
+                SessionLoad(d0, arrows = 60, sessionPoundageLbs = 40.0, durationMin = 60.0, rpe = 5.0),
+                SessionLoad(d0, arrows = null, sessionPoundageLbs = null, durationMin = 90.0, rpe = 7.0, usesBow = false),
+            )
+        ).single()
+        assertEquals(LoadModel.shotLoadKg(60, 40.0), day.shotLoad, 1e-9)
+        assertEquals(60 * 5.0 + 90 * 7.0, day.srpeLoad, 1e-9)
+        assertTrue(day.complete, "a fencing evening does not make the archery record incomplete")
+    }
 }

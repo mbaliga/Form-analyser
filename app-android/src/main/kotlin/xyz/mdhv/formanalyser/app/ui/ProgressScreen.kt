@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import xyz.mdhv.formanalyser.app.sport.SportSummary
+import xyz.mdhv.formanalyser.app.SportSessionActivity
 import xyz.mdhv.formanalyser.app.domain.ProgressViewModel
 import xyz.mdhv.formanalyser.app.ui.components.TimeTrendLine
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
@@ -28,6 +31,7 @@ import xyz.mdhv.formanalyser.athlete.*
 fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     val s by vm.state.collectAsState()
+    val context = LocalContext.current
     var goalOpen by rememberSaveable { mutableStateOf(false) }
     var planOpen by rememberSaveable { mutableStateOf(false) }
     var interventionOpen by rememberSaveable { mutableStateOf(false) }
@@ -47,9 +51,16 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard("Arrows · 28d", s.arrows28d.toString(), Modifier.weight(1f))
+                if (s.archer) MetricCard("Arrows · 28d", s.arrows28d.toString(), Modifier.weight(1f))
                 MetricCard("Sessions · 28d", s.sessions28d.toString(), Modifier.weight(1f))
             }
+        }
+        items(s.practice28d, key = { it.sport.id }) { p ->
+            HyleListRow(
+                p.sport.label,
+                subtitle = "${SportSummary.plural(p.sessions, "session")} / ${SportSummary.minutes(p.seconds)} in 28 days",
+                onClick = { context.startActivity(SportSessionActivity.intent(context, p.sport)) },
+            )
         }
         s.scoreTrend?.let { t ->
             item {
@@ -70,7 +81,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 }
             }
         }
-        if (s.scoreTrend == null) {
+        if (s.archer && s.scoreTrend == null) {
             item {
                 SectionCard("Score trend") {
                     Text("A complete scored round will establish your first baseline.")
@@ -101,7 +112,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 }
             }
         }
-        if (s.formTrend == null) {
+        if (s.archer && s.formTrend == null) {
             item {
                 SectionCard("Form repeatability") {
                     Text("No comparable capture series yet.")
@@ -139,7 +150,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                     (p.weeklyArrowTarget?.let { " · $it arrows/week" } ?: ""),
             )
         }
-        item {
+        if (s.archer) item {
             HyleSectionHeader("Equipment context")
             Text(
                 "Descriptive only: different rounds, weather and training states are confounders. This is not causal equipment attribution.",
@@ -153,7 +164,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 trailing = { Text("${"%.1f".format(r.averagePercent)}%") },
             )
         }
-        if (s.equipmentContext.isEmpty()) {
+        if (s.archer && s.equipmentContext.isEmpty()) {
             item {
                 Text(
                     "Log complete rounds with an active rig to compare descriptive equipment context.",

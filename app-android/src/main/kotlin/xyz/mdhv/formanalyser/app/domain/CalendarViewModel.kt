@@ -62,8 +62,10 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
             val m = _month.value
 
             val data = withContext(Dispatchers.IO) {
-                val sessions = repo.allSessions(athlete.id)
-                    .map { Instant.ofEpochMilli(it.startedAtEpochMs).atZone(zone).toLocalDate() }.toSet()
+                val sessions =
+                    (repo.allSessions(athlete.id).map { it.startedAtEpochMs } +
+                            repo.allSportSessions(athlete.id).map { it.startedAtEpochMs })
+                        .map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.toSet()
                 val rests = repo.wellness.allRestDays().map { LocalDate.parse(it.date) }.toSet()
                 val checkins = repo.wellness.checkinsSince(athlete.id, 0L)
                     .map { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }.toSet()

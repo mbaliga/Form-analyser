@@ -50,8 +50,14 @@
             android:exported="false"
             android:theme="@style/Theme.FormAnalyser" />
         <activity
+            android:name=".ArcheryPracticeActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.FormAnalyser" />
+        <activity
             android:name=".FencingActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.FormAnalyser" />
         <activity
             android:name=".MuayThaiActivity"

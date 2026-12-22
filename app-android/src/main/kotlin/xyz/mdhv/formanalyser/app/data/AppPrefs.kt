@@ -8,13 +8,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import xyz.mdhv.crocodyl.session.Sport
 
 private val Context.dataStore by preferencesDataStore(name = "crocodyl_prefs")
 
 /** App preferences (Phase 1 Appendix A). Athlete profile fields live in Room; these are app prefs. */
 class AppPrefs(private val context: Context) {
     private object Keys {
-        val ROLE = stringPreferencesKey("role")
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         val HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
@@ -26,9 +26,10 @@ class AppPrefs(private val context: Context) {
         val CYCLE_ENABLED = booleanPreferencesKey("cycle_enabled")
         val SORENESS_CHIPS = booleanPreferencesKey("soreness_chips")      // true = chips fallback, false = mini-atlas
         val PAIRED_SESSION_WALKTHROUGH_SEEN = booleanPreferencesKey("paired_session_walkthrough_seen")
+        val SPORTS = stringPreferencesKey("sports") // CSV of Sport.id
+        fun liveSession(sport: Sport) = stringPreferencesKey("live_session_${sport.id}")
     }
 
-    val role: Flow<String> = context.dataStore.data.map { it[Keys.ROLE] ?: "ARCHER" }
     val onboarded: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONBOARDED] ?: false }
     val reduceMotion: Flow<Boolean> = context.dataStore.data.map { it[Keys.REDUCE_MOTION] ?: false }
     val hapticStrength: Flow<String> = context.dataStore.data.map { it[Keys.HAPTIC_STRENGTH] ?: "MED" }
@@ -39,7 +40,6 @@ class AppPrefs(private val context: Context) {
     val rawVideoRetentionDays: Flow<Int> =
         context.dataStore.data.map { it[Keys.RAW_VIDEO_RETENTION_DAYS] ?: 0 }
 
-    suspend fun setRole(v: String) = context.dataStore.edit { it[Keys.ROLE] = v }
     suspend fun setOnboarded(v: Boolean) = context.dataStore.edit { it[Keys.ONBOARDED] = v }
     suspend fun setReduceMotion(v: Boolean) = context.dataStore.edit { it[Keys.REDUCE_MOTION] = v }
     suspend fun setHapticStrength(v: String) = context.dataStore.edit { it[Keys.HAPTIC_STRENGTH] = v }
@@ -59,6 +59,21 @@ class AppPrefs(private val context: Context) {
 
     val pairedSessionWalkthroughSeen: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.PAIRED_SESSION_WALKTHROUGH_SEEN] ?: false }
+
+    /** Sports to show first, in the order chosen. Existing installs were archery-only. */
+    val sports: Flow<List<Sport>> =
+        context.dataStore.data.map { prefs ->
+            prefs[Keys.SPORTS]?.split(',')?.mapNotNull(Sport::fromId)?.ifEmpty { null } ?: listOf(Sport.ARCHERY)
+        }
+
+    suspend fun setSports(v: List<Sport>) =
+        context.dataStore.edit { it[Keys.SPORTS] = v.distinct().joinToString(",") { s -> s.id } }
+
+    /** The session under way in each sport, so closing the app or a restart does not lose it. */
+    fun liveSession(sport: Sport): Flow<String?> = context.dataStore.data.map { it[Keys.liveSession(sport)] }
+
+    suspend fun setLiveSession(sport: Sport, json: String?) =
+        context.dataStore.edit { if (json == null) it.remove(Keys.liveSession(sport)) else it[Keys.liveSession(sport)] = json }
 
     suspend fun setPairedSessionWalkthroughSeen(v: Boolean) =
         context.dataStore.edit { it[Keys.PAIRED_SESSION_WALKTHROUGH_SEEN] = v }

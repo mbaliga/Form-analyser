@@ -15,6 +15,7 @@ class Repository internal constructor(private val db: AppDatabase) {
     private val rigs = db.rigDao()
     private val shots = db.shotDao()
     private val media = db.captureMediaDao()
+    private val sportSessions = db.sportSessionDao()
 
     /** Direct DAO access for the wellness (Phase 2) and body (Phase 3) layers — thin by design. */
     val wellness: WellnessDao = db.wellnessDao()
@@ -22,6 +23,15 @@ class Repository internal constructor(private val db: AppDatabase) {
 
     suspend fun allSessions(athleteId: String): List<SessionEntity> =
         sessions.allForAthlete(athleteId)
+
+    /** Sessions of every sport recorded in the session screen, newest first. */
+    suspend fun allSportSessions(athleteId: String): List<SportSessionEntity> =
+        sportSessions.allForAthlete(athleteId)
+
+    suspend fun retractedSportSessions(athleteId: String): List<SportSessionEntity> =
+        sportSessions.retractedForAthlete(athleteId)
+
+    suspend fun restoreSportSession(id: String) = sportSessions.restore(id)
 
     suspend fun shotCount(sessionId: String): Int = shots.countForSession(sessionId)
 

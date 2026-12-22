@@ -15,7 +15,13 @@ interface SportSessionDao {
         "SELECT * FROM sport_session WHERE athleteId = :athleteId AND sportId = :sportId " +
             "AND deletedAt IS NULL ORDER BY startedAtEpochMs DESC LIMIT :limit"
     )
-    fun recentForSport(athleteId: String, sportId: String, limit: Int = 20): Flow<List<SportSessionEntity>>
+    fun recentForSport(athleteId: String, sportId: String, limit: Int = 50): Flow<List<SportSessionEntity>>
+
+    @Query("SELECT * FROM sport_session WHERE athleteId = :athleteId AND deletedAt IS NULL ORDER BY startedAtEpochMs DESC")
+    suspend fun allForAthlete(athleteId: String): List<SportSessionEntity>
+
+    @Query("SELECT * FROM sport_session WHERE athleteId = :athleteId AND deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    suspend fun retractedForAthlete(athleteId: String): List<SportSessionEntity>
 
     @Query("UPDATE sport_session SET deletedAt = :at WHERE id = :id AND deletedAt IS NULL")
     suspend fun retract(id: String, at: Long)

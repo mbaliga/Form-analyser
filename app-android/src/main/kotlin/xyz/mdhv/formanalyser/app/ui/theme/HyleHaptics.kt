@@ -43,6 +43,8 @@ enum class HapticCue(val millis: Long) {
     UNDO(28),
     /** An end or a round closed out. */
     COMPLETE(45),
+    /** A round or period bell, to be felt through wraps or a glove. */
+    BELL(400),
 }
 
 /**

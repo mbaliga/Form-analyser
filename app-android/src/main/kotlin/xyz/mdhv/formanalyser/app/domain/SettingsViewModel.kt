@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.AppDataReset
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.DocumentRetraction
@@ -72,6 +73,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             PAIN,
             INJURY,
             DOCUMENT,
+            PRACTICE,
         }
     }
 
@@ -134,6 +136,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                                 "${it.mechanism.lowercase()} · severity ${it.severity}",
                             )
                         } +
+                        repo.retractedSportSessions(a.id).map {
+                            Retracted(
+                                it.id,
+                                Retracted.Kind.PRACTICE,
+                                Sport.fromId(it.sportId)?.label ?: "Training session",
+                                it.summary,
+                            )
+                        } +
                         repo.body.retractedDocuments(a.id).map {
                             Retracted(
                                 it.id,
@@ -157,6 +167,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     Retracted.Kind.PAIN -> repo.body.restorePainLog(item.id)
                     Retracted.Kind.INJURY -> repo.body.restoreInjury(item.id)
                     Retracted.Kind.DOCUMENT -> repo.body.restoreDocument(item.id)
+                    Retracted.Kind.PRACTICE -> repo.restoreSportSession(item.id)
                 }
             }
             loadRetracted()

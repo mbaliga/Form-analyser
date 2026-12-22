@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.ui.components.records
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 
@@ -20,6 +22,8 @@ data class QuickAddAction(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickAddSheet(
+    sports: List<Sport>,
+    onSport: (Sport) -> Unit,
     onDismiss: () -> Unit,
     onPractice: () -> Unit,
     onScore: () -> Unit,
@@ -30,27 +34,23 @@ fun QuickAddSheet(
     onEventOrNote: () -> Unit,
     onImport: () -> Unit,
 ) {
-    val actions =
-        listOf(
-            QuickAddAction("Quick Practice", "Form capture with remembered setup", onPractice),
-            QuickAddAction("Score a Round", "Numeric · plot · observer · End Scan review", onScore),
-            QuickAddAction("Unscored Arrows", "Training session without a scorecard", onPractice),
-            QuickAddAction("Plot an End", "Open scoring and switch to Plot", onScore),
-            QuickAddAction(
-                "Scan Target",
-                "Open End Scan review; detector requires range validation",
-                onScore,
-            ),
-            QuickAddAction("Wellness", "Optional check-in / body context", onWellness),
-            QuickAddAction("Rest", "Log rest context", onWellness),
-            QuickAddAction("Workout", "Log training context", onWellness),
-            QuickAddAction("Equipment Change", "Rig and tuning", onEquipment),
-            QuickAddAction("Plan Session", "Training plan", onPlan),
-            QuickAddAction("Goal", "Create or review goals", onGoal),
-            QuickAddAction("Event", "Competition / life / training event", onEventOrNote),
-            QuickAddAction("Note", "Add context without inventing a metric", onEventOrNote),
-            QuickAddAction("Import", "Portable import remains a validation gap", onImport),
-        )
+    val actions = buildList {
+        sports.filter { it != Sport.ARCHERY }.forEach { sport ->
+            add(QuickAddAction(sport.label, sport.records, { onSport(sport) }))
+        }
+        if (Sport.ARCHERY in sports) {
+            add(QuickAddAction("Film your form", "Uses the setup from last time", onPractice))
+            add(QuickAddAction("Score a round", "Type arrows, plot them, or photograph the end", onScore))
+            add(QuickAddAction("Archery practice", "Time the whole evening", { onSport(Sport.ARCHERY) }))
+            add(QuickAddAction("Equipment change", "Rig and tuning", onEquipment))
+        }
+        add(QuickAddAction("Wellness", "Sleep, energy, soreness", onWellness))
+        add(QuickAddAction("Rest day", "Keeps your rhythm going", onWellness))
+        add(QuickAddAction("Goal", "Set a target against your own history", onGoal))
+        add(QuickAddAction("Training plan", "What the next weeks are for", onPlan))
+        add(QuickAddAction("Event or note", "A competition, travel, a busy week", onEventOrNote))
+        add(QuickAddAction("Import", "Bring in a Crocodyl file", onImport))
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth()
@@ -59,7 +59,6 @@ fun QuickAddSheet(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("Quick Add", color = Hyle.OnBackground)
-            Text("Local actions · no account required", color = Hyle.OnSurfaceDim)
             actions.forEach { a ->
                 HyleListRow(
                     title = a.title,
