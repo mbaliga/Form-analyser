@@ -8,13 +8,18 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.*
+import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.athlete.*
 
 class ProgressViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
+    private val prefs = AppPrefs(app)
     private val scoring = ScoringRepository(app)
     private val features = AthleteFeatureRepository(app)
 
@@ -32,6 +37,8 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
     data class FormPoint(val atMs: Long, val stability: Double, val sessionId: String)
 
     data class GoalCard(val entity: GoalEntity, val progress: GoalProgress)
+
+    data class PracticeTotal(val sport: Sport, val sessions: Int, val seconds: Int)
 
     data class RoundPb(val roundName: String, val score: Int, val max: Int)
 
@@ -52,6 +59,9 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val formTrend: TrendSummary? = null,
         val arrows28d: Int = 0,
         val sessions28d: Int = 0,
+        /** Bow figures are only worth space when the athlete shoots. */
+        val archer: Boolean = true,
+        val practice28d: List<PracticeTotal> = emptyList(),
         val pbs: List<RoundPb> = emptyList(),
         val equipmentContext: List<RigScoreContext> = emptyList(),
         val goals: List<GoalCard> = emptyList(),
@@ -137,6 +147,12 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
             .forEach { s ->
                 volume += VolumePoint(s.completedAt ?: s.updatedAt, scoringArrowCount(s))
             }
+        // Filming or scoring during a timed archery practice is the same evening, not a second one.
+        val archeryTimes = formSessions.map { it.startedAtEpochMs } + scoreSessions.map { it.startedAt }
+        val practices = repo.allSportSessions(athlete.id).filterNot { p ->
+            p.sportId == Sport.ARCHERY.id &&
+                archeryTimes.any { it in p.startedAtEpochMs..(p.startedAtEpochMs + p.durationSeconds * 1000L) }
+        }
         val from28 = System.currentTimeMillis() - 28L * 86_400_000L
         val goals =
             features.goals().map { e ->
@@ -144,7 +160,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
                     e,
                     GoalEngine.evaluate(
                         e.toDefinition(),
-                        observationsFor(e, scoreSessions, scores, formSessions, form, volume),
+                        observationsFor(e, scoreSessions, scores, formSessions, form, volume, practices),
                     ),
                 )
             }
@@ -174,9 +190,10 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 .sortedByDescending { it.rounds }
+        val archer = Sport.ARCHERY in prefs.sports.first() || scores.isNotEmpty() || form.isNotEmpty()
         val missing = buildList {
-            if (scores.isEmpty()) add("Score a complete round to unlock score/PB trends")
-            if (form.size < 2) add("Record more form sessions to establish a stability trend")
+            if (archer && scores.isEmpty()) add("Score a complete round to unlock score/PB trends")
+            if (archer && form.size < 2) add("Record more form sessions to establish a stability trend")
             if (goals.isEmpty()) add("Add a goal to track a target against your own history")
         }
         return UiState(
@@ -205,8 +222,16 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
             (formSessions.map { it.id to it.startedAtEpochMs } +
                     scoreSessions
                         .filter { it.absorbedBy() == null }
-                        .map { it.id to (it.completedAt ?: it.updatedAt) })
+                        .map { it.id to (it.completedAt ?: it.updatedAt) } +
+                    practices.map { it.id to it.startedAtEpochMs })
                 .count { it.second >= from28 },
+            archer,
+            practices.filter { it.startedAtEpochMs >= from28 }
+                .groupBy { Sport.fromId(it.sportId) }
+                .mapNotNull { (sport, group) ->
+                    sport?.let { PracticeTotal(it, group.size, group.sumOf { s -> s.durationSeconds }) }
+                }
+                .sortedByDescending { it.seconds },
             pbs,
             equipment,
             goals,
@@ -223,6 +248,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         fs: List<SessionEntity>,
         fp: List<FormPoint>,
         v: List<VolumePoint>,
+        practices: List<SportSessionEntity>,
     ): List<MetricObservation> =
         when (GoalMetric.valueOf(g.metric)) {
             GoalMetric.ROUND_TOTAL ->
@@ -252,7 +278,8 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
                 val formIds = fs.mapTo(mutableSetOf()) { it.id }
                 fs.map { MetricObservation(it.startedAtEpochMs, 1.0, it.id) } +
                     ss.filter { it.linkedFormSessionId?.takeIf { id -> id in formIds } == null }
-                        .map { MetricObservation(it.completedAt ?: it.updatedAt, 1.0, it.id) }
+                        .map { MetricObservation(it.completedAt ?: it.updatedAt, 1.0, it.id) } +
+                    practices.map { MetricObservation(it.startedAtEpochMs, 1.0, it.id) }
             }
             GoalMetric.PHYSIO_ADHERENCE -> physioAdherenceObservation()
         }

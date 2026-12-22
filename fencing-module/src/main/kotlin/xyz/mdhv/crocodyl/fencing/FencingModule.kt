@@ -6,20 +6,91 @@ import xyz.mdhv.crocodyl.engine.sport.RepSegmenter
 import xyz.mdhv.crocodyl.engine.sport.ScoringRubric
 import xyz.mdhv.crocodyl.engine.sport.SportModule
 
-/** The three FIE weapons supported by the initial Fencing surface. */
+/**
+ * The three weapons, with the target and priority conventions of the FIE technical rules
+ * (t.77.1 foil, t.91 épée, t.97.1 sabre).
+ */
 enum class FencingWeapon(
     val id: String,
     val displayName: String,
     val targetSummary: String,
     val priorityRule: String,
     val equipmentSummary: String,
+    val actions: List<TouchAction>,
+    val zones: List<TouchZone>,
 ) {
-    SABRE("sabre", "Sabre", "Head, torso and arms", "Right of way", "Electric sabre, lamé jacket and conductive mask bib"),
-    FOIL("foil", "Foil", "Torso", "Right of way", "Electric foil, lamé jacket and conductive mask bib"),
-    EPEE("epee", "Epee", "Whole body", "First valid touch", "Electric epee and full-body scoring target"),
+    SABRE(
+        "sabre", "Sabre", "Everything above the hips except the hands", "Right of way",
+        "Electric sabre, conductive jacket, cuff and mask",
+        TouchAction.WITH_PRIORITY,
+        listOf(TouchZone.HEAD, TouchZone.CHEST, TouchZone.FLANK, TouchZone.ARM, TouchZone.BACK),
+    ),
+    FOIL(
+        "foil", "Foil", "Torso", "Right of way",
+        "Electric foil, lamé jacket and conductive mask bib",
+        TouchAction.WITH_PRIORITY,
+        listOf(TouchZone.CHEST, TouchZone.BELLY, TouchZone.FLANK, TouchZone.BACK),
+    ),
+    EPEE(
+        "epee", "Épée", "Whole body", "None: both can score at once",
+        "Electric épée, no conductive jacket",
+        TouchAction.WITHOUT_PRIORITY,
+        listOf(TouchZone.HAND, TouchZone.ARM, TouchZone.BODY, TouchZone.HEAD, TouchZone.LEG, TouchZone.FOOT),
+    ),
+    ;
+
+    /** Only épée scores both fencers on simultaneous hits (t.92). */
+    val allowsDouble: Boolean get() = this == EPEE
+
+    companion object {
+        fun fromId(id: String?): FencingWeapon? = entries.firstOrNull { it.id == id }
+    }
 }
 
-enum class FencerSide { LEFT, RIGHT }
+/** How a touch was scored, as the fencer or referee names it. Never inferred from video. */
+enum class TouchAction(val id: String, val label: String) {
+    ATTACK("attack", "Attack"),
+    ON_PREPARATION("on_preparation", "On preparation"),
+    RIPOSTE("riposte", "Riposte"),
+    COUNTER_ATTACK("counter_attack", "Counter-attack"),
+    REMISE("remise", "Remise"),
+    POINT_IN_LINE("point_in_line", "Point in line"),
+    ;
+
+    companion object {
+        val WITH_PRIORITY = entries.toList()
+        /** Preparation and point in line only matter where priority decides the touch. */
+        val WITHOUT_PRIORITY = listOf(ATTACK, COUNTER_ATTACK, RIPOSTE, REMISE)
+
+        fun fromId(id: String?): TouchAction? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class TouchZone(val id: String, val label: String) {
+    HAND("hand", "Hand"),
+    ARM("arm", "Arm"),
+    HEAD("head", "Head"),
+    CHEST("chest", "Chest"),
+    BELLY("belly", "Belly"),
+    FLANK("flank", "Flank"),
+    BACK("back", "Back"),
+    BODY("body", "Body"),
+    LEG("leg", "Leg"),
+    FOOT("foot", "Foot"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): TouchZone? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class FencerSide {
+    LEFT,
+    RIGHT,
+    ;
+
+    val other: FencerSide get() = if (this == LEFT) RIGHT else LEFT
+}
 
 /** A placeholder exchange produced by a future pose/video or piste-signal adapter. */
 data class FencingExchange(
@@ -28,106 +99,6 @@ data class FencingExchange(
     val features: FeatureVector = emptyMap(),
     val detectedPoint: FencerSide? = null,
 )
-
-/** Stable referee vocabulary. Computer vision must never silently invent a call. */
-enum class RefereeCall(val spoken: String) {
-    PRET("Prêt"),
-    ALLEZ("Allez"),
-    HALT("Halte"),
-    POINT_LEFT("Point — left fencer"),
-    POINT_RIGHT("Point — right fencer"),
-    NO_POINT("No point"),
-    DOUBLE_TOUCH("Double touch"),
-}
-
-enum class RefereePhase { READY, IN_PROGRESS, HALTED }
-
-data class RefereeMatchState(
-    val weapon: FencingWeapon,
-    val phase: RefereePhase,
-    val leftScore: Int,
-    val rightScore: Int,
-    val lastDecision: RefereeDecision?,
-    val history: List<RefereeDecision>,
-)
-
-data class RefereeDecision(
-    val call: RefereeCall,
-    val weapon: FencingWeapon,
-    val pointWinner: FencerSide? = null,
-    /** Nullable until a human referee or a validated signal model confirms the call. */
-    val confidence: Double? = null,
-    val provisional: Boolean = true,
-)
-
-/**
- * Deterministic referee-mode state machine. It is deliberately signal-agnostic: a future camera,
- * piste box or human tap can feed it, while the UI already has a stable call vocabulary.
- */
-class RefereeModeSession(val weapon: FencingWeapon) {
-    private var started = false
-    private var phase = RefereePhase.READY
-    private var leftScore = 0
-    private var rightScore = 0
-    private val history = mutableListOf<RefereeDecision>()
-
-    fun ready(): RefereeDecision {
-        started = false
-        phase = RefereePhase.READY
-        return record(RefereeDecision(RefereeCall.PRET, weapon))
-    }
-
-    fun start(): RefereeDecision {
-        started = true
-        phase = RefereePhase.IN_PROGRESS
-        return record(RefereeDecision(RefereeCall.ALLEZ, weapon))
-    }
-
-    fun halt(): RefereeDecision {
-        started = false
-        phase = RefereePhase.HALTED
-        return record(RefereeDecision(RefereeCall.HALT, weapon))
-    }
-
-    fun award(side: FencerSide, confidence: Double? = null): RefereeDecision {
-        check(started) { "A point cannot be awarded before Allez" }
-        require(confidence == null || confidence in 0.0..1.0) { "confidence must be 0..1" }
-        val decision = RefereeDecision(
-            call = if (side == FencerSide.LEFT) RefereeCall.POINT_LEFT else RefereeCall.POINT_RIGHT,
-            weapon = weapon,
-            pointWinner = side,
-            confidence = confidence,
-        )
-        if (side == FencerSide.LEFT) leftScore++ else rightScore++
-        started = false
-        phase = RefereePhase.HALTED
-        return record(decision)
-    }
-
-    fun undoLastPoint(): RefereeDecision? {
-        val index = history.indexOfLast { it.pointWinner != null }
-        if (index < 0) return null
-        val point = history.removeAt(index)
-        if (point.pointWinner == FencerSide.LEFT) leftScore-- else rightScore--
-        return point
-    }
-
-    fun reset() {
-        started = false
-        phase = RefereePhase.READY
-        leftScore = 0
-        rightScore = 0
-        history.clear()
-    }
-
-    fun snapshot(): RefereeMatchState =
-        RefereeMatchState(weapon, phase, leftScore, rightScore, history.lastOrNull(), history.toList())
-
-    private fun record(decision: RefereeDecision): RefereeDecision {
-        history += decision
-        return decision
-    }
-}
 
 object FencingModule : SportModule<List<FencingExchange>, FencingExchange> {
     override val sportId: String = "fencing"

@@ -1,0 +1,70 @@
+package xyz.mdhv.formanalyser.app.sport
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import xyz.mdhv.crocodyl.session.BoutRecord
+import xyz.mdhv.crocodyl.session.ClimbRecord
+import xyz.mdhv.crocodyl.session.RoundRecord
+import xyz.mdhv.crocodyl.session.SessionDocument
+import xyz.mdhv.crocodyl.session.SessionSegment
+import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.crocodyl.session.TouchRecord
+
+class SportSummaryTest {
+    private fun bout(id: String, winner: String?, fenced: Boolean = true, touches: List<TouchRecord> = emptyList()) =
+        BoutRecord(id, "epee", "pool", fenced, 5, 3, winner, touches = touches)
+
+    @Test
+    fun `fencing line counts only bouts that were fenced and decided`() {
+        val document = SessionDocument(bouts = listOf(bout("a", "me"), bout("b", "them"), bout("c", "me", fenced = false)))
+        assertEquals("2 bouts, 1 won / Épée", SportSummary.line(Sport.FENCING, document, 600))
+        assertEquals("1 bout / Épée", SportSummary.line(Sport.FENCING, SessionDocument(bouts = listOf(bout("a", null))), 600))
+        val refereed = SessionDocument(bouts = listOf(bout("c", "me", fenced = false)))
+        assertEquals("1 bout refereed / Épée", SportSummary.line(Sport.FENCING, refereed, 600))
+    }
+
+    @Test
+    fun `a session with only a warm-up falls back to the time`() {
+        assertEquals("Fencing / 10 min", SportSummary.line(Sport.FENCING, SessionDocument(), 600))
+        assertEquals("Archery / 1 h 05", SportSummary.line(Sport.ARCHERY, SessionDocument(), 3900))
+    }
+
+    @Test
+    fun `rounds and climbs are counted`() {
+        val rounds = SessionDocument(rounds = listOf(RoundRecord("pads", 180), RoundRecord("pads", 180), RoundRecord("sparring", 60)))
+        assertEquals("3 rounds / 7 min / Pads", SportSummary.line(Sport.MUAY_THAI, rounds, 900))
+        val climbs = SessionDocument(
+            climbs = listOf(
+                ClimbRecord("a", "boulder", "v_scale", "V3", attempts = 2, result = "sent"),
+                ClimbRecord("b", "boulder", "v_scale", "V5", attempts = 4, result = "not_sent"),
+            )
+        )
+        assertEquals("2 climbs, 1 sent / Hardest V3", SportSummary.line(Sport.CLIMBING, climbs, 900))
+    }
+
+    @Test
+    fun `an unnamed touch is not counted as any action`() {
+        val touches = listOf(TouchRecord("me", "riposte"), TouchRecord("me"), TouchRecord("them", "attack"), TouchRecord("me", "riposte"))
+        val bouts = listOf(bout("a", "me", touches = touches))
+        assertEquals(listOf("Riposte" to 2), SportSummary.actionsScored(bouts, "me"))
+        assertEquals(listOf("Attack" to 1), SportSummary.actionsScored(bouts, "them"))
+    }
+
+    @Test
+    fun `features never carry names`() {
+        val named = bout("a", "me").copy(opponent = "Someone")
+        val features = SportSummary.features(SessionDocument(segments = listOf(SessionSegment("main", 600)), bouts = listOf(named)))
+        assertEquals(600.0, features["segment_main_s"])
+        assertEquals(1.0, features["bouts_won"])
+        assertFalse(features.toString().contains("Someone"))
+    }
+
+    @Test
+    fun `a countdown shows zero only at the end`() {
+        assertEquals("3:00", SportSummary.countdown(180_000))
+        assertEquals("0:01", SportSummary.countdown(1))
+        assertEquals("0:00", SportSummary.countdown(0))
+        assertEquals("1:02:03", SportSummary.clock(3_723_000))
+    }
+}

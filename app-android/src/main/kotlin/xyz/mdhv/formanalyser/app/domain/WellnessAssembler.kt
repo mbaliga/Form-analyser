@@ -3,7 +3,9 @@ package xyz.mdhv.formanalyser.app.domain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.Repository
+import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.wellness.Acwr
 import xyz.mdhv.formanalyser.wellness.AcwrSeries
 import xyz.mdhv.formanalyser.wellness.DailyLoad
@@ -40,6 +42,7 @@ class WellnessAssembler(private val repo: Repository) {
 
     suspend fun dailyLoads(athleteId: String): List<DailyLoad> {
         val sessions = repo.allSessions(athleteId)
+        val practices = repo.allSportSessions(athleteId)
         val loads = sessions.map { s ->
             val arrows = s.arrowsActual ?: repo.shotCount(s.id).takeIf { it > 0 }
             val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }
@@ -48,11 +51,21 @@ class WellnessAssembler(private val repo: Repository) {
                 arrows = arrows,
                 sessionPoundageLbs = s.drawWeightLbs.takeIf { it > 0.0 },
                 durationMin = s.durationS?.let { it / 60.0 },
-                rpe = post?.rpe,
+                // Effort for this time is already in the practice it was filmed during.
+                rpe = post?.rpe.takeUnless { coveredByPractice(s.startedAtEpochMs, practices) },
             )
-        }
+        } + practices.map(::practiceLoad)
         return LoadModel.dailyLoads(loads)
     }
+
+    private fun practiceLoad(p: SportSessionEntity) = SessionLoad(
+        date = epochToDate(p.startedAtEpochMs),
+        arrows = null,
+        sessionPoundageLbs = null,
+        durationMin = p.durationSeconds / 60.0,
+        rpe = p.perceivedEffortRpe?.toDouble(),
+        usesBow = false,
+    )
 
     suspend fun acwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
         Acwr.compute(dailyLoads(athleteId), today)
@@ -65,7 +78,9 @@ class WellnessAssembler(private val repo: Repository) {
 
     suspend fun streak(athleteId: String, plannedRestCsv: String, today: LocalDate = LocalDate.now()): StreakState {
         val sessions = repo.allSessions(athleteId)
-        val sessionDays = sessions.map { epochToDate(it.startedAtEpochMs) }.toSet()
+        val sessionDays =
+            (sessions.map { it.startedAtEpochMs } + repo.allSportSessions(athleteId).map { it.startedAtEpochMs })
+                .map(::epochToDate).toSet()
         val restDays = repo.wellness.allRestDays().associateBy { LocalDate.parse(it.date) }
         val checkinDays = repo.wellness.checkinsSince(athleteId, 0L).map { epochToDate(it.ts) }.toSet()
         val hiatuses = repo.wellness.allHiatuses().map {
@@ -125,5 +140,14 @@ class WellnessAssembler(private val repo: Repository) {
                 activeInjuries = injuries,
             ),
         )
+    }
+
+    companion object {
+        /** True when a rated archery practice was running at [startedAtMs]. */
+        internal fun coveredByPractice(startedAtMs: Long, practices: List<SportSessionEntity>): Boolean =
+            practices.any {
+                it.sportId == Sport.ARCHERY.id && it.perceivedEffortRpe != null &&
+                    startedAtMs in it.startedAtEpochMs..(it.startedAtEpochMs + it.durationSeconds * 1000L)
+            }
     }
 }

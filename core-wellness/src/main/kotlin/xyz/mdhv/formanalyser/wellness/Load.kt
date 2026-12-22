@@ -14,6 +14,8 @@ data class SessionLoad(
     val athleteActivePoundageLbs: Double? = null,
     val durationMin: Double? = null,
     val rpe: Double? = null,
+    /** False for training with no bow. It adds effort load and says nothing about arrows. */
+    val usesBow: Boolean = true,
 )
 
 /** Aggregated load for one calendar day (device-local). [complete] is false if any session that
@@ -48,9 +50,10 @@ object LoadModel {
             var srpe = 0.0
             var complete = true
             for (s in day) {
+                if (s.durationMin != null && s.rpe != null) srpe += srpeLoad(s.durationMin, s.rpe)
+                if (!s.usesBow) continue
                 val lbs = resolvePoundageLbs(s)
                 if (lbs != null && s.arrows != null) shot += shotLoadKg(s.arrows, lbs) else complete = false
-                if (s.durationMin != null && s.rpe != null) srpe += srpeLoad(s.durationMin, s.rpe)
             }
             DailyLoad(date, shot, srpe, complete)
         }

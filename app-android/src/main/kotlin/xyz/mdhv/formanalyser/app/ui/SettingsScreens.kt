@@ -57,6 +57,7 @@ private fun Modifier.col() = fillMaxSize().padding(16.dp)
 @Composable
 fun SettingsRootScreen(
     onProfile: () -> Unit,
+    onSports: () -> Unit,
     onRigs: () -> Unit,
     onCapture: () -> Unit,
     onWellness: () -> Unit,
@@ -74,6 +75,7 @@ fun SettingsRootScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         HyleListRow("Profile & identity", onClick = onProfile)
+        HyleListRow("Sports", onClick = onSports)
         HyleListRow("Equipment (rigs)", onClick = onRigs)
         HyleListRow("Capture", onClick = onCapture)
         HyleListRow("Wellness & check-ins", onClick = onWellness)

@@ -1,0 +1,106 @@
+package xyz.mdhv.crocodyl.bouldering
+
+import xyz.mdhv.crocodyl.session.ClimbRecord
+
+/** How the climber is protected. Decides which grade systems and ascent styles make sense. */
+enum class ClimbDiscipline(val id: String, val label: String) {
+    BOULDER("boulder", "Boulder"),
+    TOP_ROPE("top_rope", "Top rope"),
+    LEAD("lead", "Lead"),
+    AUTO_BELAY("auto_belay", "Auto belay"),
+    ;
+
+    val roped: Boolean get() = this != BOULDER
+
+    val gradeScales: List<GradeScale>
+        get() = if (roped) listOf(GradeScale.FRENCH, GradeScale.YDS, GradeScale.OWN)
+        else listOf(GradeScale.V, GradeScale.FONT, GradeScale.OWN)
+
+    /** The styles a clean ascent can be claimed in. */
+    val ascents: List<Ascent>
+        get() = when (this) {
+            BOULDER -> listOf(Ascent.FLASH, Ascent.REDPOINT)
+            LEAD -> listOf(Ascent.ONSIGHT, Ascent.FLASH, Ascent.REDPOINT)
+            TOP_ROPE, AUTO_BELAY -> listOf(Ascent.CLEAN)
+        }
+
+    companion object {
+        fun fromId(id: String?): ClimbDiscipline? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class Ascent(val id: String, val label: String, val firstTry: Boolean) {
+    /** First try with no information about the route. */
+    ONSIGHT("onsight", "Onsight", true),
+    /** First try, having seen it climbed or been told about it. */
+    FLASH("flash", "Flash", true),
+    REDPOINT("redpoint", "After practice", false),
+    /** No falls or rests on the rope. */
+    CLEAN("clean", "Clean", false),
+    ;
+
+    companion object {
+        fun fromId(id: String?): Ascent? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * Grades in order within one system. Systems are never converted into each other: the published
+ * tables disagree, and a gym's own circuits fit none of them.
+ */
+enum class GradeScale(val id: String, val label: String, val grades: List<String>) {
+    V("v_scale", "V", listOf("VB") + (0..17).map { "V$it" }),
+    FONT(
+        "font", "Font",
+        listOf("3", "4", "4+", "5", "5+") + listOf("6", "7", "8").flatMap { n ->
+            listOf("A", "B", "C").flatMap { l -> listOf("$n$l", "$n$l+") }
+        } + "9A",
+    ),
+    FRENCH(
+        "french", "French",
+        listOf("3", "4a", "4b", "4c") + listOf("5", "6", "7", "8", "9").flatMap { n ->
+            listOf("a", "b", "c").flatMap { l -> listOf("$n$l", "$n$l+") }
+        }.dropLast(1),
+    ),
+    YDS(
+        "yds", "YDS",
+        (5..9).map { "5.$it" } + (10..15).flatMap { n -> listOf("a", "b", "c", "d").map { "5.$n$it" } },
+    ),
+    /** Colours, circuits, or any grade the user types. Has no order, so it has no hardest. */
+    OWN("custom", "Own", emptyList()),
+    ;
+
+    fun rank(grade: String): Int? = grades.indexOf(grade).takeIf { it >= 0 }
+
+    companion object {
+        fun fromId(id: String?): GradeScale? = entries.firstOrNull { it.id == id }
+    }
+}
+
+object ClimbStats {
+    /** Attempts and sends at one grade. */
+    data class GradeLine(val scale: GradeScale, val grade: String, val climbs: Int, val sent: Int, val attempts: Int)
+
+    /** The hardest climb sent on each scale. Boulders and ropes use different scales, so never mix. */
+    fun hardestSent(climbs: List<ClimbRecord>): Map<GradeScale, String> =
+        climbs.filter { it.result == "sent" }
+            .mapNotNull { c ->
+                val scale = GradeScale.fromId(c.gradeSystem) ?: return@mapNotNull null
+                scale.rank(c.grade)?.let { Triple(scale, c.grade, it) }
+            }
+            .groupBy { it.first }
+            .mapValues { (_, sent) -> sent.maxBy { it.third }.second }
+
+    /** One line per grade, hardest first within each scale; unordered grades by how often climbed. */
+    fun byGrade(climbs: List<ClimbRecord>): List<GradeLine> =
+        climbs.groupBy { (GradeScale.fromId(it.gradeSystem) ?: GradeScale.OWN) to it.grade }
+            .map { (key, group) ->
+                GradeLine(key.first, key.second, group.size, group.count { it.result == "sent" }, group.sumOf { it.attempts })
+            }
+            .sortedWith(
+                compareBy<GradeLine> { it.scale.ordinal }
+                    .thenByDescending { it.scale.rank(it.grade) ?: -1 }
+                    .thenByDescending { it.climbs }
+                    .thenBy { it.grade }
+            )
+}

@@ -8,6 +8,7 @@ repositories {
 
 dependencies {
     implementation(project(":engine"))
+    api(project(":core-session"))
     testImplementation(kotlin("test"))
 }
 

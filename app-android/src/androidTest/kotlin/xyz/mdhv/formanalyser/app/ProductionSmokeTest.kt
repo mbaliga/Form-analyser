@@ -45,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.ScoringRepository
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.AppDataReset
@@ -328,7 +329,7 @@ class ProductionSmokeTest {
                 scrollScreenUntilText(instrumentation, "Erase all data", forward = true)
                 clickTextEventually(instrumentation, "Erase all data")
 
-                assertTextEventually(instrumentation, "What do you do?", timeoutMs = 20_000)
+                assertTextEventually(instrumentation, "What do you train?", timeoutMs = 20_000)
                 val replacementDatabase = withContext(kotlinx.coroutines.Dispatchers.IO) {
                     AppDatabase.get(context).athleteDao().firstOrNull()
                 }
@@ -399,10 +400,10 @@ class ProductionSmokeTest {
             runBlocking { prefs.setOnboarded(false) }
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTextEventually(instrumentation, "CROCODYL  /  YOUR TRAINING SPACE")
-                assertTextEventually(instrumentation, "What do you do?")
-                assertTextEventually(instrumentation, "Archer")
-                assertTextEventually(instrumentation, "Coach")
-                assertTextEventually(instrumentation, "Both")
+                assertTextEventually(instrumentation, "What do you train?")
+                listOf("Archery", "Fencing", "Muay Thai", "Climbing").forEach {
+                    assertTextEventually(instrumentation, it)
+                }
             }
         } finally {
             runBlocking { prefs.setOnboarded(wasOnboarded) }
@@ -463,7 +464,7 @@ class ProductionSmokeTest {
                 clickBottomTabEventually(instrumentation, "Home")
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 clickBottomTabEventually(instrumentation, "Quick add")
-                assertTextEventually(instrumentation, "Local actions · no account required")
+                assertTextEventually(instrumentation, "Film your form")
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 clickBottomTabEventually(instrumentation, "Settings")
@@ -943,19 +944,57 @@ class ProductionSmokeTest {
         }
     }
 
+    /** A whole pool bout through the real screen: started, scored, survived a restart, and saved. */
     @Test
-    fun sportAndDirectoryShellsLaunchWithoutProcessFailure() {
-        ActivityScenario.launch(FencingActivity::class.java).use { fencing ->
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            fencing.onActivity { activity -> assertTrue(activity.isFinishing.not()) }
-            assertTextEventually(instrumentation, "FENCING  /  THE PISTE")
-            assertTextEventually(instrumentation, "Read the moment.")
-            scrollForwardUntilText(instrumentation, "MANUAL REFEREE")
-            assertTextEventually(instrumentation, "MANUAL REFEREE")
-            scrollForwardUntilText(instrumentation, "Prêt")
-            assertTextEventually(instrumentation, "Prêt")
-            scrollForwardUntilText(instrumentation, "Allez")
-            assertTextEventually(instrumentation, "Allez")
+    fun fencingBoutIsScoredKeptThroughARestartAndSaved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = AppPrefs(context)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val dao = AppDatabase.get(context).sportSessionDao()
+        runBlocking {
+            prefs.setLiveSession(Sport.FENCING, null)
+            val athletes = AppDatabase.get(context).athleteDao()
+            if (athletes.firstOrNull() == null) athletes.upsert(AthleteEntity("bout-smoke", "Bout smoke", 70.0))
+        }
+        val athleteId = runBlocking { AppDatabase.get(context).athleteDao().firstOrNull()!!.id }
+        val before = runBlocking { dao.allForAthlete(athleteId) }.map { it.id }.toSet()
+        try {
+            ActivityScenario.launch(FencingActivity::class.java).use { scenario ->
+                clickTextEventually(instrumentation, "Bouts")
+                clickTextEventually(instrumentation, "Start session")
+                scrollForwardUntilText(instrumentation, "Start bout")
+                clickTextEventually(instrumentation, "Start bout")
+                clickTextEventually(instrumentation, "Allez")
+                clickTextEventually(instrumentation, "You +1")
+                assertTextEventually(instrumentation, "How it was scored")
+
+                scenario.recreate()
+                assertTextEventually(instrumentation, "How it was scored")
+                // The shortest part worth keeping is five seconds.
+                SystemClock.sleep(5_500)
+                clickTextEventually(instrumentation, "Finish")
+                scrollForwardUntilText(instrumentation, "Save session")
+                clickTextEventually(instrumentation, "Save session")
+                assertTextEventually(instrumentation, "Saved on this phone.")
+            }
+            val saved = runBlocking { dao.allForAthlete(athleteId) }.single { it.id !in before }
+            val bout = JSONObject(saved.detailsJson).getJSONArray("bouts").getJSONObject(0)
+            assertEquals(1, bout.getInt("myScore"))
+            assertEquals("me", bout.getString("winner"))
+            assertNull("Effort must stay empty when it was not given", saved.perceivedEffortRpe)
+        } finally {
+            runBlocking {
+                prefs.setLiveSession(Sport.FENCING, null)
+                dao.allForAthlete(athleteId).filter { it.id !in before }.forEach { dao.retract(it.id, 1L) }
+            }
+        }
+    }
+
+    @Test
+    fun everySportScreenLaunches() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        listOf(MuayThaiActivity::class.java, BoulderingActivity::class.java, ArcheryPracticeActivity::class.java).forEach {
+            ActivityScenario.launch(it).use { assertTextEventually(instrumentation, "Start session") }
         }
         ActivityScenario.launch(CommunityDirectoryActivity::class.java).use { directory ->
             directory.onActivity { activity -> assertTrue(activity.isFinishing.not()) }

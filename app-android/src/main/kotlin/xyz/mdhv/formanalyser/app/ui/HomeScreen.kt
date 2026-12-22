@@ -7,14 +7,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.data.SessionEntity
+import xyz.mdhv.formanalyser.app.data.SportSessionEntity
+import xyz.mdhv.formanalyser.app.sport.SportSummary
 import xyz.mdhv.formanalyser.app.domain.HomeViewModel
 import xyz.mdhv.formanalyser.app.ui.components.CrocodylHero
 import xyz.mdhv.formanalyser.app.ui.components.EquipmentAtelierCard
-import xyz.mdhv.formanalyser.app.ui.components.FencingStudiesCard
-import xyz.mdhv.formanalyser.app.ui.components.MuayThaiFacetCard
-import xyz.mdhv.formanalyser.app.ui.components.BoulderingFacetCard
-import xyz.mdhv.formanalyser.app.ui.components.CommunityDirectoryCard
-import xyz.mdhv.formanalyser.app.ui.components.PairedSessionCard
+import xyz.mdhv.formanalyser.app.ui.components.SportRow
 import xyz.mdhv.formanalyser.app.ui.theme.*
 
 @Composable
@@ -26,9 +28,12 @@ fun HomeScreen(
     onManageRigs: () -> Unit,
     onLog: () -> Unit,
     onCoach: () -> Unit,
-    onPairedSession: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { vm.load() }
+    // Sport sessions run in their own screen, so coming back has to pick up what was saved there.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
+    val sports = vm.sports.collectAsState().value ?: return
+    val running by vm.running.collectAsState()
+    val recentSport by vm.recentSport.collectAsState()
     val athlete by vm.athlete.collectAsState()
     val activeRig by vm.activeRig.collectAsState()
     val recent by vm.recent.collectAsState()
@@ -46,7 +51,7 @@ fun HomeScreen(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        if (Sport.ARCHERY in sports) item {
             val rigName = vm.rigLabel() ?: activeRig?.name ?: "No rig yet"
             CrocodylHero(
                 readinessLabel = readinessLabel,
@@ -61,49 +66,68 @@ fun HomeScreen(
                 onScore = onScore,
             )
         }
-        item {
-            HomeSectionLabel("YOUR PRACTICE")
+        else item {
+            val reason = readiness?.reasons?.firstOrNull()
+            Column(Modifier.padding(top = 20.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HomeSectionLabel("CROCODYL  /  ${sports.first().label.uppercase()}")
+                Text("Find your rhythm.", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
+                Text(reason?.let { "$readinessLabel / $it" } ?: readinessLabel, color = Hyle.OnSurfaceDim)
+                streak?.length?.takeIf { it > 0 }?.let { Text("$it day rhythm", color = Hyle.OnSurfaceDim) }
+            }
         }
+        sports.filter { it != Sport.ARCHERY }.forEach { sport ->
+            item(sport.id) { SportRow(sport, sport in running) }
+        }
+        item { HomeSectionLabel("YOUR PRACTICE") }
         item {
-            if (recent.isEmpty()) {
-                HyleListRow(
-                    "No sessions yet",
-                    subtitle = "Your first recorded end will show up here",
-                )
+            val rows = recent.map { it.startedAtEpochMs to PracticeRow.Filmed(it) } +
+                recentSport.map { it.startedAtEpochMs to PracticeRow.Played(it) }
+            if (rows.isEmpty()) {
+                Text("Your sessions will show up here.", color = Hyle.OnSurfaceDim)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recent.take(2).forEach { s ->
-                        HyleListRow(
-                            "Session · ${s.distanceMeters} m",
-                            subtitle = "Review session  →",
-                            onClick = { onOpenReview(s.id) },
-                        )
+                    rows.sortedByDescending { it.first }.take(4).forEach { (_, row) ->
+                        when (row) {
+                            is PracticeRow.Filmed -> HyleListRow(
+                                "Session · ${row.session.distanceMeters} m",
+                                subtitle = "Review session  >",
+                                onClick = { onOpenReview(row.session.id) },
+                            )
+                            is PracticeRow.Played -> HyleListRow(
+                                row.session.summary,
+                                subtitle = listOfNotNull(
+                                    Sport.fromId(row.session.sportId)?.label,
+                                    SportSummary.minutes(row.session.durationSeconds),
+                                ).joinToString(" / "),
+                            )
+                        }
                     }
                 }
             }
         }
-        item { HomeSectionLabel("EQUIPMENT ATELIER") }
-        item { EquipmentAtelierCard() }
-        item { HomeSectionLabel("EXPLORE OTHER DISCIPLINES") }
-        item { FencingStudiesCard() }
-        item { MuayThaiFacetCard() }
-        item { BoulderingFacetCard() }
-        item { HomeSectionLabel("TRAIN TOGETHER") }
-        item { PairedSessionCard(onClick = onPairedSession) }
-        item { CommunityDirectoryCard() }
+        if (Sport.ARCHERY in sports) {
+            item { SportRow(Sport.ARCHERY, Sport.ARCHERY in running, "Time a whole practice") }
+            item { HomeSectionLabel("EQUIPMENT ATELIER") }
+            item { EquipmentAtelierCard() }
+        }
         item {
             OutlinedButton(onClick = onLog, modifier = Modifier.fillMaxWidth()) {
-                Text("+ Log — wellness, rest, more")
+                Text("+ Log wellness, rest, more")
             }
         }
         item {
             HyleListRow(
                 "Coach",
-                subtitle = "What your data says — and ask a model over it",
+                subtitle = "What your own numbers say",
                 onClick = onCoach,
             )
         }
     }
+}
+
+private sealed interface PracticeRow {
+    data class Filmed(val session: SessionEntity) : PracticeRow
+    data class Played(val session: SportSessionEntity) : PracticeRow
 }
 
 @Composable

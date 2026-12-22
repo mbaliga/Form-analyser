@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.DatabaseRecoveryRequired
@@ -80,6 +81,7 @@ private object Routes {
     const val COACH = "coach"
     const val SETTINGS = "settings"
     const val S_PROFILE = "s_profile"
+    const val S_SPORTS = "s_sports"
     const val S_RIGS = "s_rigs"
     const val S_CAPTURE = "s_capture"
     const val S_APPEARANCE = "s_appearance"
@@ -338,6 +340,7 @@ private fun MainShell() {
     val wellnessVm: WellnessViewModel = viewModel()
     val calendarVm: CalendarViewModel = viewModel()
     val bodyVm: BodyViewModel = viewModel()
+    val sports by prefs.sports.collectAsState(initial = null)
     val cycle by prefs.cycleEnabled.collectAsState(initial = false)
     val injuries by homeVm.activeInjuryCount.collectAsState()
     val back by nav.currentBackStackEntryAsState()
@@ -387,7 +390,6 @@ private fun MainShell() {
                     { nav.navigate(Routes.S_RIGS) },
                     { nav.navigate(Routes.LOG) },
                     { nav.navigate(Routes.COACH) },
-                    { nav.navigate(Routes.PAIRED_SESSION) },
                 )
             }
             composable(Routes.PAIRED_SESSION) { PairedSessionScreen(prefs) { nav.popBackStack() } }
@@ -397,7 +399,9 @@ private fun MainShell() {
                 CoachScreen(vm) { nav.navigate(Routes.S_AI) }
             }
             composable(Routes.TRAIN) {
-                TrainSetupScreen(
+                val chosen = sports ?: return@composable
+                if (Sport.ARCHERY !in chosen) SportsScreen(chosen)
+                else TrainSetupScreen(
                     sessionVm,
                     { nav.navigate(Routes.CAPTURE) },
                     { nav.navigate(Routes.S_RIGS) },
@@ -449,6 +453,8 @@ private fun MainShell() {
     }
     if (quick)
         QuickAddSheet(
+            sports.orEmpty(),
+            { c.startActivity(SportSessionActivity.intent(c, it)) },
             { quick = false },
             { nav.navigate(Routes.TRAIN) },
             { nav.navigate(Routes.SCORE) },
@@ -470,6 +476,7 @@ private fun NavGraphBuilder.settingsGraph(
     composable(Routes.SETTINGS) {
         SettingsRootScreen(
             { nav.navigate(Routes.S_PROFILE) },
+            { nav.navigate(Routes.S_SPORTS) },
             { nav.navigate(Routes.S_RIGS) },
             { nav.navigate(Routes.S_CAPTURE) },
             { nav.navigate(Routes.S_WELLNESS) },
@@ -486,6 +493,10 @@ private fun NavGraphBuilder.settingsGraph(
     composable(Routes.S_EXPORT) {
         val vm: ExportViewModel = viewModel()
         ExportScreen(vm)
+    }
+    composable(Routes.S_SPORTS) {
+        val context = LocalContext.current
+        SettingsSportsScreen(remember(context) { AppPrefs(context) })
     }
     composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) }
     composable(Routes.S_RIGS) {
@@ -617,6 +628,7 @@ private fun detailTitle(r: String?): String =
         Routes.COACH -> "Coach"
         Routes.SETTINGS -> "Settings"
         Routes.S_PROFILE -> "Profile"
+        Routes.S_SPORTS -> "Sports"
         Routes.S_RIGS -> "Rigs"
         Routes.S_CAPTURE -> "Capture"
         Routes.S_APPEARANCE -> "Appearance"

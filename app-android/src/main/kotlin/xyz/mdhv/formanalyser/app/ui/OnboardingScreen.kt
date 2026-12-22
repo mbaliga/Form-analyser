@@ -39,8 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.domain.OnboardingStep
 import xyz.mdhv.formanalyser.app.domain.OnboardingViewModel
 import xyz.mdhv.formanalyser.app.domain.PoundageValidation
+import xyz.mdhv.formanalyser.app.sport.MultiChoices
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleAvatar
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
@@ -75,7 +78,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (s.step == 0) {
+        if (s.step == OnboardingStep.SPORTS) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
@@ -103,28 +106,30 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
         ) {
         // progress dots
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 0..s.lastStep) {
+            val at = s.steps.indexOf(s.step)
+            // One dot until the sports are chosen, since they decide how many questions follow.
+            for (i in if (s.sports.isEmpty()) listOf(0) else s.steps.indices) {
                 Box(
-                    Modifier.size(if (i == s.step) 10.dp else 7.dp).clip(CircleShape)
-                        .background(if (i <= s.step) Hyle.Accent else Hyle.SurfaceVariant),
+                    Modifier.size(if (i == at) 10.dp else 7.dp).clip(CircleShape)
+                        .background(if (i <= at) Hyle.Accent else Hyle.SurfaceVariant),
                 )
             }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (s.step) {
-                0 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OnboardingStep.SPORTS -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "CROCODYL  /  YOUR TRAINING SPACE",
                         color = Hyle.RadiumGreen,
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.4.sp,
                     )
-                    Title("What do you do?")
-                    HyleSegmented(listOf("ARCHER", "COACH", "BOTH"), s.role, { it.lowercase().replaceFirstChar(Char::uppercase) }) { vm.update { st -> st.copy(role = it) } }
-                    if (s.role != "ARCHER") Hint("The coach workspace arrives in a later build — everything for training yourself is ready now.")
+                    Title("What do you train?")
+                    MultiChoices(Sport.entries, s.sports, { it.label }) { sport -> vm.update { it.toggled(sport) } }
+                    Hint("Choose as many as you like. You can change this later in Settings.")
                 }
-                1 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OnboardingStep.NAME -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Title("Your name")
                     OutlinedTextField(
                         value = s.name, onValueChange = { v -> vm.update { it.copy(name = v.take(40)) } },
@@ -135,7 +140,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                         OutlinedButton(onClick = vm::shuffleAvatar) { Text("Shuffle avatar") }
                     }
                 }
-                2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OnboardingStep.DRAW_HAND -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Title("Which hand draws the string?")
                     HyleSegmented(
                         listOf(Handedness.RH, Handedness.LH), s.handedness,
@@ -143,7 +148,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                     ) { vm.update { st -> st.copy(handedness = it) } }
                     Hint("This is about your draw hand, not your writing hand. You can change it later, or override it for a single session.")
                 }
-                3 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OnboardingStep.DRAW_LENGTH -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Title("Draw length")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Switch(checked = s.drawLengthSet, onCheckedChange = { vm.update { st -> st.copy(drawLengthSet = it) } })
@@ -154,7 +159,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                     }
                     Hint("Best measured at full draw — nock groove to the grip pivot, plus 1¾″ (AMO). Skip if unsure.")
                 }
-                4 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OnboardingStep.BOW -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Title("Your bow")
                     OutlinedTextField(s.rigName, { v -> vm.update { it.copy(rigName = v.take(40)) } }, label = { Text("Rig name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     HyleSegmented(listOf(BowType.RECURVE, BowType.BAREBOW, BowType.COMPOUND), s.bowType, { it.name.lowercase().replaceFirstChar(Char::uppercase) }) { vm.update { st -> st.copy(bowType = it) } }
@@ -173,24 +178,22 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                         Hint("≈ ${"%.1f".format(est)} lbs on the fingers — convention estimate; limb bolts shift it ±10%. A measured value replaces this.")
                     }
                 }
-                5 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Title("One thing before you shoot")
-                    Hint("Crocodyl asks for the camera the first time you enter Train — it's how your form gets analyzed, entirely on this phone. Notifications come later, and every one defaults to off.")
-                }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Title("You're set")
-                    Hint("Tap Finish to start training.")
+                OnboardingStep.CAMERA -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Title("Filming is up to you")
+                    Hint(
+                        "Crocodyl asks for the camera the first time you film yourself, and works everything out on this phone."
+                    )
                 }
             }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (s.step > 0) OutlinedButton(onClick = vm::back, modifier = Modifier.weight(1f)) { Text("Back") }
+            if (s.step != OnboardingStep.SPORTS) OutlinedButton(onClick = vm::back, modifier = Modifier.weight(1f)) { Text("Back") }
             Button(
-                onClick = { if (s.step == s.lastStep) vm.commit(onDone) else vm.next() },
+                onClick = { if (s.isLast) vm.commit(onDone) else vm.next() },
                 enabled = s.canProceed,
                 modifier = Modifier.weight(1f),
-            ) { Text(if (s.step == s.lastStep) "Finish" else "Next") }
+            ) { Text(if (s.isLast) "Finish" else "Next") }
         }
         }
     }
