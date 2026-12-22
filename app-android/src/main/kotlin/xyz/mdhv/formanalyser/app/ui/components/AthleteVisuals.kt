@@ -328,14 +328,14 @@ fun ImprovementAreas(shots: List<ShotView>, modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.AutoMirrored.Filled.DirectionsRun, null, tint = Hyle.AccentBright)
                 Column {
-                    Text("Improvement areas", color = Hyle.OnBackground, style = MaterialTheme.typography.titleMedium)
-                    Text("Prioritised from this session—not a generic checklist.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
+                    Text("What varied most", color = Hyle.OnBackground, style = MaterialTheme.typography.titleMedium)
+                    Text("Counted from this session’s shots against your baseline.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (ranked.isEmpty()) {
                 Text(
-                    if (shots.isEmpty()) "Capture an end to reveal your highest-leverage form cues."
-                    else "Build your baseline to separate normal variation from a real correction.",
+                    if (shots.isEmpty()) "Capture an end to see which parts of your form move."
+                    else "Mark eight shots you were happy with as baseline first.",
                     color = Hyle.OnSurfaceDim,
                 )
             } else ranked.forEachIndexed { index, entry ->
@@ -361,17 +361,29 @@ fun ImprovementAreas(shots: List<ShotView>, modifier: Modifier = Modifier) {
     }
 }
 
-private fun improvementCue(feature: String): Pair<String, String> = when (feature) {
-    FormFeatureExtractor.BOW_ARM_ANGLE -> "Bow-arm line" to "Keep shoulder, elbow and wrist long through release."
-    FormFeatureExtractor.DRAW_ELBOW_ANGLE -> "Draw elbow" to "Bring the elbow into the arrow line at anchor."
-    FormFeatureExtractor.DRAW_ARM_TILT -> "Draw-side alignment" to "Keep the upper arm close to shoulder height."
-    FormFeatureExtractor.SHOULDER_TILT -> "Shoulder level" to "Set a quiet, level shoulder line before drawing."
-    FormFeatureExtractor.HEAD_LEAN -> "Head position" to "Bring the string to the face; avoid chasing it."
-    FormFeatureExtractor.SPINE_LEAN -> "Posture" to "Stack ribs over pelvis and stay tall through expansion."
-    FormFeatureExtractor.STANCE_WIDTH -> "Stance" to "Build a repeatable base near shoulder width."
-    FormFeatureExtractor.HOLD_DURATION_S -> "Hold rhythm" to "Keep the aiming window decisive and repeatable."
-    FormFeatureExtractor.DRAW_DURATION_S -> "Draw rhythm" to "Use one smooth tempo from set-up to anchor."
-    else -> feature.replace(Regex("([a-z])([A-Z])"), "$1 $2").replaceFirstChar(Char::uppercase) to "Repeat the next end and watch whether this signal settles."
+/** Readable name for a pose feature key. */
+internal fun featureLabel(feature: String): String = when (feature) {
+    FormFeatureExtractor.BOW_ARM_ANGLE -> "Bow-arm line"
+    FormFeatureExtractor.DRAW_ELBOW_ANGLE -> "Draw elbow"
+    FormFeatureExtractor.DRAW_ARM_TILT -> "Draw-side alignment"
+    FormFeatureExtractor.SHOULDER_TILT -> "Shoulder level"
+    FormFeatureExtractor.HEAD_LEAN -> "Head position"
+    FormFeatureExtractor.SPINE_LEAN -> "Posture"
+    FormFeatureExtractor.STANCE_WIDTH -> "Stance"
+    FormFeatureExtractor.HOLD_DURATION_S -> "Hold rhythm"
+    FormFeatureExtractor.DRAW_DURATION_S -> "Draw rhythm"
+    else -> feature.replace(Regex("([a-z])([A-Z])"), "$1 $2").replaceFirstChar(Char::uppercase)
 }
+
+/**
+ * What to look at, not what to do. A deviation says a shot differed from the archer's own baseline;
+ * it does not say in which direction the better shot lies, so the card must not prescribe one.
+ */
+private fun improvementCue(feature: String): Pair<String, String> =
+    featureLabel(feature) to when (feature) {
+        FormFeatureExtractor.HOLD_DURATION_S, FormFeatureExtractor.DRAW_DURATION_S ->
+            "Timing moved away from your baseline. Compare those shots with your baseline ones."
+        else -> "Moved away from your baseline. Compare those shots with your baseline ones."
+    }
 
 val ScoreActionIcon = Icons.Filled.TrackChanges

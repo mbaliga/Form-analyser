@@ -116,6 +116,32 @@ class FormFeatureTest {
     }
 }
 
+class FormVisibilityTest {
+    private val extractor = FormFeatureExtractor()
+
+    /** The clean hold with one joint reported as [visibility] in the first [frames] frames. */
+    private fun holdWith(joint: Int, visibility: Double, frames: Int): PoseShot {
+        val shot = PoseSynth.holdShot(PoseSynth.goodBodyPublic())
+        val altered = shot.window.frames.mapIndexed { i, f ->
+            if (i >= frames) f
+            else PoseFrame(f.tNanos, f.landmarks.mapIndexed { j, l -> if (j == joint) l.copy(visibility = visibility) else l })
+        }
+        return shot.copy(window = PoseSequence(altered, shot.window.fps))
+    }
+
+    @Test fun aHiddenJointLeavesItsFeaturesOutInsteadOfGuessing() {
+        val f = extractor.extract(holdWith(PoseLandmarks.RIGHT_ELBOW, 0.2, frames = 20))
+        assertTrue(FormFeatureExtractor.DRAW_ELBOW_ANGLE !in f)
+        assertTrue(FormFeatureExtractor.DRAW_ARM_TILT !in f)
+        assertTrue(FormFeatureExtractor.BOW_ARM_ANGLE in f, "the other arm was visible")
+    }
+
+    @Test fun aBriefDropoutDoesNotDiscardTheFeature() {
+        val f = extractor.extract(holdWith(PoseLandmarks.RIGHT_ELBOW, 0.2, frames = 6))
+        assertTrue(FormFeatureExtractor.DRAW_ELBOW_ANGLE in f)
+    }
+}
+
 class PoseEngineIntegrationTest {
     @Test fun baselineFromGoodFormFlagsPoorForm() {
         val extractor = FormFeatureExtractor()

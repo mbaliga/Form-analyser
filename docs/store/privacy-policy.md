@@ -37,11 +37,11 @@ which you start yourself.
 Crocodyl watches you through the camera to estimate your pose.
 
 - Every frame is analysed **on your phone**, in real time, by a pose model that is bundled inside
-  the app. <!-- C06: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:39-47,83 -->
+  the app. <!-- C06: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:40-48,84 -->
 - The model is never downloaded: it ships in the app, and the only network code in the app talks to
-  the AI providers listed below. <!-- C07: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:43,132; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66,115,172 -->
+  the AI providers listed below. <!-- C07: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:44,140; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66,115,172 -->
 - Each frame is analysed and released. The analysis does not save camera frames.
-  <!-- C08: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:68-103 -->
+  <!-- C08: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:69-109 -->
 - What is stored from the analysis is derived data: joint angles, timings and the scores computed
   from them, not imagery. <!-- C09: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Entities.kt:63-70; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ArcheryAnalyzer.kt:26-36 -->
 - **Raw video is off by default.** Only if you switch on "Keep raw video" in Settings → Capture does
