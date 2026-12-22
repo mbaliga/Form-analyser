@@ -464,7 +464,7 @@ class ProductionSmokeTest {
                 clickBottomTabEventually(instrumentation, "Home")
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 clickBottomTabEventually(instrumentation, "Quick add")
-                assertTextEventually(instrumentation, "Local actions · no account required")
+                assertTextEventually(instrumentation, "Film your form")
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 clickBottomTabEventually(instrumentation, "Settings")

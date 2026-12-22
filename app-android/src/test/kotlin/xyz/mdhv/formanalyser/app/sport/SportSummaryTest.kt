@@ -1,8 +1,8 @@
 package xyz.mdhv.formanalyser.app.sport
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
 import xyz.mdhv.crocodyl.session.BoutRecord
 import xyz.mdhv.crocodyl.session.ClimbRecord
 import xyz.mdhv.crocodyl.session.RoundRecord

@@ -1,9 +1,9 @@
 package xyz.mdhv.formanalyser.app.sport
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import xyz.mdhv.crocodyl.fencing.Bout
 import xyz.mdhv.crocodyl.fencing.BoutFormat
 import xyz.mdhv.crocodyl.fencing.FencerSide
