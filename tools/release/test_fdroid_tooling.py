@@ -116,6 +116,9 @@ class FdroidMetadataTest(unittest.TestCase):
         def normalise(text: str) -> str:
             return " ".join(text.replace("\u2022", "*").split())
 
+        for line in description.splitlines():
+            self.assertFalse(line.startswith("   "), f"fdroid lint rejects the leading space in {line!r}")
+
         copy = normalise(description)
         listing = (FASTLANE / "full_description.txt").read_text().strip()
         paragraphs = re.split(r"\n[ \t]*\n", listing)
