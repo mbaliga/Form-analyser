@@ -18,6 +18,7 @@ import xyz.mdhv.formanalyser.archery.pose.Landmark
 import xyz.mdhv.formanalyser.archery.pose.PoseFrame
 import xyz.mdhv.formanalyser.archery.pose.PoseLandmarks
 import xyz.mdhv.formanalyser.archery.pose.PoseSequence
+import xyz.mdhv.formanalyser.archery.pose.UprightProjection
 
 /**
  * Captures pose frames from CameraX [ImageProxy]s via MediaPipe Pose (BlazePose), accumulating
@@ -86,7 +87,11 @@ class PoseRecorder(
                 _liveTracking.value = false
                 return
             }
-            val frame = poses[0].toPoseFrame(image.imageInfo.timestamp)
+            // Landmarks come back in the raw buffer's orientation, whatever rotation was requested.
+            val upright = UprightProjection(
+                frameBitmap.width, frameBitmap.height, image.imageInfo.rotationDegrees,
+            )
+            val frame = poses[0].toPoseFrame(image.imageInfo.timestamp, upright)
             _liveTracking.value = true
             _liveBowArmAngle.value = Geometry.angleDeg(
                 frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist],
@@ -117,12 +122,15 @@ class PoseRecorder(
     private fun com.google.mediapipe.tasks.components.containers.NormalizedLandmark.toLandmark(): Landmark =
         Landmark(x().toDouble(), y().toDouble(), z().toDouble(), visibility().orElse(1.0f).toDouble())
 
-    private fun List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>.toPoseFrame(tNanos: Long): PoseFrame {
+    private fun List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>.toPoseFrame(
+        tNanos: Long,
+        upright: UprightProjection,
+    ): PoseFrame {
         // Pad/truncate defensively to the expected 33 landmarks.
         val list = if (size >= PoseLandmarks.COUNT) {
-            (0 until PoseLandmarks.COUNT).map { this[it].toLandmark() }
+            (0 until PoseLandmarks.COUNT).map { upright.project(this[it].toLandmark()) }
         } else {
-            (0 until PoseLandmarks.COUNT).map { if (it < size) this[it].toLandmark() else Landmark(0.0, 0.0, 0.0, 0.0) }
+            (0 until PoseLandmarks.COUNT).map { if (it < size) upright.project(this[it].toLandmark()) else Landmark(0.0, 0.0, 0.0, 0.0) }
         }
         return PoseFrame(tNanos, list)
     }

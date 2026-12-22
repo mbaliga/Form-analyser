@@ -92,7 +92,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 SectionCard("Form repeatability") {
                     Text("${"%.1f".format(t.lastValue)} / 100")
                     Text(
-                        "Transparent 1−CV repeatability across captured pose features; not a causal performance score.",
+                        "How little your measured form varied from shot to shot. It says nothing about whether the form is right.",
                         color = Hyle.OnSurfaceDim,
                     )
                     TimeTrendLine(

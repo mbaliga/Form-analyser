@@ -470,7 +470,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 val views =
                     entities.map { e ->
                         val f = ArcheryAnalyzer.featuresFromJson(e.featuresJson)
-                        val dev = if (model.isReady()) ArcheryAnalyzer.score(model, f) else null
+                        val dev = if (model.isReady()) ArcheryAnalyzer.score(model, f).takeIf { it.perFeature.isNotEmpty() } else null
                         ShotView(
                             e.id,
                             e.indexInSession,

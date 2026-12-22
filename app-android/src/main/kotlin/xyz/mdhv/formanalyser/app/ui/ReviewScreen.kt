@@ -40,6 +40,7 @@ import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.domain.ShotView
 import xyz.mdhv.formanalyser.app.ui.components.Scatter
 import xyz.mdhv.formanalyser.app.ui.components.TrendLine
+import xyz.mdhv.formanalyser.app.ui.components.featureLabel
 import xyz.mdhv.formanalyser.app.ui.components.ImprovementAreas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
@@ -103,19 +104,21 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
         }
 
         item {
-            SectionCard("Bow-arm trend (fatigue = downward slope)") {
+            SectionCard("Bow-arm angle through the session") {
                 TrendLine(
                     values =
                         shots
                             .sortedBy { it.index }
-                            .map { it.features[FormFeatureExtractor.BOW_ARM_ANGLE] ?: 0.0 },
+                            .mapNotNull { it.features[FormFeatureExtractor.BOW_ARM_ANGLE] },
                     minV = 90.0,
                     maxV = 180.0,
                 )
                 fatigue?.let {
                     Text(
-                        "Decay ${fmtPct(it.decayFraction)} across ${it.repCount} shots " +
-                            "(trend R²=${fmt(it.trendStrength, 2)})",
+                        if (it.repCount >= MIN_TREND_SHOTS && it.trendStrength >= MIN_TREND_R2)
+                            "The angle changed by ${fmtPct(-it.decayFraction)} across ${it.repCount} shots. " +
+                                "Tiredness is one possible reason; so is a deliberate change."
+                        else "No clear trend across ${it.repCount} shots.",
                         color = Hyle.OnSurfaceDim,
                     )
                 }
@@ -202,7 +205,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 private fun CorrelationRow(r: FeatureScoreRelation) {
     val trust = if (r.isTrustworthy()) "" else "  (thin data)"
     Text(
-        "${r.feature}: ${fmt(r.pointsPerUnit, 2)} pts/unit · r=${fmt(r.r, 2)} · n=${r.n}$trust",
+        "${featureLabel(r.feature)}: ${fmt(r.pointsPerUnit, 2)} pts/unit · r=${fmt(r.r, 2)} · n=${r.n}$trust",
         color = if (r.isTrustworthy()) Hyle.OnBackground else Hyle.OnSurfaceDim,
     )
 }
@@ -239,7 +242,7 @@ private fun ShotCard(
                 color = Hyle.OnSurfaceDim,
             )
             shot.topDeviationFeature?.let {
-                Text("biggest deviation: $it", color = Hyle.OnSurfaceDim)
+                Text("Furthest from your baseline: ${featureLabel(it).lowercase()}", color = Hyle.OnSurfaceDim)
             }
             if (onReplay != null && shot.drawStartS != null) {
                 Button(onClick = onReplay) {
@@ -270,6 +273,10 @@ private fun ShotCard(
         }
     }
 }
+
+/** A straight line through a handful of shots always has a slope; below these it is not a trend. */
+private const val MIN_TREND_SHOTS = 12
+private const val MIN_TREND_R2 = 0.3
 
 private fun fmt(d: Double?, digits: Int): String {
     if (d == null) return "—"
