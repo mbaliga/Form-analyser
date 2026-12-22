@@ -1,19 +1,19 @@
 package xyz.mdhv.formanalyser.app.sport
 
 import java.util.Locale
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
 import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.session.MovementReview
 
 class MovementTextTest {
     private val usual = Locale.getDefault()
 
-    @BeforeTest fun plainNumbers() = Locale.setDefault(Locale.US)
-    @AfterTest fun restore() = Locale.setDefault(usual)
+    @Before fun plainNumbers() = Locale.setDefault(Locale.US)
+    @After fun restore() = Locale.setDefault(usual)
 
     private fun review(vararg metrics: Pair<String, Double>) = MovementReview("footwork", 40, .9, mapOf(*metrics))
 
@@ -31,6 +31,6 @@ class MovementTextTest {
 
     @Test
     fun `every review says what it cannot see`() {
-        MovementKind.entries.forEach { assertTrue("cannot" in MovementText.limits(it), it.id) }
+        MovementKind.entries.forEach { assertTrue(it.id, "cannot" in MovementText.limits(it)) }
     }
 }
