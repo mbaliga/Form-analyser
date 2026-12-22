@@ -8,7 +8,6 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,10 +63,10 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val saved = LiveSession.decode(prefs.liveSession(sport).first())
             stateHolder.update { it.copy(ready = true, live = saved) }
-            loadHistory()
+            launch { loadHistory() }
             // Conflated: a burst of taps writes the last state, never an older one after it.
             var written = saved
-            stateHolder.drop(1).collect { s ->
+            stateHolder.collect { s ->
                 if (s.live != written) {
                     written = s.live
                     prefs.setLiveSession(sport, s.live?.let(LiveSession::encode))
