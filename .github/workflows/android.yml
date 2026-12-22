@@ -55,7 +55,10 @@ jobs:
       - name: Run JVM unit tests
         run: ./gradlew test --no-daemon
       - name: Run Android unit tests
-        run: ./gradlew :app-android:testDebugUnitTest :app-android:testReleaseUnitTest -PwithAndroid --no-daemon --console=plain 2>&1 | tee android-unit-tests.log
+        # Without the last line the step takes tee's exit code, and failing tests read as passed.
+        run: |
+          ./gradlew :app-android:testDebugUnitTest :app-android:testReleaseUnitTest -PwithAndroid --no-daemon --console=plain 2>&1 | tee android-unit-tests.log
+          exit "${PIPESTATUS[0]}"
       - name: Annotate Android unit test failure
         if: failure()
         run: |
