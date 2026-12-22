@@ -40,10 +40,12 @@ import java.util.Date
 import xyz.mdhv.crocodyl.bouldering.ClimbStats
 import xyz.mdhv.crocodyl.bouldering.GradeScale
 import xyz.mdhv.crocodyl.fencing.FencingWeapon
+import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.muaythai.MuayThaiRoundFocus
 import xyz.mdhv.crocodyl.muaythai.Technique
 import xyz.mdhv.crocodyl.session.BoutRecord
 import xyz.mdhv.crocodyl.session.ClimbRecord
+import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.crocodyl.session.RoundRecord
 import xyz.mdhv.crocodyl.session.SegmentKind
 import xyz.mdhv.crocodyl.session.SessionDocument
@@ -56,9 +58,16 @@ import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
     val vm: SportSessionViewModel = viewModel()
     val state by vm.state.collectAsState()
+    var filming by rememberSaveable { mutableStateOf(false) }
     var finishing by rememberSaveable { mutableStateOf(false) }
+    val kind = MovementText.kindFor(sport)
     LaunchedEffect(sport) { vm.open(sport) }
-    LaunchedEffect(state.live == null) { if (state.live == null && state.ready) finishing = false }
+    LaunchedEffect(state.live == null) {
+        if (state.live == null && state.ready) {
+            finishing = false
+            filming = false
+        }
+    }
     val live = state.live
     BackHandler(enabled = finishing && live != null) {
         finishing = false
@@ -85,7 +94,14 @@ fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
                         finishing = false
                         vm.keepGoing()
                     }
-                    else -> Live(vm, sport, live, state) {
+                    filming && kind != null -> MovementReviewScreen(
+                        kind,
+                        before = live.reviews.lastOrNull { it.kind == kind.id }
+                            ?: state.history.firstNotNullOfOrNull { p -> p.document.reviews.lastOrNull { it.kind == kind.id } },
+                        onKeep = vm::addReview,
+                        onClose = { filming = false },
+                    )
+                    else -> Live(vm, sport, live, state, onFilm = { filming = true }) {
                         vm.pauseToFinish()
                         finishing = true
                     }
@@ -156,7 +172,7 @@ private fun climbingLines(climbs: List<ClimbRecord>): List<Pair<String, String>>
     }
 
 @Composable
-private fun Fact(name: String, value: String) {
+internal fun Fact(name: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(name, color = Hyle.OnBackground, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(value, color = Hyle.OnSurfaceDim, modifier = Modifier.weight(1.4f), style = MaterialTheme.typography.bodyLarge)
@@ -166,7 +182,14 @@ private fun Fact(name: String, value: String) {
 // --- during a session ---
 
 @Composable
-private fun Live(vm: SportSessionViewModel, sport: Sport, live: LiveSession, state: SportSessionState, onFinish: () -> Unit) {
+private fun Live(
+    vm: SportSessionViewModel,
+    sport: Sport,
+    live: LiveSession,
+    state: SportSessionState,
+    onFilm: () -> Unit,
+    onFinish: () -> Unit,
+) {
     val now = rememberNow(!live.clock.isPaused)
     val total = SportSummary.clock(live.clock.totalMs(now))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +218,12 @@ private fun Live(vm: SportSessionViewModel, sport: Sport, live: LiveSession, sta
             QuietButton("Back to ${SegmentKind.MAIN.label(sport).lowercase()}") { vm.switchTo(SegmentKind.MAIN) }
         }
     }
+    val kind = MovementText.kindFor(sport)
+    if (kind != null && live.bout == null && live.timer == null && live.climb == null) {
+        QuietButton("Film ${MovementText.title(kind).lowercase()}", onClick = onFilm)
+    }
     Records(live.bouts, live.rounds, live.climbs)
+    live.reviews.forEach { FilmedReview(it) }
 }
 
 /** The parts of the evening in order. Tapping one moves to it. */
@@ -250,6 +278,15 @@ private fun Records(bouts: List<BoutRecord>, rounds: List<RoundRecord>, climbs: 
             }
             Fact(c.grade, "$result / ${SportSummary.plural(c.attempts, "attempt")}")
         }
+    }
+}
+
+@Composable
+private fun FilmedReview(review: MovementReview) {
+    val title = MovementKind.fromId(review.kind)?.let(MovementText::title) ?: review.kind
+    Column {
+        Label("$title, filmed for ${SportSummary.clock(review.seconds * 1000L)}")
+        ReviewLines(review)
     }
 }
 
@@ -348,6 +385,7 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
             Fact(s.segmentKind?.label(sport) ?: s.kind, SportSummary.minutes(s.durationS))
         }
         Records(document.bouts, document.rounds, document.climbs)
+        document.reviews.forEach { FilmedReview(it) }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
         QuietButton("Delete") { vm.delete(session) }
     }

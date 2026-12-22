@@ -34,7 +34,7 @@ class PoseFrameBufferTest {
         assertEquals(listOf(1L), snapshot.map { it.tNanos })
         assertFalse(buffer.appendIfCurrent(inFlightGeneration, frame(2)))
         assertEquals(listOf(1L), snapshot.map { it.tNanos })
-        assertEquals(listOf(1L), buffer.stop().map { it.tNanos })
+        assertTrue("Frames must not outlive the window that was handed over", buffer.stop().isEmpty())
     }
 
     @Test

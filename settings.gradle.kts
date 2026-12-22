@@ -42,6 +42,7 @@ include(":core-exchange")
 include(":core-scoring")
 include(":core-athlete")
 include(":core-session")
+include(":core-pose")
 if (startParameter.projectProperties.containsKey("withAndroid")) {
     include(":app-android")
 }

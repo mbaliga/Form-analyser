@@ -1,0 +1,192 @@
+package xyz.mdhv.formanalyser.app.sport
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import xyz.mdhv.crocodyl.movement.MovementKind
+import xyz.mdhv.crocodyl.session.MovementReview
+import xyz.mdhv.formanalyser.app.capture.PoseCamera
+import xyz.mdhv.formanalyser.app.capture.cameraPermissionRequiresSettings
+import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+
+/** Films one stretch, shows what was measured, and lets it be added to the session. */
+@Composable
+internal fun MovementReviewScreen(
+    kind: MovementKind,
+    before: MovementReview?,
+    onKeep: (MovementReview) -> Unit,
+    onClose: () -> Unit,
+) {
+    val vm: MovementReviewViewModel = viewModel()
+    val state by vm.state.collectAsState()
+    val close = {
+        vm.reset()
+        onClose()
+    }
+    BackHandler(onBack = close)
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Film  /  ${MovementText.title(kind)}", color = Hyle.OnBackground, style = MaterialTheme.typography.titleLarge)
+        when (val s = state) {
+            is FilmState.Done -> Result(kind, s, before, onAgain = vm::reset, onKeep = {
+                onKeep(it)
+                close()
+            }, onClose = close)
+            else -> CameraGate(close) { Filming(vm, kind, s, close) }
+        }
+    }
+}
+
+/** Shows [content] once the camera may be used, and otherwise the one step that gets there. */
+@Composable
+private fun CameraGate(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val hasCamera = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    fun allowed() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(allowed()) }
+    var blocked by rememberSaveable { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        blocked = cameraPermissionRequiresSettings(
+            requestCompleted = true,
+            granted = it,
+            shouldShowRationale = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true,
+        )
+    }
+    // Permission can be changed in the phone's settings while this screen waits.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = allowed() }
+    when {
+        !hasCamera -> Text("This device has no camera.", color = Hyle.OnSurfaceDim)
+        granted -> content()
+        blocked -> {
+            Text("The camera is blocked for Crocodyl in this phone's settings.", color = Hyle.OnSurfaceDim)
+            QuietButton("Open settings") {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                )
+            }
+        }
+        else -> {
+            Text("Crocodyl needs the camera to see how you move. No video is saved.", color = Hyle.OnSurfaceDim)
+            MainButton("Allow the camera", Modifier.fillMaxWidth()) { ask.launch(Manifest.permission.CAMERA) }
+        }
+    }
+    if (!hasCamera || !granted) QuietButton("Back", onClick = onClose)
+}
+
+@Composable
+private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: FilmState, onClose: () -> Unit) {
+    val frame by vm.recorder.liveFrame.collectAsState()
+    val bell = rememberBell()
+    val filming = state is FilmState.Filming
+    LaunchedEffect(filming) { if (filming) bell(Bell.START) }
+
+    if (!vm.recorder.isAvailable) {
+        Text("The part that finds the body could not start, so filming is not available.", color = Hyle.OnSurfaceDim)
+        QuietButton("Back", onClick = onClose)
+        return
+    }
+    if (state == FilmState.Idle) {
+        Label(MovementText.setUp(kind), MovementText.limits(kind))
+        Text(
+            "Nothing you film is saved, only the numbers. If anyone else is in the picture, ask them first. " +
+                "For someone under 18, ask a parent or guardian too.",
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    PoseCamera(vm.recorder, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(24.dp)))
+    val inView = frame?.let(kind::sees) == true
+    when (state) {
+        FilmState.Idle -> {
+            Text(if (inView) "You are fully in view" else "Step back until your whole body is in view", color = Hyle.OnSurfaceDim)
+            MainButton("Start in ${MovementReviewViewModel.LEAD_IN_S} seconds", Modifier.fillMaxWidth()) { vm.start(kind) }
+            QuietButton("Back", onClick = onClose)
+        }
+        is FilmState.GetReady -> Row {
+            BigFigure(state.secondsLeft.toString(), "Starting in ${state.secondsLeft}", Modifier.weight(1f))
+            QuietButton("Cancel") { vm.stop(kind) }
+        }
+        is FilmState.Filming -> {
+            val now = rememberNow(true)
+            val time = SportSummary.clock(now - state.startedAtMs)
+            Row {
+                BigFigure(time, "Filming for $time", Modifier.weight(1f))
+                MainButton("Stop") { vm.stop(kind) }
+            }
+            if (!inView) Text("Not all of you is in view", color = Hyle.OnSurfaceDim)
+        }
+        else -> Text("Measuring", color = Hyle.OnSurfaceDim)
+    }
+}
+
+@Composable
+private fun Result(
+    kind: MovementKind,
+    state: FilmState.Done,
+    before: MovementReview?,
+    onAgain: () -> Unit,
+    onKeep: (MovementReview) -> Unit,
+    onClose: () -> Unit,
+) {
+    val reading = state.reading
+    val review = MovementReview(kind.id, reading.seconds, reading.coverage, reading.metrics)
+    if (!reading.usable) {
+        Text(
+            if (reading.seconds < MovementKind.MIN_SECONDS) "That was too short to measure. Film at least ten seconds."
+            else "Your whole body was in view for ${Math.round(reading.coverage * 100)}% of the time, which is too little to " +
+                "measure. Move the phone further back or add light.",
+            color = Hyle.OnBackground,
+        )
+        MainButton("Film again", Modifier.fillMaxWidth(), onClick = onAgain)
+        QuietButton("Back", onClick = onClose)
+        return
+    }
+    Label(
+        "Seen for ${Math.round(reading.coverage * 100)}% of ${SportSummary.clock(reading.seconds * 1000L)}",
+        MovementText.limits(kind) + " Numbers from different camera positions do not compare well.",
+    )
+    ReviewLines(review, before)
+    MainButton("Add to session", Modifier.fillMaxWidth()) { onKeep(review) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        QuietButton("Film again", onClick = onAgain)
+        QuietButton("Discard", onClick = onClose)
+    }
+}
+
+@Composable
+internal fun ReviewLines(review: MovementReview, before: MovementReview? = null) {
+    Column { MovementText.lines(review, before).forEach { (name, value) -> Fact(name, value) } }
+}

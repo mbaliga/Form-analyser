@@ -962,6 +962,10 @@ class ProductionSmokeTest {
             ActivityScenario.launch(FencingActivity::class.java).use { scenario ->
                 clickTextEventually(instrumentation, "Bouts")
                 clickTextEventually(instrumentation, "Start session")
+                // The filming screen opens and closes again whether or not the camera is allowed yet.
+                clickTextEventually(instrumentation, "Film footwork")
+                assertTextEventually(instrumentation, "Film  /  Footwork")
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 scrollForwardUntilText(instrumentation, "Start bout")
                 clickTextEventually(instrumentation, "Start bout")
                 clickTextEventually(instrumentation, "Allez")
