@@ -29,7 +29,7 @@ Everything from the October integration is on `main`, including `codex/productio
 | `feat/athlete-equipment-inventory` | Archery equipment catalogue (documents and JSON) | No PR, not used by the app |
 | `claude/default-store-listings-u991hc` | New launcher icon and a 512 px Play icon | No PR, based on August's `main` |
 | `codex/architecture-v2`, `codex/local-trust-foundation-2026-10-22` | Superseded; the decision record found no remaining difference | Nothing to take |
-| Dependabot (10) | GitHub Action version bumps | Open |
+| Dependabot (9 PRs) | GitHub Action version bumps | Open |
 
 ## 3. What works, and what does not
 
