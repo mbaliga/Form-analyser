@@ -11,7 +11,6 @@ from pathlib import Path
 ALLOWED_PERMISSIONS = {
     "android.permission.CAMERA",
     "android.permission.VIBRATE",
-    "android.permission.INTERNET",
     "com.asoc.crocodyl.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 # MediaPipe's usage-statistics client uploads through the datatransport "cct" backend. The backend and

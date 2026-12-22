@@ -5,8 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,45 +22,37 @@ import xyz.mdhv.formanalyser.coach.CompletionRequest
 import xyz.mdhv.formanalyser.coach.CompletionResponse
 import xyz.mdhv.formanalyser.coach.CompletionResult
 import xyz.mdhv.formanalyser.coach.LlmClient
-import xyz.mdhv.formanalyser.coach.ModelRegistry
+import xyz.mdhv.formanalyser.coach.LlmError
+import xyz.mdhv.formanalyser.coach.LlmErrorKind
+import xyz.mdhv.formanalyser.coach.ModelKind
 
 /**
  * Exercises [CoachViewModel] with a REAL [xyz.mdhv.formanalyser.app.data.Repository]
- * (Robolectric-backed Room, same reasoning as [ScoringViewModelTest]) but a hand-written
- * `clientResolver` / `keyPresent` seam: the real ones resolve to
- * [xyz.mdhv.formanalyser.app.ai.KeyVault] (Tink over the Android Keystore) and
- * [xyz.mdhv.formanalyser.app.ai.OnDeviceLlmClient] (a MediaPipe runtime file on disk), and
- * Robolectric supplies neither a real Keystore provider nor MediaPipe. [LlmClient] is already a pure
- * JVM interface designed for exactly this, so a plain lambda pair is far cheaper and more honest
- * than standing up either -- and needs no mocking library (the module's strict dependency lockfile
- * carries none).
+ * (Robolectric-backed Room, same reasoning as [ScoringViewModelTest]) but a hand-written [LlmClient]:
+ * the real one needs the MediaPipe runtime and a model file, and Robolectric supplies neither.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CoachViewModelTest {
 
     private lateinit var app: Application
+    private lateinit var settings: AiSettings
     private lateinit var viewModel: CoachViewModel
+    private val client = FakeLlmClient()
+    private var fileIsUsable = true
 
-    // The two seam lambdas read these on every call, so each test configures the scenario it needs.
-    private var keyPresent: (CoachModel) -> Boolean = { false }
-    private var client: LlmClient? = null
-    private val resolvedModels = mutableListOf<CoachModel>()
-
-    private val byokModel: CoachModel = ModelRegistry.models.first { it.requiresByok }
-    private val onDeviceModel: CoachModel = ModelRegistry.models.first { !it.requiresByok }
-
-    /** A minimal, pure-JVM [LlmClient] test double -- no network, no Android. */
-    private class FakeLlmClient(private val text: String) : LlmClient {
-        var completeCalls = 0
-            private set
+    /** A minimal, pure-JVM [LlmClient] test double. */
+    private class FakeLlmClient : LlmClient {
+        val requests = mutableListOf<CompletionRequest>()
+        var failure: LlmError? = null
 
         override fun supports(model: CoachModel) = true
 
         override fun complete(request: CompletionRequest): CompletionResult {
-            completeCalls++
+            requests += request
+            failure?.let { return CompletionResult.Failure(it) }
             return CompletionResult.Success(
-                CompletionResponse(text = text, modelId = request.model.id, inputTokens = 42, outputTokens = 7)
+                CompletionResponse(text = "Solid follow-through this week.", modelId = request.model.id)
             )
         }
     }
@@ -73,88 +64,73 @@ class CoachViewModelTest {
         // singleton, so each test starts from a database no other test method has touched.
         AppDatabase.resetForTests()
         app.deleteDatabase("form-analyser.db")
+        settings = AiSettings(app)
         runBlocking {
+            settings.clearAll()
             AppDatabase.get(app)
                 .athleteDao()
                 .upsert(AthleteEntity(id = "athlete-1", displayName = "Test Athlete", bodyMassKg = 70.0))
         }
-        keyPresent = { false }
-        client = null
-        resolvedModels.clear()
-        viewModel =
-            CoachViewModel(
-                app,
-                clientResolver = { model ->
-                    resolvedModels += model
-                    client
-                },
-                keyPresent = { model -> keyPresent(model) },
-                aiSettings = AiSettings(app),
-            )
+        viewModel = CoachViewModel(app, client, settings, isInstalled = { it != null && fileIsUsable })
     }
 
     @After
     fun tearDown() {
+        runBlocking { settings.clearAll() }
         AppDatabase.resetForTests()
     }
 
-    @Test
-    fun needsKey_isTrueOnlyForABYOKModelWithNoKeyConfigured() {
-        keyPresent = { false }
-        assertTrue(viewModel.needsKey(byokModel))
+    private fun install() = runBlocking { settings.setOnDeviceModelPath("/private/on-device-models/gemma.task") }
 
-        keyPresent = { true }
-        assertFalse(viewModel.needsKey(byokModel))
-
-        // An on-device model never needs a key, regardless of what the seam reports -- requiresByok
-        // is false for it, and needsKey must short-circuit on that alone (see CoachModel's own law:
-        // there is no such thing as a free hosted CLOUD tier, so "no key needed" is only ever true
-        // for ON_DEVICE).
-        keyPresent = { false }
-        assertFalse(viewModel.needsKey(onDeviceModel))
+    private fun askAndWait(): CoachAskState {
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, medicalGrant = false)
+        return viewModel.ask.awaitUntil { it is CoachAskState.Ready || it is CoachAskState.Error }
     }
 
     @Test
-    fun ask_onAModelMissingItsKey_surfacesNeedsKeyWithoutEverResolvingAClient() {
-        keyPresent = { false }
+    fun load_withNoModelInstalled_stillReadsTheDataAndOffersNoModel() {
+        viewModel.load()
 
-        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
-
-        val state = viewModel.ask.value
-        assertTrue(state is CoachAskState.NeedsKey)
-        assertEquals(byokModel, (state as CoachAskState.NeedsKey).model)
-        // The guard must fire before any client is resolved -- this is a synchronous check, not a
-        // failed call, so BYOK-less use never even reaches the network seam.
-        assertTrue(resolvedModels.isEmpty())
+        viewModel.loaded.awaitUntil { it }
+        assertNull(viewModel.modelFile.value)
     }
 
     @Test
-    fun ask_withAKeyPresent_groundsOverRealFactsAndReturnsTheClientsAnswer() {
-        keyPresent = { true }
-        val fakeClient = FakeLlmClient("Solid follow-through this week.")
-        client = fakeClient
+    fun load_namesTheInstalledFile_andTreatsAnUnusableOneAsAbsent() {
+        install()
+        viewModel.load()
+        assertEquals("gemma.task", viewModel.modelFile.awaitUntil { it != null })
 
-        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
+        fileIsUsable = false
+        viewModel.load()
+        viewModel.modelFile.awaitUntil { it == null }
+    }
 
-        val state = viewModel.ask.awaitUntil { it is CoachAskState.Ready || it is CoachAskState.Error }
-        val ready = state as? CoachAskState.Ready ?: error("expected Ready, was $state")
+    @Test
+    fun ask_withNoModelInstalled_reportsItWithoutReachingAClient() {
+        assertTrue(askAndWait() is CoachAskState.Error)
+        assertTrue(client.requests.isEmpty())
+    }
+
+    @Test
+    fun ask_groundsOverRealFactsAndReturnsTheModelsAnswer() {
+        install()
+
+        val ready = askAndWait() as CoachAskState.Ready
+
         assertEquals("Solid follow-through this week.", ready.text)
-        assertEquals(1, fakeClient.completeCalls)
-        // Token counts the provider reported ride along to the UI (never rendered as zero when absent).
-        assertNotNull(ready.usage)
-        assertEquals(42, ready.usage!!.inputTokens)
-        assertEquals(7, ready.usage!!.outputTokens)
-        assertFalse(ready.truncated)
+        assertEquals("gemma.task", ready.modelFile)
+        // Redaction and the prompt are bound to a model that runs on the phone, never a hosted one.
+        assertEquals(ModelKind.ON_DEVICE, client.requests.single().model.kind)
     }
 
     @Test
-    fun ask_whenNoClientResolves_reportsAnErrorRatherThanCrashing() {
-        keyPresent = { true }
-        client = null
+    fun ask_whenTheModelFails_showsItsErrorRatherThanCrashing() {
+        install()
+        client.failure = LlmError(LlmErrorKind.PROVIDER_ERROR, "On-device inference failed")
 
-        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
+        val error = askAndWait() as CoachAskState.Error
 
-        val state = viewModel.ask.awaitUntil { it is CoachAskState.Ready || it is CoachAskState.Error }
-        assertTrue(state is CoachAskState.Error)
+        assertEquals("On-device inference failed", error.message)
     }
 }

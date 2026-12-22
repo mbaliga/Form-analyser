@@ -205,6 +205,8 @@ Each decision carries a status: **DECIDED** (executes now, reversible unless sta
 12. **Anti-features.** DECIDED. Declare `NonFreeNet` (optional BYOK cloud coach; conservative,
     reversible). Not `Tracking` (removed by decision 9), not `NonFreeAssets` (decision 11), not
     `NonFreeDep`, not `NonFreeAdd`.
+    **Superseded 2026-12-22:** the owner left the online coach out of the first release, so the app has
+    no internet access and declares no anti-feature.
 13. **Merge the integration stack into `main` first, after a hold commit.** DECIDED. A commit on
     `integrate/crocodyl-status-2026-10-22` removes `LICENSE`, `COMMERCIAL-LICENSE.md` and the
     README licence section and adds `LICENSING.md`; then #17 → #16 → #15 are merged with "Create a

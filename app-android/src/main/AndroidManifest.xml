@@ -13,9 +13,9 @@
          the desktop form factor the roadmap targets. CaptureScreen degrades gracefully. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
-    <!-- BYOK cloud coach calls only. On-device coaching and everything else stay offline; no key,
-         no call. The AI coach is opt-in and every provider is bring-your-own-key. -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Crocodyl has no network code, and MediaPipe's manifest asks for INTERNET anyway. Strip it so
+         the phone itself refuses any connection; tools/release/verify_manifest_contract.py checks. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- MediaPipe's usage-statistics client (datatransport, see app-android/build.gradle.kts) is the
          only thing that ever asked for this permission, and that client is excluded and replaced by

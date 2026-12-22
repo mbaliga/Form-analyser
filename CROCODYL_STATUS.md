@@ -129,6 +129,9 @@ app-android/       the app: Compose UI, Room, CameraX, MediaPipe, providers, vau
   readiness v3 (injuries).
 
 ### 3.3 Wave 1 — new pure-JVM cores (unit-tested, adversarially reviewed)
+- **Online coach, left out of the first release (2026-12-22, owner):** the cloud clients, key vault,
+  model check and usage counter are gone from the app, and `INTERNET` is stripped from the manifest.
+  The cloud entries below remain in the pure `core-coach` module only, unused by the app.
 - **`core-coach`** — model registry (Anthropic/OpenAI/Google cloud + on-device Gemma; **every cloud
   model is BYOK, no free hosted tier**), fact grounding, **privacy-class redaction** (PRIVATE never
   reaches cloud/export; MEDICAL only with an explicit grant; destination bound to the model kind),
@@ -144,17 +147,15 @@ app-android/       the app: Compose UI, Room, CameraX, MediaPipe, providers, vau
 - **Manual Recurve scoring wedge:** Quick Score, WA round packs, custom practice, numeric keypad,
   synchronized target plotting, totals/set points/PBs, basic grouping, observer input, interruption-safe
   resume, scorecard correction/retraction, and form-session linking.
-- **AI coach:** BYOK key vault (Tink Aead + Keystore); `AiSettings` (model choice, medical-grant &
-  keep-private toggles, on-device model path); cloud clients (Anthropic Messages / OpenAI chat /
-  Gemini generateContent / DeepSeek); on-device client via MediaPipe LLM Inference; `CoachViewModel` +
-  `CoachScreen` (offline insights always; grounded "Ask"; provenance-coloured model picker; a
-  "what wasn't sent" report).
+- **Coach:** `AiSettings` (medical-grant & keep-private toggles, on-device model path); on-device client
+  via MediaPipe LLM Inference; `CoachViewModel` + `CoachScreen` (offline insights always; a grounded
+  "Ask" only when a model is installed; a "what the model wasn't shown" report).
 - **Phase 5 export:** `AndroidKeyProvider` (Keystore identity/signing), `ExportViewModel` (builds a
   signed `.croc` sharing archive from only the consent-included tables), `ExportScreen` (live consent
   preview + SAF/share write). Existing `.crocbak` recovery archives remain checksum-compatible.
 - **Phase 4 tuning UI:** `AdvancedTuningSection` wired into the rig editor — brace/tiller/plunger/
   stabilizer/arrow, with live FOC/GPP and validation warnings.
-- Wiring: nav routes, Home "Coach" card, Settings rows, INTERNET permission (BYOK cloud calls only).
+- Wiring: nav routes, Home "Coach" card, Settings rows.
 - **Android verification:** Robolectric covers the complete V1→V8 migration DDL and recovery backup
   preservation; local debug and minified signed release APK/AAB builds pass.
 - **Release-candidate verification (2026-09-15):** the root JVM suite plus Android debug/release
@@ -466,7 +467,7 @@ is CI-compiled/unit-tested only, not device-verified.
   `ui/theme/Theme.kt` keeps this line's palette theme.
 - **`RECORD_AUDIO`, `<queries>` for speech, Live Observer voice proposals** (`ObserverVoice`,
   `ObserverSpeech`, `HapticCue.REJECT`, voice DAO/repository/UI) -- the manifest contract allows only
-  CAMERA, VIBRATE and INTERNET (ACCESS_NETWORK_STATE is stripped; see decision 9 of
+  CAMERA and VIBRATE (INTERNET and ACCESS_NETWORK_STATE are stripped; see decision 9 of
   `docs/crocodyl/DECISIONS-2026-10.md`), and this line already has its own voice grammar.
 - **Signed `.croc` exchange rewrite** (`CrocEnvelope`, `Signing`, `ImportViewModel`/`ImportScreen`,
   their tests) -- this line's envelope, TOFU `ExchangeTrustStore`, key-change quarantine and
@@ -511,8 +512,7 @@ October 2026 licence, distribution and data-layer decisions; this section only p
   production signing and physical-device gates are complete.
 - **Dependency pins:** the Android/MediaPipe stack is intentionally held for this release; upgrade
   it as a compatibility-tested maintenance change, not opportunistically during release hardening.
-- **BYOK required for cloud "Ask":** the offline rule-coach needs nothing; cloud insights need a key,
-  on-device insights need an installed model.
+- **"Ask" needs an installed model:** the offline rule-coach needs nothing.
 - **No full device/range acceptance yet:** the API-35 ARM64 emulator smoke pass is clean, while
   camera, permissions, interruption behavior, and range ergonomics still need evidence across the
   supported device floor and the 30-session acceptance volume.

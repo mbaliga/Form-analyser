@@ -23,9 +23,8 @@ Releases, Obtainium, IzzyOnDroid and F-Droid without reinstalling.
   `.github/workflows/release.yml` publishes for tag `v<versionName>`.
 - `UpdateCheckMode: Tags` follows `vX.Y.Z` tags and `UpdateCheckData` reads the version from
   `app-android/version.properties`.
-- `AntiFeatures: [NonFreeNet]` is declared because the optional bring-your-own-key AI coach talks to a
-  provider the user chooses. No other anti-feature is declared: there is no tracking, the model files are
-  committed data, and nothing is downloaded at build or run time except by that opt-in coach.
+- No anti-feature is declared: the app has no internet access and no tracking, the model files are
+  committed data, and nothing is downloaded at build or run time.
 
 ## Before the first merge request (owner)
 

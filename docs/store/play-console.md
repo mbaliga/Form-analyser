@@ -46,22 +46,19 @@ prevent any condition, and to send people to a professional. It does, and so doe
 Keep every other line free of injury, rehabilitation or health claims.
 
 ### Data safety
-**Nothing is collected by the developer. One optional, user-initiated transfer to a third party
-the user chooses: the cloud AI coach.**
+**Nothing is collected and nothing is shared.** The app has no internet access: the merged manifest
+holds no `INTERNET` permission, a test fails if network code or the permission comes back, and the
+release check rejects it.
 
 | Question | Answer |
 |---|---|
 | Does the app collect user data, meaning send it to the developer? | **No.** The developer runs no server. Everything is processed and stored on the device. |
-| Does the app share user data with third parties? | **Yes, optionally and only when the user asks.** If the user enters their own API key for a cloud AI provider and taps a coach task, a redacted factsheet goes to that provider. Play counts a transfer to a third party as sharing. [OWNER: confirm this classification against the live Data safety form.] |
-| Data types shared | **Health & fitness info** (training load, sessions and minutes for each sport, readiness, injury regions and severity; medications only while the user has switched on "Include medications" on the coach screen) and **App activity** (session and shot counts, streak). [OWNER: map these to the exact data types on the live form.] |
-| Recipients | Only the provider the user chose: `https://api.anthropic.com`, `https://api.openai.com`, `https://generativelanguage.googleapis.com` or `https://api.deepseek.com`. |
-| Is the sharing optional? | **Yes.** The app, including its offline rule coach and the on-device model option, works fully without it. |
-| Encrypted in transit? | **Yes.** HTTPS only; cleartext traffic is disabled. |
+| Does the app share user data with third parties? | **No.** It cannot reach a network. A file the user saves or shares themselves is a user-initiated transfer, which the form does not count as sharing. [OWNER: confirm against the live form.] |
+| Encrypted in transit? | Not applicable: nothing is transmitted. |
 | Deletion? | **Yes, in the app.** Per-item delete (kept under Settings → Data → Recently deleted until restored; documents can then be erased permanently) and Settings → Data → Wipe everything. |
 
-Never shared, whatever the settings: the text of mood notes and life events, and cycle information (a life event can only add "high-stress window" to the readiness reasons); opponents' names and session notes; camera frames,
-raw video, photos and documents. Exports are files the user saves or shares themselves; the app
-sends them nowhere. They are signed, **not encrypted**.
+Exports are files the user saves or shares themselves; the app sends them nowhere. They are signed,
+**not encrypted**.
 
 The point a reviewer will look for, and the answer:
 - **Camera frames are processed on device by MediaPipe BlazePose and are never
@@ -84,18 +81,20 @@ The point a reviewer will look for, and the answer:
 |---|---|---|
 | `CAMERA` | Form capture, movement reviews, and document and target photos. | No form, but the in-app rationale must be shown before the first request. |
 | `VIBRATE` | Haptic cues, which the user can turn off. | No. |
-| `INTERNET` | Only the optional cloud AI coach and the manual model check. | No. |
 
-These three are the complete list; `ACCESS_NETWORK_STATE`, which a library used to contribute, is
-stripped from the merged manifest. If a future feature adds a permission, revisit this whole
+These two are the complete list. MediaPipe's own manifest asks for `INTERNET` and
+`ACCESS_NETWORK_STATE`; both are stripped from the merged manifest. If a future feature adds a permission, revisit this whole
 section and the Data safety answers above.
 
 ### Content rating
 - Category `Utility, Productivity, Communication, or Other`.
 - **"Does the app use the camera to capture images of the user?"** If the
   questionnaire raises it: yes, on device, never transmitted or shared.
-- The optional AI coach shows text written by a provider the user chooses.
-  [OWNER: answer any generative-AI question on the current questionnaire.]
+- **Generated text.** The coach is a set of written rules. A user can also import a language model
+  file of their own, which then answers five fixed questions on the phone. There is no chat and no
+  free typing, and Crocodyl ships no such model. Google's AI-generated content policy names chatbots
+  and image or video generators as its examples and does not mention this case (checked 22 December
+  2026). [OWNER: answer any generative-AI question on the current questionnaire with that.]
 - Everything else No. Expected **Everyone**.
 
 ### Monetisation

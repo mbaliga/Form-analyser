@@ -102,16 +102,14 @@ class FdroidMetadataTest(unittest.TestCase):
         # Unquoted, an all-digit value is read as a number and fdroidserver rejects it.
         self.assertRegex(top_level(self.text, "AllowedAPKSigningKeys"), r'^"[0-9a-f]{64}"$')
 
-    def test_only_non_free_net_is_declared_for_the_optional_coach(self) -> None:
-        self.assertEqual(top_level(self.text, "AntiFeatures"), "[NonFreeNet]")
-        description = self.text.split("Description: |-\n", maxsplit=1)[1].split("\nAntiFeatures:", maxsplit=1)[0]
-        self.assertIn("OPTIONAL AI COACH", description)
-        self.assertIn("your own API key", description)
+    def test_no_anti_feature_is_declared_while_the_app_has_no_internet_access(self) -> None:
+        self.assertNotIn("AntiFeatures", self.text)
+        self.assertIn("The app has no internet access", self.text)
 
-    def test_description_carries_the_whole_store_listing_and_explains_the_anti_feature(self) -> None:
+    def test_description_carries_the_whole_store_listing(self) -> None:
         # fdroid/README.md: the Description is a hand-kept copy of the fastlane listing. Whitespace
         # and the bullet glyph differ between the two formats; the words may not.
-        description = self.text.split("Description: |-\n", maxsplit=1)[1].split("\nAntiFeatures:", maxsplit=1)[0]
+        description = self.text.split("Description: |-\n", maxsplit=1)[1].split("\nRepoType:", maxsplit=1)[0]
 
         def normalise(text: str) -> str:
             return " ".join(text.replace("\u2022", "*").split())
@@ -131,9 +129,6 @@ class FdroidMetadataTest(unittest.TestCase):
                     f"the F-Droid Description lacks or has changed the listing paragraph starting {first_line!r}; "
                     "copy fastlane/.../full_description.txt into it again",
                 )
-        # The reason NonFreeNet is declared is part of the F-Droid text only.
-        self.assertIn("Non-Free Network Services anti-feature because the optional AI coach", copy)
-        self.assertNotIn("anti-feature", normalise(listing))
 
     def test_no_licence_claims_in_fdroid_files_or_the_store_listing(self) -> None:
         files = [

@@ -29,5 +29,6 @@ checked by anyone yet. Tick it off on a real phone before the first upload.
 ## Everywhere
 - [ ] Set up from new for climbing only: no question about a bow, and no archery on Home.
 - [ ] Close the app from the recents screen during a session, open it again, and finish the session.
+- [ ] Open Coach and the equipment studio in aeroplane mode. Both should work as usual.
 - [ ] Largest text size, light and dark, one-handed.
 - [ ] Record for five minutes and note how warm the phone gets and how much battery it uses.

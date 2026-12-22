@@ -9,12 +9,11 @@ import org.junit.Test
 /**
  * Keeps the store documents (privacy policy, Play Console sheet, Play listing) true to the code.
  *
- * The documents once claimed that the app had no internet permission, recorded no video and made no
- * network request. Each case below fails when one of those claims, or the evidence behind a current
- * one, drifts: a permission the manifest grants but the policy table omits, a cloud host the code
- * calls but the documents never name, a stale phrase that comes back, a missing disclosure of the
- * MediaPipe usage-statistics client, an analytics or billing SDK that arrives unannounced, or a
- * policy citation that no longer points at a real file and line.
+ * The documents say that the app has no internet access. Each case below fails when that claim, or
+ * the evidence behind another one, drifts: a permission the manifest grants but the policy table
+ * omits, network code or the internet permission coming back, a stale phrase that returns, a missing
+ * disclosure of the MediaPipe usage-statistics client, an analytics or billing SDK that arrives
+ * unannounced, or a policy citation that no longer points at a real file and line.
  *
  * Plain JUnit, no Robolectric. Files are read relative to the module directory (Gradle runs unit
  * tests from `app-android`) or the repository root.
@@ -87,25 +86,34 @@ class StoreClaimsTest {
         }
     }
 
+    /** The policy, the listing and Settings → About all promise this, so all of it has to hold. */
     @Test
-    fun everyCloudHostNamedInPolicyAndPlaySheet() {
-        val providers =
-            listOf("../$PROVIDERS_DIR", PROVIDERS_DIR).map(::File).firstOrNull { it.isDirectory }
-        assertNotNull("provider sources not found: $PROVIDERS_DIR", providers)
-        val hosts =
-            requireNotNull(providers)
-                .listFiles { file -> file.isFile && file.name.endsWith(".kt") }
-                .orEmpty()
-                .flatMap { file ->
-                    Regex("https://([a-z0-9.-]+)").findAll(file.readText()).map {
-                        it.groupValues[1].trimEnd('.', '-')
-                    }
-                }
-                .toSet()
-        assertTrue("expected at least the four cloud providers, found $hosts", hosts.size >= 4)
-        for ((label, document) in listOf("privacy policy" to policy, "Play sheet" to playSheet)) {
-            for (host in hosts) {
-                assertTrue("the $label does not name https://$host", document.contains("https://$host"))
+    fun appHasNoInternetPermissionAndNoNetworkCode() {
+        val manifest = repoText(MANIFEST)
+        val internet =
+            Regex("<uses-permission\\b[^>]*android\\.permission\\.INTERNET[^>]*>").findAll(manifest).toList()
+        assertTrue(
+            "the manifest must strip INTERNET, which MediaPipe's own manifest declares",
+            internet.size == 1 && internet.single().value.contains("tools:node=\"remove\""),
+        )
+        assertFalse(
+            "verify_manifest_contract.py allows INTERNET",
+            repoText(CONTRACT).contains("\"android.permission.INTERNET\""),
+        )
+
+        val sources = listOf("../$MAIN_SOURCES", MAIN_SOURCES).map(::File).firstOrNull { it.isDirectory }
+        assertNotNull("main sources not found: $MAIN_SOURCES", sources)
+        val network = Regex("HttpURLConnection|HttpsURLConnection|okhttp|java\\.net\\.(URL|Socket)|openConnection\\(")
+        val files =
+            requireNotNull(sources).walkTopDown().filter { it.extension == "kt" || it.extension == "java" }.toList()
+        assertTrue("expected the app's sources, found ${files.size} files", files.size >= 50)
+        val offenders = files.filter { network.containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("network code in the app: $offenders", offenders.isEmpty())
+
+        for ((label, document) in listOf("privacy policy" to policy, "Play sheet" to playSheet, "listing" to listing)) {
+            assertTrue("the $label does not say there is no internet access", document.contains("no internet access"))
+            for (provider in listOf("Anthropic", "OpenAI", "DeepSeek", "API key")) {
+                assertFalse("the $label still mentions $provider", document.contains(provider))
             }
         }
     }
@@ -114,8 +122,6 @@ class StoreClaimsTest {
     fun staleClaimsAbsent() {
         val stalePhrases =
             listOf(
-                "no internet permission",
-                "cannot make a network request",
                 "No video is recorded",
                 "open source",
                 "open-source",
@@ -137,11 +143,10 @@ class StoreClaimsTest {
                 Regex("\\bFOSS\\b", RegexOption.IGNORE_CASE).containsMatchIn(document),
             )
         }
-        // Settings -> About makes the same promise to the user, and once said "zero network calls".
-        val about = repoText(ABOUT_SCREEN).lowercase()
-        for (phrase in listOf("zero network calls", "nothing to opt out of")) {
-            assertFalse("the About screen still says '$phrase'", about.contains(phrase))
-        }
+        // Settings -> About makes the same promise to the user.
+        val about = repoText(ABOUT_SCREEN)
+        assertTrue("the About screen does not say it", about.contains("no internet access"))
+        assertFalse("the About screen still mentions a cloud coach", about.contains("cloud", ignoreCase = true))
     }
 
     @Test
@@ -197,7 +202,7 @@ class StoreClaimsTest {
     fun everyCitedSourceLineExists() {
         val citations =
             Regex("<!--\\s*(C\\d+[a-z]?):(.*?)-->", RegexOption.DOT_MATCHES_ALL).findAll(policy).toList()
-        assertTrue("the privacy policy cites only ${citations.size} sources", citations.size >= 60)
+        assertTrue("the privacy policy cites only ${citations.size} sources", citations.size >= 50)
         val reference =
             Regex("([A-Za-z0-9_./-]+):(\\d+(?:-\\d+)?(?:,\\d+(?:-\\d+)?)*)")
         val problems = ArrayList<String>()
@@ -235,6 +240,6 @@ class StoreClaimsTest {
         const val CONTRACT = "tools/release/verify_manifest_contract.py"
         const val BUILD = "app-android/build.gradle.kts"
         const val LOCKFILE = "app-android/gradle.lockfile"
-        const val PROVIDERS_DIR = "app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers"
+        const val MAIN_SOURCES = "app-android/src/main"
     }
 }

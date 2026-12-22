@@ -22,16 +22,14 @@ import java.util.UUID
 /**
  * On-device [LlmClient] backed by MediaPipe LLM Inference (`tasks-genai`). Serves the ON_DEVICE
  * registry models (Gemma 3n) by loading a local `.task`/`.bin` weights file and running
- * [LlmInference.generateResponse] entirely on the phone — no network, no key, so richer (redacted)
- * facts may be routed here than to any BYOK cloud.
+ * [LlmInference.generateResponse] entirely on the phone. The app holds no internet permission.
  *
  * Deliberately isolated and defensive: the whole MediaPipe surface lives in this one file so it can
  * be swapped or stubbed if the dependency misbehaves. Nothing throws across the [LlmClient] seam —
  * a missing model file, an unloadable engine, or a failed generation all become a typed
  * [CompletionResult.Failure]. The engine is created lazily on first use and cached per model path.
  *
- * [modelPath] is read fresh on each call (a lambda, mirroring the BYOK clients' `apiKey()` pattern),
- * so installing or clearing a model via [ModelInstall] takes effect without rebuilding the client.
+ * [modelPath] is read fresh on each call, so installing or clearing a model via [ModelInstall] takes effect without rebuilding the client.
  */
 class OnDeviceLlmClient(
     private val context: Context,
@@ -42,7 +40,7 @@ class OnDeviceLlmClient(
     @Volatile private var engine: LlmInference? = null
     @Volatile private var engineForPath: String? = null
 
-    /** Only local ON_DEVICE models — never a cloud model. */
+    /** Only local ON_DEVICE models. */
     override fun supports(model: CoachModel): Boolean = model.kind == ModelKind.ON_DEVICE
 
     override fun complete(request: CompletionRequest): CompletionResult {

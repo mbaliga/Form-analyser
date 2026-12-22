@@ -15,6 +15,8 @@ import xyz.mdhv.formanalyser.app.exchange.AndroidKeyProvider
  */
 internal object AppDataReset {
     private val sensitiveDirectories = listOf("vault", "on-device-models", "db-recovery")
+    // The crocodyl_byok_* names belong to an online coach that builds before the first release had.
+    // Nothing writes them now; the wipe still clears what such a build left behind.
     private val privatePreferenceFiles =
         listOf(
             "crocodyl_byok_keys",
@@ -75,7 +77,7 @@ internal object AppDataReset {
             }
         }
         attempt("app preferences") { AppPrefs(app).clearAll() }
-        attempt("AI coach preferences") { AiSettings(app).clearAll() }
+        attempt("on-device model preferences") { AiSettings(app).clearAll() }
         attempt("recovery notice") { DbRecovery.dismissNotice(app) }
         attempt("Android Keystore aliases") { deleteAliases(keystoreAliases) }
 

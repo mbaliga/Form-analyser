@@ -46,24 +46,18 @@ Description: |-
   if you switch that on. The other sports never save video.
   * No account, no ads, no analytics, no tracking, no crash reporting.
   * Settings > Data can erase everything.
-  * Nothing leaves your phone unless you use the optional AI coach, or export or share a file
+  * The app has no internet access. Nothing leaves your phone unless you export or share a file
   yourself.
 
-  OPTIONAL AI COACH
-  There is an offline coach built in. A cloud coach is off until you enter your own API key for a
-  provider you choose (Anthropic, OpenAI, Google or DeepSeek). Tapping a coach task then sends that
-  provider a short summary of your training facts. Mood, life-event and cycle notes, opponents'
-  names, pictures, video and documents are never sent, and medications only if you switch them on.
+  COACH
+  The coach reads your own numbers and points out what stands out, such as more training than usual
+  or a check-in that is overdue. It works on your phone.
 
   Crocodyl is not a medical device. It does not diagnose, treat, cure or prevent any medical
   condition. Ask a doctor or another qualified professional before acting on anything that
   concerns your health, and stop if something hurts.
 
   Free to install and use. Source code is published; see the repository licence.
-
-  F-Droid lists this app with the Non-Free Network Services anti-feature because the
-  optional AI coach talks to a provider's web service, which is not free software.
-AntiFeatures: [NonFreeNet]
 RepoType: git
 Repo: https://github.com/mbaliga/Form-analyser.git
 Binaries: https://github.com/mbaliga/Form-analyser/releases/download/v%v/crocodyl-%v.apk

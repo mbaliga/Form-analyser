@@ -10,8 +10,6 @@ PERMISSIONS = """
         A: android:name(0x01010003)="android.permission.CAMERA"
       E: uses-permission (line=2)
         A: android:name(0x01010003)="android.permission.VIBRATE"
-      E: uses-permission (line=3)
-        A: android:name(0x01010003)="android.permission.INTERNET"
       E: uses-permission (line=4)
         A: android:name(0x01010003)="com.asoc.crocodyl.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 """
@@ -66,6 +64,14 @@ class MergedManifestContractTest(unittest.TestCase):
 ''' + APPLICATION + LAUNCHER + PROFILE_RECEIVER
         errors = audit(dump)
         self.assertTrue(any("ACCESS_NETWORK_STATE" in error for error in errors), errors)
+
+    def test_internet_permission_is_rejected(self):
+        dump = PERMISSIONS + '''
+      E: uses-permission (line=6)
+        A: android:name(0x01010003)="android.permission.INTERNET"
+''' + APPLICATION + LAUNCHER + PROFILE_RECEIVER
+        errors = audit(dump)
+        self.assertTrue(any("android.permission.INTERNET" in error for error in errors), errors)
 
     def test_datatransport_upload_path_in_the_merged_manifest_is_rejected(self):
         errors = audit(PERMISSIONS + APPLICATION + LAUNCHER + PROFILE_RECEIVER + DATATRANSPORT_DISCOVERY)

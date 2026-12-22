@@ -242,6 +242,45 @@ class ProductionSmokeTest {
     }
 
     @Test
+    fun installedAppCannotReachTheInternet() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val requested =
+            context.packageManager
+                .getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+        assertFalse(
+            "a library brought the internet permission back: ${requested.toList()}",
+            android.Manifest.permission.INTERNET in requested,
+        )
+        assertEquals(
+            android.content.pm.PackageManager.PERMISSION_DENIED,
+            context.checkSelfPermission(android.Manifest.permission.INTERNET),
+        )
+    }
+
+    @Test
+    fun coachWorksWithNoModelInstalledAndOffersNoAsk() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = AppPrefs(context)
+        val wasOnboarded = prefs.onboarded.first()
+        AiSettings(context).setOnDeviceModelPath(null)
+        prefs.setOnboarded(true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTextEventually(instrumentation, "Find your rhythm.")
+                scrollScreenUntilText(instrumentation, "What your own numbers say", forward = true)
+                clickTextEventually(instrumentation, "Coach")
+                assertTextEventually(instrumentation, "WHAT YOUR DATA SAYS")
+                assertTextAbsent(instrumentation, "Ask the model on this phone".uppercase())
+            }
+        } finally {
+            prefs.setOnboarded(wasOnboarded)
+        }
+    }
+
+    @Test
     fun fullLocalDataWipeRemovesDatabaseFilesAndResetsPreferencesOnDevice() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = AppPrefs(context)
@@ -252,7 +291,6 @@ class ProductionSmokeTest {
         }
         prefs.setOnboarded(true)
         prefs.setThemeMode("DARK")
-        aiSettings.setSelectedModelId("wipe-smoke-model")
         aiSettings.setMedicalGrantDefault(true)
         aiSettings.setKeepPrivate(false)
         aiSettings.setOnDeviceModelPath("/private/wipe-smoke.task")
@@ -271,7 +309,6 @@ class ProductionSmokeTest {
         assertFalse("Wipe left encrypted vault data", vaultMarker.exists())
         assertFalse("Wipe did not reset onboarding", prefs.onboarded.first())
         assertEquals("SYSTEM", prefs.themeMode.first())
-        assertEquals(AiSettings.DEFAULT_MODEL_ID, aiSettings.selectedModelId.first())
         assertFalse(aiSettings.medicalGrantDefault.first())
         assertTrue(aiSettings.keepPrivate.first())
         assertNull(aiSettings.onDeviceModelPath.first())

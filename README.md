@@ -14,7 +14,7 @@ For Recurve, the product direction combines:
 - **Live Observer** tap/voice scoring while the athlete's phone remains positioned for form capture;
 - rigs, arrows, equipment, tuning, sight marks, wear and equipment history;
 - training plans, goals, body/recovery context and competition history;
-- evidence-grounded local coaching plus optional BYOK/on-device models;
+- evidence-grounded coaching on the phone, plus an optional language model the user installs there;
 - portable athlete↔coach exchange without requiring a Crocodyl account or maintained backend.
 
 The core product law is simple: **measurements and evidence come before advice**. Core athlete data is stored locally by default and sharing is explicit.
@@ -23,7 +23,7 @@ The core product law is simple: **measurements and evidence come before advice**
 
 The reconciled implementation includes the Android app and pure-JVM/domain modules for the current
 Recurve release scope: onboarding, Home/Train flows, camera/pose foundations, body and wellness,
-equipment/tuning, local/BYOK AI foundations, manual scoring (including round, plotting, observer and
+equipment/tuning, local AI foundations, manual scoring (including round, plotting, observer and
 End Scan proposal flows), export/exchange foundations, Hyle UI work, and tests. The current build is
 validated as a QA release candidate, not a production-signed distribution; the remaining release
 gates are recorded in [`docs/crocodyl/RELEASE_ACCEPTANCE_CHECKLIST.md`](docs/crocodyl/RELEASE_ACCEPTANCE_CHECKLIST.md).

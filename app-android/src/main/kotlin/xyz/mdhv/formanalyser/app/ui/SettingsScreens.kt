@@ -84,7 +84,7 @@ fun SettingsRootScreen(
         HyleListRow("Cycle tracking", onClick = onCycle)
         HyleListRow("Medication", onClick = onMedication)
         HyleListRow("Appearance", onClick = onAppearance)
-        HyleListRow("AI coach", onClick = onAi)
+        HyleListRow("On-device model", onClick = onAi)
         HyleListRow("Data", onClick = onData)
         HyleListRow("About", onClick = onAbout)
     }
@@ -577,9 +577,7 @@ fun SettingsAboutScreen(onLicences: () -> Unit) {
         Text("Crocodyl ${BuildConfig.VERSION_NAME}", color = Hyle.OnBackground)
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
-                "analytics or tracking. Nothing leaves it unless you send it: the optional cloud AI " +
-                "coach contacts the provider you choose, with your own key, only when you ask it to, " +
-                "and an export goes only where you save or share it.",
+                "analytics or tracking. It has no internet access. An export goes only where you save or share it.",
             color = Hyle.OnSurfaceDim,
         )
         Text(

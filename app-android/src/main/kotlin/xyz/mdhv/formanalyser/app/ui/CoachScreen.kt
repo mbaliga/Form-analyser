@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -42,34 +41,22 @@ import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.provenanceGlow
 import xyz.mdhv.formanalyser.coach.CoachInsight
 import xyz.mdhv.formanalyser.coach.CoachIntent
-import xyz.mdhv.formanalyser.coach.CoachModel
-import xyz.mdhv.formanalyser.coach.CostEstimate
-import xyz.mdhv.formanalyser.coach.CostEstimator
 import xyz.mdhv.formanalyser.coach.InsightSeverity
-import xyz.mdhv.formanalyser.coach.ModelKind
-import xyz.mdhv.formanalyser.coach.UsageSnapshot
 import xyz.mdhv.formanalyser.coach.WithheldFact
 
 /**
- * The coach surface. The always-on half is [CoachViewModel.insights] — the deterministic offline
- * rule coach, ranked WARNING → ADVICE → INFO. The optional half asks an LLM over the same facts: a
- * task picker, a model picker (cloud = alien-cyan, on-device = radium-green — provenance is shown
- * by material, never named), an Ask button, the grounded response, and a collapsible audit of what
- * redaction withheld before anything left the device.
- *
- * [onOpenKeySettings] routes to the BYOK key entry screen when a chosen cloud model has no key.
+ * The coach surface. The always-on half is [CoachViewModel.insights]: the deterministic offline
+ * rule coach, ranked WARNING → ADVICE → INFO. The optional half appears only when the athlete has
+ * installed a language model on the phone (Settings → On-device model): a task picker, the grounded
+ * answer, and a collapsible list of what the model was not shown.
  */
 @Composable
-fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
+fun CoachScreen(vm: CoachViewModel) {
     LaunchedEffect(Unit) { vm.load() }
 
     val loaded by vm.loaded.collectAsState()
     val insights by vm.insights.collectAsState()
-    val intent by vm.intent.collectAsState()
-    val model by vm.model.collectAsState()
-    val ask by vm.ask.collectAsState()
-
-    var medicalGrant by rememberSaveable { mutableStateOf(false) }
+    val modelFile by vm.modelFile.collectAsState()
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -95,10 +82,24 @@ fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
             insights.forEach { InsightCard(it) }
         }
 
-        // ── Ask the coach ────────────────────────────────────────────────────
-        HyleSectionHeader("Ask the coach")
+        if (modelFile != null) AskSection(vm)
+    }
+}
 
-        Text("Task", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
+/** The optional half: one grounded question to the model installed on this phone. */
+@Composable
+private fun AskSection(vm: CoachViewModel) {
+    val intent by vm.intent.collectAsState()
+    val medicalDefault by vm.medicalDefault.collectAsState()
+    val ask by vm.ask.collectAsState()
+
+    // Null until the athlete touches the switch, so the Settings default applies until then.
+    var medicalChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val medicalGrant = medicalChoice ?: medicalDefault
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HyleSectionHeader("Ask the model on this phone")
+
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -113,56 +114,21 @@ fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
             }
         }
 
-        Text("Model", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            vm.models.forEach { m ->
-                ModelPill(model = m, selected = m.id == model.id, onClick = { vm.setModel(m) })
-            }
-        }
-
-        // Medical grant — an explicit per-request ceremony (default OFF).
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.padding(end = 12.dp)) {
-                Text("Include medications", color = Hyle.OnBackground)
-                Text(
-                    "A medical fact — off unless you grant it, per request.",
-                    color = Hyle.OnSurfaceDim,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            Switch(checked = medicalGrant, onCheckedChange = { medicalGrant = it })
+            Text("Include medications", color = Hyle.OnBackground)
+            Switch(checked = medicalGrant, onCheckedChange = { medicalChoice = it })
         }
 
-        val streamingNow = ask is CoachAskState.Streaming
         Button(
-            onClick = { if (streamingNow) vm.cancelAsk() else vm.ask(intent, model, medicalGrant) },
-            // Loading covers the pre-first-token window (and the whole of a non-streaming ask) — the
-            // button stays disabled rather than offering a "Stop" with nothing yet to stop.
+            onClick = { vm.ask(intent, medicalGrant) },
             enabled = ask != CoachAskState.Loading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                when {
-                    streamingNow -> "Stop"
-                    model.kind == ModelKind.ON_DEVICE -> "Ask on-device"
-                    else -> "Ask ${model.displayName}"
-                }
-            )
-        }
-
-        if (vm.needsKey(model)) {
-            Text(
-                "${model.displayName} needs your API key. Add one in Settings to use it.",
-                color = Hyle.AlienCyan,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Text("Ask")
         }
 
         // ── Ask result ───────────────────────────────────────────────────────
@@ -179,47 +145,10 @@ fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
                         modifier = Modifier.size(20.dp),
                         color = Hyle.Accent,
                     )
-                    Text("Coaching…", color = Hyle.OnSurfaceDim)
+                    Text("Thinking…", color = Hyle.OnSurfaceDim)
                 }
-            is CoachAskState.NeedsKey ->
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Hyle.Surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "Add a key to use ${s.model.displayName}",
-                        color = Hyle.OnBackground,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "Cloud models run on your own API key — nothing is billed by Crocodyl.",
-                        color = Hyle.OnSurfaceDim,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Button(onClick = onOpenKeySettings, modifier = Modifier.fillMaxWidth()) {
-                        Text("Add a key in Settings")
-                    }
-                }
-            is CoachAskState.Streaming ->
-                ResponseCard(
-                    provenance = s.model.provenanceColor(),
-                    title = s.model.displayName,
-                    body = s.text.ifEmpty { "…" },
-                    withheld = s.withheld,
-                    footer = "Streaming…",
-                )
             is CoachAskState.Ready ->
-                ResponseCard(
-                    provenance = s.model.provenanceColor(),
-                    title = s.model.displayName,
-                    body = s.text,
-                    withheld = s.withheld,
-                    footer = usageFooter(s.model, s.usage),
-                    truncated = s.truncated,
-                )
+                ResponseCard(title = s.modelFile, body = s.text, withheld = s.withheld)
             is CoachAskState.Error ->
                 Column(
                     Modifier.fillMaxWidth()
@@ -234,14 +163,6 @@ fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(s.message, color = Hyle.OnSurfaceDim)
-                    if (s.partialText.isNotBlank()) {
-                        Text(
-                            "Stopped early — this is what arrived before it broke:",
-                            color = Hyle.OnSurfaceDim,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        Text(s.partialText, color = Hyle.OnBackground)
-                    }
                     WithheldSection(s.withheld)
                 }
         }
@@ -278,72 +199,32 @@ private fun InsightCard(insight: CoachInsight) {
 }
 
 @Composable
-private fun ResponseCard(
-    provenance: Color,
-    title: String,
-    body: String,
-    withheld: List<WithheldFact>,
-    footer: String? = null,
-    truncated: Boolean = false,
-) {
+private fun ResponseCard(title: String, body: String, withheld: List<WithheldFact>) {
     Column(
         Modifier.fillMaxWidth()
-            .provenanceGlow(color = provenance, cornerRadiusDp = 16)
+            .provenanceGlow(color = Hyle.RadiumGreen, cornerRadiusDp = 16)
             .clip(RoundedCornerShape(16.dp))
             .background(Hyle.Surface)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Dot(provenance)
-            Text(title, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
-        }
+        Text(title, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
         Text(body, color = Hyle.OnBackground, style = MaterialTheme.typography.bodyLarge)
-        // A truncated answer must never read as the coach's finished advice — labelled, not implied.
-        if (truncated) {
-            Text(
-                "Stopped early — this answer is incomplete.",
-                color = Hyle.Warning,
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        if (footer != null) {
-            Text(footer, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
-        }
+        Text(
+            "Written by the model you installed. It can be wrong.",
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.labelMedium,
+        )
         WithheldSection(withheld)
     }
 }
 
-/**
- * "1,240 in · 380 out · ~$0.004 (est.)" — or the honest equivalent when tokens/price aren't known.
- * [CostEstimator.format] already renders the on-device/"tokens only" cases; this only adds the raw
- * token counts in front when they're known, since the estimator's own output is cost-only.
- */
-private fun usageFooter(model: CoachModel, usage: UsageSnapshot?): String {
-    val u = usage ?: UsageSnapshot()
-    val tokens = when {
-        u.inputTokens != null && u.outputTokens != null -> "${u.inputTokens} in · ${u.outputTokens} out"
-        u.inputTokens != null -> "${u.inputTokens} in"
-        u.outputTokens != null -> "${u.outputTokens} out"
-        else -> null
-    }
-    val estimate = CostEstimator.estimate(model, u)
-    val cost = when (estimate) {
-        is CostEstimate.Usd -> "${CostEstimator.format(estimate)} (est.)"
-        else -> CostEstimator.format(estimate)
-    }
-    return if (tokens != null) "$tokens · $cost" else cost
-}
-
-/** Collapsible "what wasn't sent" audit — the redaction's withheld list, keyed and reasoned. */
+/** Collapsible list of what the model wasn't shown: the redaction's withheld facts, with reasons. */
 @Composable
 private fun WithheldSection(withheld: List<WithheldFact>) {
     if (withheld.isEmpty()) {
         Text(
-            "Everything shareable was sent; nothing was withheld.",
+            "The model saw every fact it could use.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -352,7 +233,7 @@ private fun WithheldSection(withheld: List<WithheldFact>) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            (if (expanded) "▾ " else "▸ ") + "What wasn't sent (${withheld.size})",
+            (if (expanded) "▾ " else "▸ ") + "What the model wasn't shown (${withheld.size})",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
             modifier =
@@ -399,39 +280,6 @@ private fun SelectPill(label: String, selected: Boolean, accent: Color, onClick:
                 .padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
-
-@Composable
-private fun ModelPill(model: CoachModel, selected: Boolean, onClick: () -> Unit) {
-    val prov = model.provenanceColor()
-    Row(
-        modifier =
-            Modifier.clip(RoundedCornerShape(20.dp))
-                .background(if (selected) prov.copy(alpha = 0.18f) else Hyle.SurfaceVariant)
-                .then(
-                    if (selected) Modifier.border(1.dp, prov, RoundedCornerShape(20.dp))
-                    else Modifier
-                )
-                .clickable { onClick() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Dot(prov)
-        Text(
-            model.displayName,
-            color = if (selected) Hyle.OnBackground else Hyle.OnSurfaceDim,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
-    }
-}
-
-@Composable
-private fun Dot(color: Color) {
-    Row(Modifier.size(10.dp).clip(CircleShape).background(color)) {}
-}
-
-private fun CoachModel.provenanceColor(): Color =
-    if (kind == ModelKind.ON_DEVICE) Hyle.RadiumGreen else Hyle.AlienCyan
 
 private fun intentLabel(intent: CoachIntent): String =
     when (intent) {

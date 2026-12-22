@@ -180,12 +180,12 @@ Checked against Google's pages on 2026-12-22.
 | Target API 36 for new apps since 31 Aug 2026 ([source](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)) | Met (`targetSdk = 36`) |
 | Health apps declaration, required of every app ([source](https://support.google.com/googleplay/android-developer/answer/14738291?hl=en)) | The answer sheet lists four yes/no questions; the form now asks for categories. Activity and Fitness applies. Sleep, period tracking, medication and physical therapy have to be considered, because the app has those logs. |
 | Description must say the app is "not a medical device and does not diagnose, treat, cure, or prevent any medical condition" and point to a professional ([source](https://support.google.com/googleplay/android-developer/answer/16679511?hl=en)) | **Missing from the listing** |
-| In-app reporting of AI-generated content ([source](https://support.google.com/googleplay/android-developer/answer/13985936?hl=en)) | **Missing.** The coach can call a language model. Google's example is a chatbot central to the app, so whether this coach is in scope is a judgement. |
+| In-app reporting of AI-generated content ([source](https://support.google.com/googleplay/android-developer/answer/13985936?hl=en)) | **Missing.** The coach can call a language model. Google's example is a chatbot central to the app, so whether this coach is in scope is a judgement. *Update: the online coach is out. What remains is a model file the user imports, answering fixed questions on the phone.* |
 | Organisation account for "health apps, such as medical apps" ([source](https://support.google.com/googleplay/android-developer/answer/13634885?hl=en)) | Owner's decision; medication and physio logs make this worth settling before enrolling |
 | New personal accounts: 12 testers for 14 days running ([source](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)) | Not started |
 | Privacy policy on a public page and linked in the app | Drafted; owner facts are placeholders and the page has to go live |
 | Data safety | Drafted; to be checked on the live form |
-| Permissions | Camera, vibrate, internet. Unchanged by this work |
+| Permissions | Camera and vibrate. *Update: internet removed with the online coach* |
 | 16 KB pages, crash recovery, telemetry removed, third-party notices | In place and tested in CI |
 | Listing, screenshots, icon | Archery only. No screenshots or feature graphic. A new icon waits on a branch |
 | Signing | The release workflow already builds and signs. It needs the owner's key in the `production` environment and the signer decision approved. It fails closed until then. |
@@ -209,7 +209,7 @@ sports to be useful.
    opens.
 2. The licence, and the signing key.
 3. Personal or organisation Play account.
-4. Whether the language-model coach is in the first Play release. Without it, the internet
+4. *Settled 2026-12-22: the online coach is left out.* Whether the language-model coach is in the first Play release. Without it, the internet
    permission, the data-sharing answers and the AI reporting question all disappear; the offline
    coach stays.
 5. DECISION-21 poundage constants.

@@ -396,7 +396,7 @@ private fun MainShell() {
             composable(Routes.COACH) {
                 val app = LocalContext.current.applicationContext as Application
                 val vm: CoachViewModel = viewModel(factory = CoachViewModel.factory(app))
-                CoachScreen(vm) { nav.navigate(Routes.S_AI) }
+                CoachScreen(vm)
             }
             composable(Routes.TRAIN) {
                 val chosen = sports ?: return@composable
@@ -635,7 +635,7 @@ private fun detailTitle(r: String?): String =
         Routes.S_DATA -> "Data"
         Routes.S_ABOUT -> "About"
         Routes.S_LICENCES -> "Third-party licences"
-        Routes.S_AI -> "AI coach"
+        Routes.S_AI -> "On-device model"
         Routes.S_EXPORT -> "Export"
         Routes.S_WELLNESS -> "Wellness"
         Routes.S_STREAK -> "Streak"
