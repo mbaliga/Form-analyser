@@ -6,6 +6,11 @@ foil, sabre), bouldering/rock climbing and Muay Thai.
 Method: findings come from the code and tests, not from the status documents. Nothing here was
 checked on a physical phone. Where a finding is inferred, it says so.
 
+**Since then:** four stacked draft pull requests act on this audit: archery angles (37), sessions for
+every sport (38), camera reviews (39), and the store text, privacy policy and health wording (40). The
+text below stays as it was found. What still needs a person is in
+[`DEVICE_CHECKS.md`](DEVICE_CHECKS.md).
+
 ## 1. Verdict
 
 Archery is a full product. The other three sports are not yet: fencing is a scoreboard that forgets

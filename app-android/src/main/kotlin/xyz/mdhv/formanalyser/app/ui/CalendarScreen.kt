@@ -38,6 +38,7 @@ import java.util.Locale
 import xyz.mdhv.formanalyser.app.domain.CalendarViewModel
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
+import xyz.mdhv.formanalyser.wellness.LoadRatio
 import xyz.mdhv.formanalyser.wellness.WellnessConstants
 
 /** Calendar tab (Phase 2 §E): month grid + streak strip, with a Load view toggle. */
@@ -237,12 +238,12 @@ private fun LoadView(
 ) {
     if (!warm) {
         Text(
-            "Building your load baseline — ${warmupDays ?: 0} of ${WellnessConstants.WARMUP_DAYS} days.",
+            "Learning your usual training: ${warmupDays ?: 0} of ${WellnessConstants.WARMUP_DAYS} days",
             color = Hyle.OnSurfaceDim,
         )
     } else {
         Text(
-            "ACWR ${latestAcwr?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—"}  (sweet 0.8–1.3)",
+            latestAcwr?.let(LoadRatio::phrase) ?: "No arrows to compare yet",
             color = Hyle.OnBackground,
         )
     }
@@ -265,7 +266,7 @@ private fun LoadView(
             }
             .takeLast(8)
     if (weekly.isEmpty()) {
-        Text("No load yet — shoot a session.", color = Hyle.OnSurfaceDim)
+        Text("Your training weeks will show up here.", color = Hyle.OnSurfaceDim)
         return
     }
     LoadLane(
@@ -280,7 +281,7 @@ private fun LoadView(
     // is complete, so an immature ratio is never presented as a verdict.
     latestSrpeAcwr?.let {
         Text(
-            "sRPE ACWR ${String.format(Locale.ROOT, "%.2f", it)}  (sweet 0.8–1.3)",
+            LoadRatio.phrase(it) + ", by effort and time",
             color = Hyle.OnBackground,
         )
     }
@@ -289,11 +290,11 @@ private fun LoadView(
         value = { it.srpeLoad },
         color = Hyle.RadiumGreen,
         hollow = { false },
-        title = "Weekly sRPE load (minutes × RPE).",
+        title = "Weekly effort: minutes × how hard it felt, every sport.",
     )
     if (weekly.all { it.srpeLoad == 0.0 }) {
         Text(
-            "sRPE appears after a session has a duration and post-session RPE.",
+            "This fills in when you rate how hard a session was.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )

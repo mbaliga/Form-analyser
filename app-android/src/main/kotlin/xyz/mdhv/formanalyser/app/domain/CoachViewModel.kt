@@ -18,6 +18,8 @@ import xyz.mdhv.formanalyser.app.ai.providers.CloudLlmClients
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.coach.CoachFacts
+import xyz.mdhv.formanalyser.coach.PracticeSummary
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.coach.CoachInsight
 import xyz.mdhv.formanalyser.coach.CoachIntent
 import xyz.mdhv.formanalyser.coach.CoachModel
@@ -278,9 +280,7 @@ class CoachViewModel(
         val now = System.currentTimeMillis()
 
         val readiness = assembler.readiness(id)
-        val acwrSeries = assembler.acwr(id)
-        val acwrVal = if (acwrSeries.warmupComplete) acwrSeries.latest?.acwr else null
-        val acwrZone = if (acwrSeries.warmupComplete) acwrSeries.latest?.zone else null
+        val acwrVal = assembler.loadRatio(id)
         val streak = assembler.streak(id, prefs.plannedRestDays.first())
 
         val sessions = repo.allSessions(id)
@@ -296,6 +296,12 @@ class CoachViewModel(
             sessions28d = s28.size,
             shots28d = shots(s28),
         )
+
+        val practice = repo.allSportSessions(id).filter { it.startedAtEpochMs >= d28 }
+            .groupBy { Sport.fromId(it.sportId) }
+            .mapNotNull { (sport, group) ->
+                sport?.let { PracticeSummary(it.label, group.size, group.sumOf { p -> p.durationSeconds } / 60) }
+            }
 
         val injuries = repo.body.activeInjuries(id).map {
             InjurySummary(regions = JsonLists.decode(it.regionsJson), severity = it.severity)
@@ -317,7 +323,7 @@ class CoachViewModel(
             readinessLevel = readiness.level,
             readinessReasons = readiness.reasons,
             acwr = acwrVal,
-            acwrZone = acwrZone,
+            practice = practice,
             load = load,
             streak = streak,
             activeInjuries = injuries,

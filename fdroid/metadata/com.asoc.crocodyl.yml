@@ -4,60 +4,65 @@ SourceCode: https://github.com/mbaliga/Form-analyser
 IssueTracker: https://github.com/mbaliga/Form-analyser/issues
 Changelog: https://github.com/mbaliga/Form-analyser/releases
 Name: Crocodyl
-Summary: Your camera builds an archery baseline, then flags the shot that broke it
+Summary: Archery, fencing, Muay Thai and climbing, with training kept on your phone
 Description: |-
-  Archery form analysis, free to install and use. Put your phone on a tripod beside you,
-  shoot a session, and get a per-shot read on your form instead of a general opinion about
-  your technique.
+  Crocodyl is a training log and camera review for archery, fencing, Muay Thai and climbing.
+  Pick your sports, start a session, and keep a record of what you really did. No account, and
+  nothing to buy.
 
-  HOW IT WORKS
-  Crocodyl watches you through the camera and estimates your pose on device. It
-  builds a baseline from your own shots, not from a textbook archer, then scores
-  every later shot as a deviation from that baseline. Your good is the reference.
+  EVERY SESSION
+  Move between warm-up, drills, core, the main part and cool-down, and Crocodyl keeps the time
+  for each. Rate how hard it was if you like. Close the app halfway and pick up where you left off.
 
-  WHAT IT MEASURES
-  * Form: bow-arm angle, steadiness through the hold, and the shot sequence from
-  set-up through hold to release.
-  * Stability: a per-shot deviation score against your personal baseline.
-  * Fatigue: how your form decays across a session, as a trajectory rather than a
-  single number.
-  * The part that matters: it correlates those signals against the score you
-  actually shot. A form change that does not move the arrow is not an improvement.
+  ARCHERY
+  * Film your shots from the side and see how much your form varies from shot to shot, measured
+    against your own shots and not a textbook archer.
+  * Score rounds by typing, plotting, or marking arrows on a photo of the target.
+  * Keep your bows, tuning and sight marks together.
 
-  WHY ARCHERY FIRST
-  Archery is a well-posed problem. Discrete repeatable shots, a known external load
-  in the draw weight, a quasi-static hold, and the draw arm sitting in the camera's
-  good plane. Best of all there is a real arrow score to validate against, which is
-  what stops this being another app that tells you things it cannot check.
+  FENCING
+  * Score bouts in foil, épée and sabre: pools to 5, elimination to 15, the clock, cards,
+    doubles in épée, and the minute of priority.
+  * Note how each touch was scored, and see which actions work for you and against you.
+  * Film your footwork: lunges, stance width, and how long you take to get back on guard.
 
-  ON YOUR DEVICE
-  * Pose estimation runs locally on your phone. Camera frames are never uploaded.
-  Raw video is recorded only if you switch it on in Settings, and it stays on your
-  phone.
-  * The pose model is bundled in the app, so there is no first-run download and the
-  form analysis works with no connection at all.
+  MUAY THAI
+  * A round timer with bells and buzzes, set the way your gym runs rounds.
+  * Note what you worked on: punches, elbows, knees, kicks, teeps, clinch.
+  * Film your shadowboxing: how long your hands stay up, and how high your legs go.
+
+  CLIMBING
+  * Boulders, top rope, lead and auto belay, in V, Font, French or YDS grades, or your gym's
+    own colours. Grades are never converted.
+  * Count attempts and rests, and mark a flash, an onsight or a send.
+  * Film a climb: how much of it you spent resting, and how direct your path was.
+
+  WHAT IT DOES NOT DO
+  A phone camera cannot see a blade, a touch, a punch's power or your grip, so Crocodyl does not
+  pretend to. It shows measurements and leaves the judging to you and your coach.
+
+  ON YOUR PHONE
+  * The camera picture is measured on your phone and is never uploaded. Archery video is kept only
+    if you switch that on. The other sports never save video.
   * No account, no ads, no analytics, no tracking, no crash reporting.
-  * Your sessions and documents are stored on your device. Settings > Data can erase
-  everything.
-  * Nothing leaves your phone unless you use the optional AI coach or export or share
-  a file yourself.
+  * Settings > Data can erase everything.
+  * Nothing leaves your phone unless you use the optional AI coach, or export or share a file
+    yourself.
 
   OPTIONAL AI COACH
-  The cloud coach is off until you enter your own API key for a provider you choose
-  (Anthropic, OpenAI, Google or DeepSeek). With no key entered the app makes no
-  network requests. With a key, tapping a coach task sends a redacted summary of your
-  training facts to that provider. Mood, life-event and cycle notes are never sent,
-  medications only if you switch them on, and camera frames, video, photos and
-  documents are never sent. You can also run a model on your phone instead, or use
-  the built-in offline coach.
+  There is an offline coach built in. A cloud coach is off until you enter your own API key for a
+  provider you choose (Anthropic, OpenAI, Google or DeepSeek). Tapping a coach task then sends that
+  provider a short summary of your training facts. Mood, life-event and cycle notes, opponents'
+  names, pictures, video and documents are never sent, and medications only if you switch them on.
+
+  Crocodyl is not a medical device. It does not diagnose, treat, cure or prevent any medical
+  condition. Ask a doctor or another qualified professional before acting on anything that
+  concerns your health, and stop if something hurts.
+
+  Free to install and use. Source code is published; see the repository licence.
 
   F-Droid lists this app with the Non-Free Network Services anti-feature because the
   optional AI coach talks to a provider's web service, which is not free software.
-
-  NO HARDWARE NEEDED
-  This app is camera-only. There is nothing to mount on your bow and nothing to buy.
-
-  Free to install and use. Source code is published; see the repository licence.
 AntiFeatures: [NonFreeNet]
 RepoType: git
 Repo: https://github.com/mbaliga/Form-analyser.git

@@ -43,8 +43,8 @@ fun HomeScreen(
     val readinessLabel =
         when (readiness?.level) {
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.READY -> "Ready to train"
-            xyz.mdhv.formanalyser.wellness.ReadinessLevel.CAUTION -> "Train with care"
-            xyz.mdhv.formanalyser.wellness.ReadinessLevel.REST_ADVISED -> "Recovery first"
+            xyz.mdhv.formanalyser.wellness.ReadinessLevel.CAUTION -> "Something to weigh today"
+            xyz.mdhv.formanalyser.wellness.ReadinessLevel.REST_ADVISED -> "Good reasons to go easy"
             else -> if (quiet) "On pause" else "Check in to calibrate"
         }
     LazyColumn(
@@ -55,7 +55,7 @@ fun HomeScreen(
             val rigName = vm.rigLabel() ?: activeRig?.name ?: "No rig yet"
             CrocodylHero(
                 readinessLabel = readinessLabel,
-                readinessDetail = readiness?.reasons?.firstOrNull()
+                readinessDetail = readiness?.reasons?.firstOrNull()?.let(::plainRegions)
                     ?: athlete?.club
                     ?: "Log sleep, energy and soreness for a useful training signal.",
                 ready = readiness?.level == xyz.mdhv.formanalyser.wellness.ReadinessLevel.READY,
@@ -67,7 +67,7 @@ fun HomeScreen(
             )
         }
         else item {
-            val reason = readiness?.reasons?.firstOrNull()
+            val reason = readiness?.reasons?.firstOrNull()?.let(::plainRegions)
             Column(Modifier.padding(top = 20.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HomeSectionLabel("CROCODYL  /  ${sports.first().label.uppercase()}")
                 Text("Find your rhythm.", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)

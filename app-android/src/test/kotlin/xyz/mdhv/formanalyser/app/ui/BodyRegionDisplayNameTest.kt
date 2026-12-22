@@ -24,6 +24,12 @@ class BodyRegionDisplayNameTest {
     }
 
     @Test
+    fun sentencesNameRegionsInPlainWords() {
+        assertEquals("Injury: front of neck", plainRegions("Injury: ${RegionIds.NECK_ANT}"))
+        assertEquals("not_a_region stays", plainRegions("not_a_region stays"))
+    }
+
+    @Test
     fun commonCenterlineRegionsUsePlainLanguage() {
         assertEquals("Front of neck", bodyRegionDisplayName(RegionIds.NECK_ANT))
         assertEquals("Back of neck", bodyRegionDisplayName(RegionIds.NECK_POST))
