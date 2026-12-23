@@ -250,17 +250,17 @@ class ExportViewModel @JvmOverloads constructor(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val archive = readArchive(uri)
-                    archive to inspectRows(archive)
+                    // Everything the preview needs, so it is there the moment busy ends.
+                    Triple(archive, inspectRows(archive), database.athleteDao().firstOrNull()?.id)
                 }
             }
             _busy.value = false
             result.fold(
-                onSuccess = { (archive, rows) ->
+                onSuccess = { (archive, rows, local) ->
                     inspectedArchive = archive
                     val manifest = archive.manifest
                     val athletes = archive.athletes()
                     val trustState = trustState(archive, athletes.map { it.first })
-                    val local = withContext(Dispatchers.IO) { database.athleteDao().firstOrNull()?.id }
                     val owners = archive.owners()
                     _importPreview.value =
                         ImportPreview(
