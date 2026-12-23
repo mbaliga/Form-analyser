@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import xyz.mdhv.formanalyser.app.MainActivity
 import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.runWithMainLooper
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.data.AppDatabase
@@ -219,21 +220,23 @@ class WidgetSourceTest {
     }
 
     @Test
-    fun withoutArcheryTheWeekIsInMinutesAndNothingOffersToScore() = runBlocking {
+    fun withoutArcheryTheWeekIsInMinutesAndNothingOffersToScore() {
         seedAthlete()
         val prefs = AppPrefs(app)
-        prefs.setSports(listOf(Sport.FENCING))
+        runWithMainLooper { prefs.setSports(listOf(Sport.FENCING)) }
         try {
-            db.sportSessionDao().insert(
-                SportSessionEntity("sp1", "a1", "fencing", now.toInstant().toEpochMilli(), 5_400, 6, "3 bouts", "{}", "{}"),
-            )
+            runBlocking {
+                db.sportSessionDao().insert(
+                    SportSessionEntity("sp1", "a1", "fencing", now.toInstant().toEpochMilli(), 5_400, 6, "3 bouts", "{}", "{}"),
+                )
+            }
             val week = load(WidgetKind.THIS_WEEK) as WidgetContent.ThisWeek
             assertEquals(90 to 1, week.model.total to week.model.sessions)
             assertTrue(allTexts(week, WidgetKind.THIS_WEEK).none { "arrow" in it })
             val quick = load(WidgetKind.QUICK_START)
             assertTrue(allTexts(quick, WidgetKind.QUICK_START).none { "Score" in it || "scorecard" in it })
         } finally {
-            prefs.setSports(listOf(Sport.ARCHERY))
+            runWithMainLooper { prefs.setSports(listOf(Sport.ARCHERY)) }
         }
     }
 

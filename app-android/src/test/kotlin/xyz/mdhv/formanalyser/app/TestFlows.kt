@@ -1,7 +1,11 @@
 package xyz.mdhv.formanalyser.app
 
 import android.os.Looper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
 
 /**
@@ -27,4 +31,21 @@ fun <T> StateFlow<T>.awaitUntil(timeoutMs: Long = 5_000, predicate: (T) -> Boole
         }
         Thread.sleep(10)
     }
+}
+
+/**
+ * Run [block] to its end without stopping the main Looper. Use it, not `runBlocking`, to write a
+ * preference: DataStore runs each edit where it was asked for, one after the other, so an edit a
+ * ViewModel started on Main can never finish while `runBlocking` holds that thread, and every later
+ * edit waits behind it for good.
+ */
+fun <T> runWithMainLooper(timeoutMs: Long = 5_000, block: suspend () -> T): T {
+    val work = CoroutineScope(Dispatchers.IO).async { block() }
+    val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+    while (!work.isCompleted) {
+        shadowOf(Looper.getMainLooper()).idle()
+        check(System.nanoTime() < deadlineNanos) { "Timed out after ${timeoutMs}ms" }
+        Thread.sleep(5)
+    }
+    return runBlocking { work.await() }
 }

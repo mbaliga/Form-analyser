@@ -55,6 +55,8 @@ jobs:
       - name: Run JVM unit tests
         run: ./gradlew test --no-daemon
       - name: Run Android unit tests
+        # They take about three minutes. A test that hangs should not hold the runner for six hours.
+        timeout-minutes: 20
         # Without the last line the step takes tee's exit code, and failing tests read as passed.
         run: |
           ./gradlew :app-android:testDebugUnitTest :app-android:testReleaseUnitTest -PwithAndroid --no-daemon --console=plain 2>&1 | tee android-unit-tests.log

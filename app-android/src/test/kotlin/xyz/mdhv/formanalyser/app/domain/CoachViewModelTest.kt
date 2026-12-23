@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import xyz.mdhv.formanalyser.app.ai.AiSettings
 import xyz.mdhv.formanalyser.app.awaitUntil
+import xyz.mdhv.formanalyser.app.runWithMainLooper
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.coach.CoachIntent
@@ -83,7 +84,7 @@ class CoachViewModelTest {
         client = null
         resolvedModels.clear()
         installed = false
-        runBlocking { AiSettings(app).clearAll() }
+        runWithMainLooper { AiSettings(app).clearAll() }
         viewModel =
             CoachViewModel(
                 app,
@@ -99,6 +100,8 @@ class CoachViewModelTest {
 
     @After
     fun tearDown() {
+        // Waits for the use a finished ask is still recording; left behind, it would block the next test.
+        runWithMainLooper { AiSettings(app).clearAll() }
         AppDatabase.resetForTests()
     }
 
@@ -169,7 +172,7 @@ class CoachViewModelTest {
 
     @Test
     fun load_offersOnlyModelsThatCanAnswerAndKeepsTheSettingsDefaultForMedications() {
-        runBlocking { AiSettings(app).setMedicalGrantDefault(true) }
+        runWithMainLooper { AiSettings(app).setMedicalGrantDefault(true) }
         viewModel.load()
         viewModel.loaded.awaitUntil { it }
         assertTrue(viewModel.models.value.isEmpty())
@@ -187,7 +190,7 @@ class CoachViewModelTest {
     @Test
     fun ask_withAKeyPresent_groundsOverRealFactsAndReturnsTheClientsAnswer() {
         keyPresent = { true }
-        runBlocking { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
+        runWithMainLooper { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
         val fakeClient = FakeLlmClient("Solid follow-through this week.")
         client = fakeClient
 
@@ -207,7 +210,7 @@ class CoachViewModelTest {
     @Test
     fun ask_whenNoClientResolves_reportsAnErrorRatherThanCrashing() {
         keyPresent = { true }
-        runBlocking { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
+        runWithMainLooper { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
         client = null
 
         viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
