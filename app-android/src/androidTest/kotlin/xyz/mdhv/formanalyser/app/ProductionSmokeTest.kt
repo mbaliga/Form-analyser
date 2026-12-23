@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -1100,23 +1099,7 @@ class ProductionSmokeTest {
     }
 
     private fun rootInActiveWindowOrNull(instrumentation: android.app.Instrumentation): AccessibilityNodeInfo? =
-        runCatching {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) forgetCachedScreen()
-            instrumentation.uiAutomation.rootInActiveWindow
-        }.getOrNull()
-
-    /**
-     * Before Android 11, Compose is not told that a test is reading the screen, so it doesn't say
-     * when the screen changes and the system goes on answering from its copy of the last one.
-     */
-    @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
-    private fun forgetCachedScreen() {
-        runCatching {
-            val client = Class.forName("android.view.accessibility.AccessibilityInteractionClient")
-            val instance = client.getMethod("getInstance").invoke(null)
-            client.getMethod("clearCache").invoke(instance)
-        }.onFailure { Log.w("CrocodylShot", "The cached screen could not be cleared: $it") }
-    }
+        runCatching { instrumentation.uiAutomation.rootInActiveWindow }.getOrNull()
 
     /** A failed step, with a small picture of the screen at that moment left in the device log. */
     private fun failedStep(instrumentation: android.app.Instrumentation, message: String): AssertionError {
@@ -1635,29 +1618,19 @@ class ProductionSmokeTest {
 
     private fun tap(instrumentation: android.app.Instrumentation, x: Float, y: Float) {
         val downTime = SystemClock.uptimeMillis()
-        val down = android.view.MotionEvent.obtain(
-            downTime,
-            downTime,
-            android.view.MotionEvent.ACTION_DOWN,
-            x,
-            y,
-            0,
-        )
-        val up = android.view.MotionEvent.obtain(
-            downTime,
-            downTime + 80,
-            android.view.MotionEvent.ACTION_UP,
-            x,
-            y,
-            0,
-        )
-        try {
-            instrumentation.uiAutomation.injectInputEvent(down, true)
-            instrumentation.uiAutomation.injectInputEvent(up, true)
-        } finally {
-            down.recycle()
-            up.recycle()
+        fun inject(action: Int) {
+            // Android 8 drops a touch that doesn't say it came from a touchscreen.
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+                .apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            try {
+                assertTrue("Could not inject a tap", instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
         }
+        inject(MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(80)
+        inject(MotionEvent.ACTION_UP)
     }
 
     private fun AccessibilityNodeInfo.findContentDescriptionPrefix(expected: String): AccessibilityNodeInfo? {
