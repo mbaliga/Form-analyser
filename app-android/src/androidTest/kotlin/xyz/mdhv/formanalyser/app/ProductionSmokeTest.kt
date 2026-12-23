@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -1098,7 +1099,13 @@ class ProductionSmokeTest {
     }
 
     private fun rootInActiveWindowOrNull(instrumentation: android.app.Instrumentation): AccessibilityNodeInfo? =
-        runCatching { instrumentation.uiAutomation.rootInActiveWindow }.getOrNull()
+        runCatching {
+            val automation = instrumentation.uiAutomation
+            // Android 8 goes on answering from its own copy of the last screen. Setting the service
+            // info, even to what it is, makes it forget that copy.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) automation.serviceInfo = automation.serviceInfo
+            automation.rootInActiveWindow
+        }.getOrNull()
 
     private fun accessibilityRoots(instrumentation: android.app.Instrumentation): List<AccessibilityNodeInfo> {
         val automation = instrumentation.uiAutomation

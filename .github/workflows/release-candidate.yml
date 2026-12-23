@@ -97,7 +97,7 @@ jobs:
         include:
           # The oldest Android the app installs on, and the newest.
           - api-level: 26
-            target: default
+            target: google_apis
           - api-level: 36
             target: google_apis
     steps:

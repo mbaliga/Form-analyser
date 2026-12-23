@@ -222,7 +222,7 @@ maker runs no server and receives none of these requests.
 
 The equipment studio shows pages bundled inside the app and is set up so that it cannot load
 anything from the network.
-<!-- C52: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/EquipmentAtelierActivity.kt:62-67,117-124,138-143,157-158 -->
+<!-- C52: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/EquipmentAtelierActivity.kt:68-73,123-130,144-149,163-164 -->
 The community directory screen is a static page with no records and no network access.
 <!-- C53: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/CommunityDirectoryActivity.kt:13-33 -->
 
