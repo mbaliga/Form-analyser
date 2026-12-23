@@ -5,6 +5,17 @@ _Last reviewed: 2026-10-11 · current branch: **main** · latest QA artifact: `0
 This is the single source of truth for **what Crocodyl is**, **what's built**, and **what's left**.
 It complements `CROCODYL_BUILD_NOTES.md` (the engineering log) with the product-level picture.
 
+## Launch build (December 2026)
+
+The launch build covers archery, fencing, Muay Thai and climbing. The three newer sports save sessions,
+bouts, rounds and climbs, count in load, streak, calendar, Home and Progress, and have a camera review
+of the parts a phone can measure. The offline coach reads every sport; the online coach asks for
+agreement before it sends anything and lets an answer be reported. Six home-screen widgets and the new
+icon are in. What was checked and what wasn't: [`LAUNCH_AUDIT_2026-12.md`](docs/crocodyl/LAUNCH_AUDIT_2026-12.md),
+[`DEVICE_CHECKS.md`](docs/crocodyl/DEVICE_CHECKS.md). What the owner has to do:
+[`OWNER_RELEASE_STEPS.md`](docs/crocodyl/OWNER_RELEASE_STEPS.md). Sections below that describe the
+newer sports as journals are older.
+
 ## Sport expansion — Fencing, Muay Thai and Bouldering
 
 The near-term follow-on is underway in [`docs/crocodyl/FENCING_AND_ECOSYSTEM_ROADMAP.md`](docs/crocodyl/FENCING_AND_ECOSYSTEM_ROADMAP.md): Sabre, Foil and Epee, a live manual two-fencer referee console for **Prêt**, **Allez**, **Halte** and point calls, visible equipment metadata before live capture, a provenance-aware directory, and a shared local-session contract for Bocal/Crocodyl beta builds. The sport module and Android entry points are present; the Fencing activity now has a gradient piste hero (the licensed photograph was removed in October 2026, decision 11 of `docs/crocodyl/DECISIONS-2026-10.md`) and manual referee command deck (API-35 screenshots are linked from the cinematic refresh doc). Referee vision, web ingestion, advanced-search adoption, Nooz news adapters and production local transport are not live yet.

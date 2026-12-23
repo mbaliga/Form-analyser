@@ -577,9 +577,9 @@ fun SettingsAboutScreen(onLicences: () -> Unit) {
         Text("Crocodyl ${BuildConfig.VERSION_NAME}", color = Hyle.OnBackground)
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
-                "analytics or tracking. Nothing leaves it unless you send it: the optional cloud AI " +
-                "coach contacts the provider you choose, with your own key, only when you ask it to, " +
-                "and an export goes only where you save or share it.",
+                "analytics or tracking. Nothing leaves it unless you send it: a question to an " +
+                "online AI model goes to the provider you choose, with your own key, and an export goes " +
+                "only where you save or share it.",
             color = Hyle.OnSurfaceDim,
         )
         Text(

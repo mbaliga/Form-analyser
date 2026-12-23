@@ -23,7 +23,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Pinned: the emulator lanes broke when ubuntu-latest began migrating to Ubuntu 26.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -47,6 +48,11 @@ jobs:
           SHARED_REF="$(python3 -c 'import json; print(json.load(open("shared-libraries.lock"))["ref"])')"
           git clone --depth 1 --branch "$SHARED_REF" "$SHARED_REPOSITORY" .ci/shared-libraries-asoc
           python3 tools/shared/verify_shared_checkout.py .ci/shared-libraries-asoc
+      # First, so a release that can't be signed stops in a minute and not after an hour of tests.
+      - name: Require the owner's decisions
+        run: |
+          python3 tools/release/verify_support_contact.py
+          python3 tools/release/verify_signer_continuity_decision.py
       - name: Resolve version name
         id: ver
         env:
@@ -60,19 +66,34 @@ jobs:
         run: ./gradlew test --no-daemon
       - name: Run Android lint
         run: ./gradlew :app-android:lintRelease -PwithAndroid --no-daemon
+      - name: Prepare the emulator host
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          mkdir -p /home/runner/.android/avd
       - name: Run on-device Android smoke tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+          ANDROID_USER_HOME: /home/runner/.android
+          ANDROID_AVD_HOME: /home/runner/.android/avd
           RELEASE_VERSION: ${{ steps.ver.outputs.version }}
           RELEASE_VERSION_CODE: ${{ steps.ver.outputs.version_code }}
         with:
           api-level: 36
           target: google_apis
+          avd-name: release-debug
+          force-avd-creation: true
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: ./gradlew :app-android:connectedDebugAndroidTest -PwithAndroid --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
+          ram-size: 4096M
+          cores: 2
+          script: |
+            bash tools/release/ci_settle_device.sh
+            ./gradlew :app-android:connectedDebugAndroidTest -PwithAndroid --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
       - name: Collect debug instrumentation diagnostics
         if: always()
         run: |
@@ -110,7 +131,7 @@ jobs:
         run: python3 tools/release/verify_signer_continuity_decision.py
   sign:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: production
     permissions:
       contents: read
@@ -165,9 +186,18 @@ jobs:
           RELEASE_VERSION: ${{ needs.verify.outputs.version }}
           RELEASE_VERSION_CODE: ${{ needs.verify.outputs.version_code }}
         run: ./gradlew :app-android:bundleRelease :app-android:assembleRelease -PwithAndroid -PcrocodylRequireProductionSigning=true --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
+      - name: Prepare the emulator host
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          mkdir -p /home/runner/.android/avd
       - name: Run on-device smoke tests against signed minified release
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+          ANDROID_USER_HOME: /home/runner/.android
+          ANDROID_AVD_HOME: /home/runner/.android/avd
           CROCODYL_RELEASE_STORE_FILE: app-android/release.keystore
           CROCODYL_RELEASE_STORE_PASSWORD: ${{ secrets.CROCODYL_RELEASE_STORE_PASSWORD }}
           CROCODYL_RELEASE_KEY_ALIAS: ${{ secrets.CROCODYL_RELEASE_KEY_ALIAS }}
@@ -177,14 +207,23 @@ jobs:
         with:
           api-level: 36
           target: google_apis
+          avd-name: release-36
+          force-avd-creation: true
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
+          ram-size: 4096M
+          cores: 2
+          script: |
+            bash tools/release/ci_settle_device.sh
+            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
       - name: Run signed minified release smoke tests on Android 15
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+          ANDROID_USER_HOME: /home/runner/.android
+          ANDROID_AVD_HOME: /home/runner/.android/avd
           CROCODYL_RELEASE_STORE_FILE: app-android/release.keystore
           CROCODYL_RELEASE_STORE_PASSWORD: ${{ secrets.CROCODYL_RELEASE_STORE_PASSWORD }}
           CROCODYL_RELEASE_KEY_ALIAS: ${{ secrets.CROCODYL_RELEASE_KEY_ALIAS }}
@@ -194,14 +233,23 @@ jobs:
         with:
           api-level: 35
           target: google_apis
+          avd-name: release-35
+          force-avd-creation: true
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
+          ram-size: 4096M
+          cores: 2
+          script: |
+            bash tools/release/ci_settle_device.sh
+            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon -PcrocodylVersionName="$RELEASE_VERSION" -PcrocodylVersionCode="$RELEASE_VERSION_CODE"
       - name: Run signed minified release smoke tests on 16 KB page-size emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+          ANDROID_USER_HOME: /home/runner/.android
+          ANDROID_AVD_HOME: /home/runner/.android/avd
           CROCODYL_RELEASE_STORE_FILE: app-android/release.keystore
           CROCODYL_RELEASE_STORE_PASSWORD: ${{ secrets.CROCODYL_RELEASE_STORE_PASSWORD }}
           CROCODYL_RELEASE_KEY_ALIAS: ${{ secrets.CROCODYL_RELEASE_KEY_ALIAS }}
@@ -211,11 +259,16 @@ jobs:
         with:
           api-level: 36
           target: google_apis_ps16k
+          avd-name: release-36-ps16k
+          force-avd-creation: true
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
+          ram-size: 4096M
+          cores: 2
           script: |
+            bash tools/release/ci_settle_device.sh
             page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"; test "$page_size" = 16384 || { echo "Expected 16 KB pages, got $page_size" >&2; exit 1; }
             adb shell settings put system font_scale 1.3
             font_scale="$(adb shell settings get system font_scale | tr -d '\r')"; test "$font_scale" = 1.3 || { echo "Expected font scale 1.3, got $font_scale" >&2; exit 1; }
@@ -239,24 +292,23 @@ jobs:
         run: rm -f app-android/release.keystore
       - name: Run minified release smoke tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+          ANDROID_USER_HOME: /home/runner/.android
+          ANDROID_AVD_HOME: /home/runner/.android/avd
         with:
           api-level: 36
           target: google_apis
+          avd-name: release-launch
+          force-avd-creation: true
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
+          ram-size: 4096M
+          cores: 2
           script: |
-            adb install -r app-android/build/outputs/apk/release/app-android-release.apk
-            adb logcat -c
-            adb shell am start -W -n com.asoc.crocodyl/xyz.mdhv.formanalyser.app.MainActivity
-            sleep 3
-            test -n "$(adb shell pidof com.asoc.crocodyl)"
-            if adb logcat -d -v brief | grep -Eiq 'FATAL EXCEPTION|Process: com.asoc.crocodyl|NoClassDefFoundError|ClassNotFoundException'; then
-              echo 'Minified release launch emitted a fatal app-process error.' >&2
-              adb logcat -d -v brief >&2
-              exit 1
-            fi
+            bash tools/release/ci_launch_release.sh app-android/build/outputs/apk/release/app-android-release.apk
       - name: Verify signed release artifacts
         env:
           EXPECTED_VERSION_CODE: ${{ needs.verify.outputs.version_code }}

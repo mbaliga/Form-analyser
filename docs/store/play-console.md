@@ -47,12 +47,12 @@ Keep every other line free of injury, rehabilitation or health claims.
 
 ### Data safety
 **Nothing is collected by the developer. One optional, user-initiated transfer to a third party
-the user chooses: the cloud AI coach.**
+the user chooses: a question to an online AI model.**
 
 | Question | Answer |
 |---|---|
-| Does the app collect user data, meaning send it to the developer? | **No.** The developer runs no server. Everything is processed and stored on the device. |
-| Does the app share user data with third parties? | **Yes, optionally and only when the user asks.** If the user enters their own API key for a cloud AI provider and taps a coach task, a redacted factsheet goes to that provider. Play counts a transfer to a third party as sharing. [OWNER: confirm this classification against the live Data safety form.] |
+| Does the app collect user data, meaning send it to the developer? | **No.** The developer runs no server. Everything is processed and stored on the device. A report about an AI answer is a mail the user sends from their own mail app. [OWNER: confirm against the live form that such a mail is not collection by the app.] |
+| Does the app share user data with third parties? | **Yes, optionally and only when the user asks.** If the user enters their own API key for an AI provider and asks the coach a question, a redacted factsheet goes to that provider. The first time, the app shows the exact facts and asks for agreement; it can be taken back in Settings. Play counts a transfer to a third party as sharing. [OWNER: confirm this classification against the live Data safety form.] |
 | Data types shared | **Health & fitness info** (training load, sessions and minutes for each sport, readiness, injury regions and severity; medications only while the user has switched on "Include medications" on the coach screen) and **App activity** (session and shot counts, streak). [OWNER: map these to the exact data types on the live form.] |
 | Recipients | Only the provider the user chose: `https://api.anthropic.com`, `https://api.openai.com`, `https://generativelanguage.googleapis.com` or `https://api.deepseek.com`. |
 | Is the sharing optional? | **Yes.** The app, including its offline rule coach and the on-device model option, works fully without it. |
@@ -88,17 +88,34 @@ The point a reviewer will look for, and the answer:
 |---|---|---|
 | `CAMERA` | Form capture, movement reviews, and document and target photos. | No form, but the in-app rationale must be shown before the first request. |
 | `VIBRATE` | Haptic cues, which the user can turn off. | No. |
-| `INTERNET` | Only the optional cloud AI coach and the manual model check. | No. |
+| `INTERNET` | Only the optional online AI coach and the key test. | No. |
 
 These three are the complete list; `ACCESS_NETWORK_STATE`, which a library used to contribute, is
 stripped from the merged manifest. If a future feature adds a permission, revisit this whole
 section and the Data safety answers above.
 
+### AI-generated content
+Play's policy covers apps that make content with AI, and asks for a way to report offensive answers
+from inside the app (checked 22 December 2026 on
+support.google.com/googleplay/android-developer/answer/13985936).
+
+| What the policy asks | What Crocodyl does |
+|---|---|
+| Say that it is AI | Every answer ends with "Written by" and the model's name, "an AI model. It can be wrong." |
+| Report from inside the app | "Report this answer" under every answer. The user picks unsafe, offensive, wrong or something else, and can add a note. The answer is hidden and a finished report opens in the mail app. |
+| Keep harmful content out | No open chat: five fixed subjects over the user's own numbers, instructions that forbid diagnosis and treatment advice, and the provider's own safety systems. A refusal by the model is shown as one. |
+
+The report leaves by mail because there is no server to receive it. The policy says "without needing
+to exit the app", and a reviewer could read the mail app as leaving. If Play objects, the choice is a
+web form or a mail service that receives reports, which means running something.
+[OWNER: accept this, or ask for the other.]
+The address comes from `app-android/support.properties`; the release workflow stops while it is blank.
+
 ### Content rating
 - Category `Utility, Productivity, Communication, or Other`.
 - **"Does the app use the camera to capture images of the user?"** If the
   questionnaire raises it: yes, on device, never transmitted or shared.
-- The optional AI coach shows text written by a provider the user chooses.
+- The optional AI coach shows text written by a model the user chooses. See the next section.
   [OWNER: answer any generative-AI question on the current questionnaire.]
 - Everything else No. Expected **Everyone**.
 
@@ -127,7 +144,9 @@ answers items 1 to 4 of §5 there.
 - [ ] Closed test with the number of testers and days Play currently requires for a personal
       account (decision 4 records 12 testers for 14 days).
 - [ ] Build from `main` at the release tag, signed with the owner's key.
-- [ ] Icon 512x512 and feature graphic 1024x500.
+- [x] Icon 512x512: `fastlane/metadata/android/en-US/images/icon.png`.
+- [ ] Feature graphic 1024x500.
+- [ ] `supportEmail` set in `app-android/support.properties`, the same address as on the listing.
 - [ ] Screenshots, one or two for each sport: archery capture and scoring, a fencing bout, the round
       timer, a climb log, a camera review. Use real sessions, because made-up numbers show.
 - [ ] Nobody identifiable other than you appears in a screenshot.

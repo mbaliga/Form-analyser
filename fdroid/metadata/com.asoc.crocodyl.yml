@@ -35,6 +35,7 @@ Description: |-
   * Boulders, top rope, lead and auto belay, in V, Font, French or YDS grades, or your gym's
   own colours. Grades are never converted.
   * Count attempts and rests, and mark a flash, an onsight or a send.
+  * Name a climb you are working on and see how many tries it took across sessions.
   * Film a climb: how much of it you spent resting, and how direct your path was.
 
   WHAT IT DOES NOT DO
@@ -46,14 +47,19 @@ Description: |-
   if you switch that on. The other sports never save video.
   * No account, no ads, no analytics, no tracking, no crash reporting.
   * Settings > Data can erase everything.
-  * Nothing leaves your phone unless you use the optional AI coach, or export or share a file
-  yourself.
+  * Nothing leaves your phone unless you ask an online AI model, or export, share or mail
+  something yourself.
+
+  COACH
+  The coach built into the app reads your own numbers and points out what stands out, such as more
+  training than usual or a check-in that is overdue. It works without a connection.
 
   OPTIONAL AI COACH
-  There is an offline coach built in. A cloud coach is off until you enter your own API key for a
-  provider you choose (Anthropic, OpenAI, Google or DeepSeek). Tapping a coach task then sends that
-  provider a short summary of your training facts. Mood, life-event and cycle notes, opponents'
-  names, pictures, video and documents are never sent, and medications only if you switch them on.
+  You can also ask an AI model about your training. It is off until you add your own API key for
+  Anthropic, OpenAI, Google or DeepSeek, who bill you directly, or a model file that runs on your
+  phone. Before the first question to a company, Crocodyl shows you the facts it would send. Mood,
+  life-event and cycle notes, opponents' names, pictures, video and documents are never sent, and
+  medications only if you switch them on. AI answers can be wrong, and each one has a report button.
 
   Crocodyl is not a medical device. It does not diagnose, treat, cure or prevent any medical
   condition. Ask a doctor or another qualified professional before acting on anything that

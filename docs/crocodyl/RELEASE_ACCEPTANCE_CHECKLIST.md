@@ -879,6 +879,8 @@ leaks private data, or leaves the user unable to recover without clearing app st
       cancel and retry imports; verify temporary camera files are removed.
 - [ ] Export a signed `.croc`, inspect the consent preview, share it, verify PRIVATE data is absent,
       and open it in the offline viewer with local producer-signature verification.
+- [ ] No online provider receives anything before the athlete has seen the facts and agreed; the
+      agreement can be taken back; a bad answer can be reported from the app (`DEVICE_CHECKS.md`, Coach).
 - [ ] Offline rule-coach works without a key; BYOK cloud paths are opt-in; invalid keys/models fail
       visibly without corrupting existing settings or installed models.
 - [x] Data wipe implementation and store-level regression coverage. [ ] Verify the wipe UX,
