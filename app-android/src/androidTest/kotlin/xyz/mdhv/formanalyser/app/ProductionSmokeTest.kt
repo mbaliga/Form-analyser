@@ -556,8 +556,9 @@ class ProductionSmokeTest {
                 assertTextEventually(instrumentation, "← prev")
 
                 clickBottomTabEventually(instrumentation, "Home")
-                scrollScreenUntilText(instrumentation, "Find your rhythm.", forward = false)
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                // Home keeps its place, and the label sits above the heading, so scroll to the label.
+                scrollScreenUntilText(instrumentation, "CROCODYL  /  RECURVE", forward = false)
+                assertTextEventually(instrumentation, "Find your rhythm.")
 
                 scrollScreenUntilText(instrumentation, "Score", forward = false)
                 clickTextEventually(instrumentation, "Score")
@@ -1472,7 +1473,7 @@ class ProductionSmokeTest {
                 containsText(it, "Allow Crocodyl to take pictures and record video?")
             }
             val now = SystemClock.uptimeMillis()
-            val deny = listOf("Don't allow", "Don’t allow")
+            val deny = listOf("Don't allow", "Don’t allow", "DENY", "Deny")
                 .firstNotNullOfOrNull { label -> roots.firstNotNullOfOrNull { it.findTextNode(label) } }
             if (
                 systemPromptVisible && deny != null && denyAttempts < 2 &&
