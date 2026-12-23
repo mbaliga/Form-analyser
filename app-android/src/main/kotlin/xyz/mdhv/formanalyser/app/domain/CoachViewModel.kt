@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import xyz.mdhv.formanalyser.app.ai.AiSettings
 import xyz.mdhv.formanalyser.app.ai.KeyVault
+import xyz.mdhv.formanalyser.app.ai.ModelInstall
 import xyz.mdhv.formanalyser.app.ai.OnDeviceEngineRegistry
 import xyz.mdhv.formanalyser.app.ai.OnDeviceLlmClient
 import xyz.mdhv.formanalyser.app.ai.providers.CloudLlmClients
@@ -49,7 +50,8 @@ import xyz.mdhv.formanalyser.wellness.InjurySummary
  *  - [ask] — an optional LLM turn. It grounds a [CoachIntent] over the SAME facts, runs them through
  *    [Redaction] for the chosen model's destination, builds a prompt from the *redacted* factsheet,
  *    and completes it on an [LlmClient] off the main thread — surfacing the response, a typed
- *    error, and the exact "what wasn't sent" list.
+ *    error, and the exact "what wasn't sent" list. Nothing goes to an online provider until the
+ *    athlete has seen the facts and agreed to that provider ([CoachAskState.NeedsConsent]).
  *
  * The LLM plumbing is a seam: [clientResolver] maps a model to a client (a BYOK cloud adapter or the
  * on-device runtime) and [keyPresent] reports whether a required BYOK key is configured. The Integrate
@@ -61,6 +63,7 @@ class CoachViewModel(
     private val clientResolver: (CoachModel) -> LlmClient?,
     private val keyPresent: (CoachModel) -> Boolean,
     private val aiSettings: AiSettings = AiSettings(app),
+    private val isInstalled: (String?) -> Boolean = ModelInstall::isInstalled,
 ) : AndroidViewModel(app) {
 
     private val repo = Repository(app)
@@ -88,8 +91,13 @@ class CoachViewModel(
     private val _ask = MutableStateFlow<CoachAskState>(CoachAskState.Idle)
     val ask: StateFlow<CoachAskState> = _ask
 
-    /** All selectable models, straight from the registry allow-list. */
-    val models: List<CoachModel> = ModelRegistry.models
+    /** The models that can answer now: online ones with a saved key, and the one on this phone. */
+    private val _models = MutableStateFlow<List<CoachModel>>(emptyList())
+    val models: StateFlow<List<CoachModel>> = _models
+
+    /** Whether medications start switched on for an ask (Settings; off unless the athlete chose it). */
+    private val _medicalDefault = MutableStateFlow(false)
+    val medicalDefault: StateFlow<Boolean> = _medicalDefault
 
     /** Last-assembled facts, reused by [ask] so a completion doesn't re-hit the DB unnecessarily. */
     @Volatile private var facts: CoachFacts? = null
@@ -131,7 +139,11 @@ class CoachViewModel(
         viewModelScope.launch {
             // Restore the persisted model selection.
             val savedId = aiSettings.selectedModelId.first()
-            ModelRegistry.byId(savedId)?.let { _model.value = it }
+            val usable = usableModels()
+            _models.value = usable
+            (usable.find { it.id == savedId } ?: usable.firstOrNull() ?: ModelRegistry.byId(savedId))
+                ?.let { _model.value = it }
+            _medicalDefault.value = aiSettings.medicalGrantDefault.first()
 
             val assembled = withContext(Dispatchers.IO) { assembleFacts() }
             facts = assembled
@@ -140,14 +152,33 @@ class CoachViewModel(
         }
     }
 
+    /** The phone holds one model file, whichever Gemma it is, so it is offered once. */
+    private suspend fun usableModels(): List<CoachModel> {
+        val path = aiSettings.onDeviceModelPath.first()
+        return withContext(Dispatchers.IO) {
+            ModelRegistry.cloudModels().filter(keyPresent) +
+                ModelRegistry.onDeviceModels().take(1).filter { isInstalled(path) }
+        }
+    }
+
+    /** The athlete read what is sent to [CoachAskState.NeedsConsent.model]'s provider and agreed. */
+    fun allowAndAsk(consent: CoachAskState.NeedsConsent) {
+        viewModelScope.launch {
+            aiSettings.setProviderAllowed(consent.model.provider, true)
+            ask(consent.intent, consent.model, consent.medicalGrant)
+        }
+    }
+
     /**
-     * Grounded LLM turn. Guards BYOK first (surfaces [CoachAskState.NeedsKey] instead of calling out),
+     * Grounded LLM turn. Guards BYOK first (surfaces [CoachAskState.NeedsKey] instead of calling out)
+     * and then consent for the provider (surfaces [CoachAskState.NeedsConsent] with the exact facts),
      * then redacts for the model's destination, builds the prompt from the redacted factsheet, and
      * streams it on [Dispatchers.IO] via [streamToOutcome]. The withheld list is captured pre-call so
      * it is shown on every terminal state (streaming, ready, or error) — the redaction audit must
      * never appear only at the end.
      */
     fun ask(intent: CoachIntent, model: CoachModel, medicalGrant: Boolean) {
+        if (_ask.value == CoachAskState.Loading || _ask.value is CoachAskState.Streaming) return
         if (model.requiresByok && !keyPresent(model)) {
             _ask.value = CoachAskState.NeedsKey(model)
             return
@@ -160,6 +191,9 @@ class CoachViewModel(
                 if (f == null) return@withContext Outcome.NoData
                 val keepPrivate = aiSettings.keepPrivate.first()
                 val redacted = Redaction.redactFor(f, model, medicalGrant = medicalGrant, keepPrivate = keepPrivate)
+                if (model.kind == ModelKind.CLOUD && model.provider !in aiSettings.allowedProviders.first()) {
+                    return@withContext Outcome.NeedsConsent(redacted.factsheet)
+                }
                 val client = clientResolver(model)
                     ?: return@withContext Outcome.Result(
                         text = null,
@@ -172,9 +206,11 @@ class CoachViewModel(
             }
             _ask.value = when (outcome) {
                 Outcome.NoData -> CoachAskState.Error("No data to coach on yet.", emptyList())
+                is Outcome.NeedsConsent ->
+                    CoachAskState.NeedsConsent(intent, model, medicalGrant, outcome.factsheet)
                 is Outcome.Result ->
                     if (outcome.text != null) {
-                        CoachAskState.Ready(model, outcome.text, outcome.withheld, outcome.usage, outcome.truncated)
+                        CoachAskState.Ready(intent, model, outcome.text, outcome.withheld, outcome.usage, outcome.truncated)
                     } else {
                         CoachAskState.Error(outcome.error ?: "Coaching failed.", outcome.withheld, outcome.partialText)
                     }
@@ -188,6 +224,9 @@ class CoachViewModel(
     }
 
     fun clearAsk() { _ask.value = CoachAskState.Idle }
+
+    /** The athlete reported the answer on screen, so it goes. */
+    fun reported() { _ask.value = CoachAskState.Reported }
 
     /**
      * Drive one completion through [LlmClient.stream], publishing [CoachAskState.Streaming] as text
@@ -339,6 +378,8 @@ class CoachViewModel(
     private sealed interface Outcome {
         data object NoData : Outcome
 
+        data class NeedsConsent(val factsheet: String) : Outcome
+
         data class Result(
             val text: String?,
             val withheld: List<WithheldFact>,
@@ -404,6 +445,14 @@ sealed interface CoachAskState {
     /** The chosen model needs a BYOK key that isn't set — send the athlete to Settings, don't call out. */
     data class NeedsKey(val model: CoachModel) : CoachAskState
 
+    /** Nothing has been sent. [factsheet] is, word for word, what the provider would be given. */
+    data class NeedsConsent(
+        val intent: CoachIntent,
+        val model: CoachModel,
+        val medicalGrant: Boolean,
+        val factsheet: String,
+    ) : CoachAskState
+
     /**
      * Text is arriving incrementally. Only published for a model where
      * [xyz.mdhv.formanalyser.coach.LlmClient.supportsStreaming] is true — see
@@ -420,17 +469,21 @@ sealed interface CoachAskState {
     /**
      * [usage] is null when the provider never reported token counts (e.g. OpenAI without
      * `stream_options.include_usage`, or the on-device runtime before token counting is wired up) —
-     * the UI must render that as "tokens unknown," never as zero. [truncated] is true only when the
-     * athlete stopped the stream early (see [CoachViewModel.cancelAsk]); it must be labelled, never
-     * shown as if it were the coach's complete answer.
+     * the UI must render that as "tokens unknown," never as zero. [truncated] is true when the
+     * athlete stopped the stream early (see [CoachViewModel.cancelAsk]) or the answer hit the token cap; it must be labelled, never
+     * shown as if it were the coach's complete answer. [task] goes into a report about the answer.
      */
     data class Ready(
+        val task: CoachIntent,
         val model: CoachModel,
         val text: String,
         val withheld: List<WithheldFact>,
         val usage: UsageSnapshot? = null,
         val truncated: Boolean = false,
     ) : CoachAskState
+
+    /** An answer was reported and is no longer shown. */
+    data object Reported : CoachAskState
 
     /** [partialText] is whatever had already streamed in before the error — shown under the banner. */
     data class Error(

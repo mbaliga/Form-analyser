@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -11,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import xyz.mdhv.formanalyser.coach.ModelRegistry
 import xyz.mdhv.formanalyser.coach.ModelUsageTotals
+import xyz.mdhv.formanalyser.coach.Provider
 import xyz.mdhv.formanalyser.coach.UsageLedger
 import xyz.mdhv.formanalyser.coach.UsageSnapshot
 
@@ -32,6 +34,7 @@ class AiSettings(private val context: Context) {
         val MEDICAL_GRANT_DEFAULT = booleanPreferencesKey("medical_grant_default")
         val KEEP_PRIVATE = booleanPreferencesKey("keep_private")
         val ON_DEVICE_MODEL_PATH = stringPreferencesKey("on_device_model_path")
+        val ALLOWED_PROVIDERS = stringSetPreferencesKey("allowed_providers")
         val USAGE_LEDGER_JSON = stringPreferencesKey("usage_ledger_json")
     }
 
@@ -46,6 +49,16 @@ class AiSettings(private val context: Context) {
     }
     val onDeviceModelPath: Flow<String?> = context.aiDataStore.data.map {
         it[Keys.ON_DEVICE_MODEL_PATH]
+    }
+
+    /** Online providers the athlete has agreed to send facts to, after seeing what is sent. */
+    val allowedProviders: Flow<Set<Provider>> = context.aiDataStore.data.map { prefs ->
+        prefs[Keys.ALLOWED_PROVIDERS].orEmpty().mapNotNull { name -> Provider.entries.find { it.name == name } }.toSet()
+    }
+
+    suspend fun setProviderAllowed(provider: Provider, allowed: Boolean) = context.aiDataStore.edit {
+        val current = it[Keys.ALLOWED_PROVIDERS].orEmpty()
+        it[Keys.ALLOWED_PROVIDERS] = if (allowed) current + provider.name else current - provider.name
     }
 
     suspend fun setSelectedModelId(v: String) = context.aiDataStore.edit { it[Keys.SELECTED_MODEL_ID] = v }

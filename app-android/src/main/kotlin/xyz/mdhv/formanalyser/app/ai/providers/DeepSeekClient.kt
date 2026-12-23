@@ -4,7 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import xyz.mdhv.formanalyser.coach.*
 
-class DeepSeekClient(private val apiKey: () -> String?) : LlmClient {
+class DeepSeekClient(
+    private val apiKey: () -> String?,
+    private val endpoint: String = ENDPOINT,
+) : LlmClient {
     override fun supports(model: CoachModel): Boolean = model.provider == Provider.DEEPSEEK
 
     override fun supportsStreaming(model: CoachModel): Boolean = supports(model)
@@ -26,12 +29,11 @@ class DeepSeekClient(private val apiKey: () -> String?) : LlmClient {
                 model = request.model.id,
                 messages = request.messages.map { WireMessage(it.role.toWire(), it.content) },
                 maxTokens = request.maxTokens,
-                temperature = request.temperature,
                 stream = true,
                 streamOptions = StreamOptions(includeUsage = true),
             )
         return OpenAiCompatStream.run(
-            endpoint = ENDPOINT,
+            endpoint = endpoint,
             headers = mapOf("Authorization" to "Bearer $key"),
             body = HttpJson.json.encodeToString(ChatBody.serializer(), payload),
             fallbackModelId = request.model.id,
@@ -51,18 +53,17 @@ class DeepSeekClient(private val apiKey: () -> String?) : LlmClient {
                 request.model.id,
                 request.messages.map { WireMessage(it.role.toWire(), it.content) },
                 request.maxTokens,
-                request.temperature,
             )
         return when (
             val o =
                 HttpJson.postJson(
-                    ENDPOINT,
+                    endpoint,
                     mapOf("Authorization" to "Bearer $key"),
                     HttpJson.json.encodeToString(ChatBody.serializer(), payload),
                 )
         ) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, o.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, o.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(o.code), errorMessage(o.code, o.body))
             is HttpJson.HttpOutcome.Ok -> parseSuccess(request, o.body)
@@ -92,6 +93,7 @@ class DeepSeekClient(private val apiKey: () -> String?) : LlmClient {
                 c.finishReason,
                 d.usage?.promptTokens,
                 d.usage?.completionTokens,
+                truncated = isCutShort(c.finishReason),
             )
         )
     }
@@ -116,9 +118,9 @@ class DeepSeekClient(private val apiKey: () -> String?) : LlmClient {
         val model: String,
         val messages: List<WireMessage>,
         @SerialName("max_tokens") val maxTokens: Int,
-        val temperature: Double,
         val stream: Boolean = false,
         @SerialName("stream_options") val streamOptions: StreamOptions? = null,
+        @SerialName("reasoning_effort") val reasoningEffort: String = "low",
     )
 
     @Serializable

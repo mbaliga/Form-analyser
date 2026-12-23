@@ -11,7 +11,7 @@ private class FakeClient(private val result: CompletionResult) : LlmClient {
     override fun complete(request: CompletionRequest): CompletionResult = result
 }
 
-private val model = ModelRegistry.byId("claude-sonnet-5")!!
+private val model = ModelRegistry.byId("claude-sonnet-5-6")!!
 private val request = CompletionRequest(model = model, messages = listOf(ChatMessage(MessageRole.USER, "hi")))
 
 class LlmStreamingTest {

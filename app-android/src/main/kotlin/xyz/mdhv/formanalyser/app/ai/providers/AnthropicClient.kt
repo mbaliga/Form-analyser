@@ -15,18 +15,20 @@ import xyz.mdhv.formanalyser.coach.Provider
 import xyz.mdhv.formanalyser.coach.StreamAssembler
 import xyz.mdhv.formanalyser.coach.StreamDirective
 import xyz.mdhv.formanalyser.coach.StreamSink
+import xyz.mdhv.formanalyser.coach.isCutShort
 
 /**
  * BYOK Anthropic Messages API client. The [apiKey] lambda is read fresh on each call so a rotated
  * key takes effect without rebuilding the client; the key is never logged or persisted here.
  *
  * Endpoint: POST https://api.anthropic.com/v1/messages
- * Headers:  x-api-key, anthropic-version: 2023-06-01
- * Body:     { model, max_tokens, temperature, system, messages: [{role, content}] }
+ * Headers:  x-api-key, anthropic-version: 2026-10-21
+ * Body:     { model, max_tokens, system, messages: [{role, content}], output_config: {effort} }
  * Parse:    content[0].text
  */
 class AnthropicClient(
     private val apiKey: () -> String?,
+    private val endpoint: String = ENDPOINT,
 ) : LlmClient {
 
     override fun supports(model: CoachModel): Boolean = model.provider == Provider.ANTHROPIC
@@ -50,13 +52,12 @@ class AnthropicClient(
         val payload = ChatBody(
             model = request.model.id,
             maxTokens = request.maxTokens,
-            temperature = request.temperature,
             system = system,
             messages = turns,
         )
 
         val outcome = HttpJson.postJson(
-            url = ENDPOINT,
+            url = endpoint,
             headers = mapOf(
                 "x-api-key" to key,
                 "anthropic-version" to ANTHROPIC_VERSION,
@@ -66,7 +67,7 @@ class AnthropicClient(
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, outcome.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(outcome.code), errorMessage(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok -> parseSuccess(request, outcome.body)
@@ -83,10 +84,10 @@ class AnthropicClient(
             ?.firstOrNull { it.type == "text" && it.text != null }
             ?.text
             ?: decoded.content?.firstNotNullOfOrNull { it.text }
+        if (decoded.stopReason == "refusal") {
+            return fail(LlmErrorKind.CONTENT_FILTERED, DECLINED)
+        }
         if (text == null) {
-            if (decoded.stopReason == "content_filter") {
-                return fail(LlmErrorKind.CONTENT_FILTERED, "Anthropic filtered the response")
-            }
             return fail(LlmErrorKind.PROVIDER_ERROR, "Anthropic response had no text content")
         }
         return CompletionResult.Success(
@@ -96,6 +97,7 @@ class AnthropicClient(
                 stopReason = decoded.stopReason,
                 inputTokens = decoded.usage?.inputTokens,
                 outputTokens = decoded.usage?.outputTokens,
+                truncated = isCutShort(decoded.stopReason),
             )
         )
     }
@@ -119,8 +121,7 @@ class AnthropicClient(
      *    short-circuits to a [CompletionResult.Failure] without touching [StreamAssembler.finish],
      *    mirroring [complete]'s existing error mapping. The VM keeps whatever partial text it already
      *    received via [sink] and shows it under the error banner — see [xyz.mdhv.formanalyser.coach.LlmClient.stream]'s KDoc.
-     *  - `stop_reason == "refusal"` → [LlmErrorKind.CONTENT_FILTERED], parity with [complete]'s
-     *    existing `content_filter` handling.
+     *  - `stop_reason == "refusal"` → [LlmErrorKind.CONTENT_FILTERED], as in [complete].
      *
      * Unverified on a device: this environment has no Android SDK and cannot open a socket. The
      * mapping above is authored from Anthropic's documented streaming event shapes and this client's
@@ -144,7 +145,6 @@ class AnthropicClient(
         val payload = ChatBody(
             model = request.model.id,
             maxTokens = request.maxTokens,
-            temperature = request.temperature,
             system = system,
             messages = turns,
             stream = true,
@@ -156,7 +156,7 @@ class AnthropicClient(
         var streamFailure: CompletionResult.Failure? = null
 
         val outcome = HttpJson.postSse(
-            url = ENDPOINT,
+            url = endpoint,
             headers = mapOf(
                 "x-api-key" to key,
                 "anthropic-version" to ANTHROPIC_VERSION,
@@ -214,19 +214,16 @@ class AnthropicClient(
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, outcome.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(outcome.code), errorMessage(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok -> {
                 streamFailure?.let { return it }
-                when (val result = assembler.finish(finalStopReason)) {
-                    is CompletionResult.Success ->
-                        if (result.response.stopReason == "refusal") {
-                            fail(LlmErrorKind.CONTENT_FILTERED, "Anthropic filtered the response")
-                        } else {
-                            result
-                        }
-                    is CompletionResult.Failure -> result
+                // Checked before finish(), because a refusal usually arrives with no text at all.
+                if (finalStopReason == "refusal" && !assembler.cancelled) {
+                    fail(LlmErrorKind.CONTENT_FILTERED, DECLINED)
+                } else {
+                    assembler.finish(finalStopReason)
                 }
             }
         }
@@ -263,14 +260,18 @@ class AnthropicClient(
     private data class ChatBody(
         val model: String,
         @SerialName("max_tokens") val maxTokens: Int,
-        val temperature: Double,
         val system: String? = null,
         val messages: List<WireMessage>,
         // Defaulted + appended last so complete()'s existing construction sites compile unchanged;
         // encodeDefaults=true means complete() now sends an explicit "stream": false rather than
         // omitting the field, which Anthropic treats identically (DeepSeekClient already does this).
         val stream: Boolean = false,
+        @SerialName("output_config") val outputConfig: OutputConfig = OutputConfig(),
     )
+
+    /** A short answer over a one-page factsheet needs little thinking, and the athlete pays for it. */
+    @Serializable
+    private data class OutputConfig(val effort: String = "low")
 
     @Serializable
     private data class WireMessage(val role: String, val content: String)
@@ -330,7 +331,8 @@ class AnthropicClient(
     private data class SseMessageDelta(val delta: SseDelta? = null, val usage: Usage? = null)
 
     private companion object {
+        const val DECLINED = "The model declined to answer this. Try another question."
         const val ENDPOINT = "https://api.anthropic.com/v1/messages"
-        const val ANTHROPIC_VERSION = "2023-06-01"
+        const val ANTHROPIC_VERSION = "2026-10-21"
     }
 }

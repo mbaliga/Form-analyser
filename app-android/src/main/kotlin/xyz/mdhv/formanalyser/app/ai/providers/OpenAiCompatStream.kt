@@ -82,20 +82,17 @@ internal object OpenAiCompatStream {
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                CompletionResult.Failure(LlmError(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error"))
+                CompletionResult.Failure(LlmError(LlmErrorKind.NETWORK, outcome.reason))
             is HttpJson.HttpOutcome.HttpError ->
                 CompletionResult.Failure(mapHttpError(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok ->
-                when (val result = assembler.finish(finishReason)) {
-                    is CompletionResult.Success ->
-                        if (result.response.stopReason == "content_filter") {
-                            CompletionResult.Failure(
-                                LlmError(LlmErrorKind.CONTENT_FILTERED, "The provider filtered the response")
-                            )
-                        } else {
-                            result
-                        }
-                    is CompletionResult.Failure -> result
+                // Checked before finish(), because a filtered answer usually arrives with no text at all.
+                if (finishReason == "content_filter" && !assembler.cancelled) {
+                    CompletionResult.Failure(
+                        LlmError(LlmErrorKind.CONTENT_FILTERED, "The provider filtered this answer. Try another question.")
+                    )
+                } else {
+                    assembler.finish(finishReason)
                 }
         }
     }

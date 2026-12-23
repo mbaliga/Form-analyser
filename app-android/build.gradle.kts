@@ -49,6 +49,15 @@ fun versionProperty(name: String): String =
     versionProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
         ?: error("version.properties must define $name")
 
+// Public address for mail about the app; see support.properties. Blank until the owner sets it.
+val supportEmail = Properties().apply {
+    layout.projectDirectory.file("support.properties").asFile.inputStream().use(::load)
+}.getProperty("supportEmail").orEmpty().trim().also { address ->
+    require(address.isEmpty() || Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+").matches(address)) {
+        "support.properties: supportEmail is not an address"
+    }
+}
+
 val configuredVersionCode = providers.gradleProperty("crocodylVersionCode")
     .orElse(versionProperty("versionCode"))
     .map { raw ->
@@ -90,6 +99,7 @@ android {
         targetSdk = 36
         versionCode = configuredVersionCode
         versionName = configuredVersionName
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Reproducible, F-Droid-compatible output: no encrypted dependency-metadata blob (readable only

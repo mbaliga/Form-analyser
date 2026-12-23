@@ -27,31 +27,29 @@ data class TokenPrice(
  * ON_DEVICE models are never looked up here: [CostEstimator] treats them as [CostEstimate.NoCharge]
  * regardless of price data, because no provider bills anything for a local, on-device generation.
  *
- * Most current [ModelRegistry] cloud ids (`claude-opus-4-8`, `claude-sonnet-5`, `gpt-5`,
- * `deepseek-v4-*`, …) have no rate this codebase can currently cite from published, sourced pricing —
- * they are deliberately left in [unpriced] rather than filled with a plausible-looking guess. A
- * screen that shows an invented "$" figure is worse than one that honestly shows "tokens only"; the
- * house rule is to say what we don't know. Filling these in with real, dated, sourced numbers is
- * left as explicit follow-up work, not done blind in this environment.
+ * A model whose price the provider's page did not state plainly stays in [unpriced], and the screen
+ * shows tokens only, because an invented figure is worse than none. DeepSeek charges half as much
+ * outside its peak hours; the peak rate is used, so an estimate errs high.
  */
 object ModelPricing {
-    /** Rates this build can currently cite. Empty today — see the class KDoc for why that is honest. */
-    val byModelId: Map<String, TokenPrice> = emptyMap()
+    private const val CHECKED = "2026-12-23T00:00:00Z"
+
+    /** Standard list prices from each provider's own pricing page, read on [CHECKED]. */
+    val byModelId: Map<String, TokenPrice> =
+        mapOf(
+            "claude-sonnet-5-6" to TokenPrice(2.00, 10.00, CHECKED),
+            "claude-haiku-5-5" to TokenPrice(0.10, 0.50, CHECKED),
+            "claude-opus-5-5" to TokenPrice(4.00, 20.00, CHECKED),
+            "gpt-6.2-sol" to TokenPrice(2.00, 10.00, CHECKED),
+            "gpt-6-luna" to TokenPrice(0.10, 0.50, CHECKED),
+            // The standard rate from 2027-01-01; an introductory rate of half that ends the day before.
+            "gemini-3.8-flash" to TokenPrice(1.50, 7.50, CHECKED),
+            "deepseek-flash" to TokenPrice(0.30, 1.20, CHECKED),
+            "deepseek-v4-pro" to TokenPrice(1.32, 3.96, CHECKED),
+        )
 
     /** Registry cloud models deliberately shipped without a citable rate (see the class KDoc). */
-    val unpriced: Set<String> =
-        setOf(
-            "claude-opus-4-8",
-            "claude-sonnet-5",
-            "claude-haiku-4-5",
-            "claude-fable-5",
-            "gpt-5",
-            "gpt-5-mini",
-            "gemini-2.5-pro",
-            "gemini-2.5-flash",
-            "deepseek-v4-flash",
-            "deepseek-v4-pro",
-        )
+    val unpriced: Set<String> = setOf("gemini-3.5-flash-lite")
 
     /** The published rate for [modelId], or null if this build has none (see [unpriced]). */
     fun priceFor(modelId: String): TokenPrice? = byModelId[modelId]
@@ -110,8 +108,7 @@ object CostEstimator {
 
     /**
      * The arithmetic itself, exposed separately from [estimate] so it is testable independent of
-     * whatever [ModelPricing.byModelId] currently holds (which is empty in this build — see its
-     * KDoc). $/token = $/million ÷ 1,000,000.
+     * whatever [ModelPricing.byModelId] currently holds. $/token = $/million ÷ 1,000,000.
      */
     fun costUsd(price: TokenPrice, inputTokens: Int, outputTokens: Int): Double =
         (inputTokens.toDouble() / 1_000_000.0) * price.usdPerMillionInput +

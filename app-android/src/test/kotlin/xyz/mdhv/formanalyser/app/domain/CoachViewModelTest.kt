@@ -47,6 +47,7 @@ class CoachViewModelTest {
     private var keyPresent: (CoachModel) -> Boolean = { false }
     private var client: LlmClient? = null
     private val resolvedModels = mutableListOf<CoachModel>()
+    private var installed = false
 
     private val byokModel: CoachModel = ModelRegistry.models.first { it.requiresByok }
     private val onDeviceModel: CoachModel = ModelRegistry.models.first { !it.requiresByok }
@@ -81,6 +82,8 @@ class CoachViewModelTest {
         keyPresent = { false }
         client = null
         resolvedModels.clear()
+        installed = false
+        runBlocking { AiSettings(app).clearAll() }
         viewModel =
             CoachViewModel(
                 app,
@@ -90,6 +93,7 @@ class CoachViewModelTest {
                 },
                 keyPresent = { model -> keyPresent(model) },
                 aiSettings = AiSettings(app),
+                isInstalled = { installed },
             )
     }
 
@@ -129,8 +133,61 @@ class CoachViewModelTest {
     }
 
     @Test
+    fun ask_firstQuestionToAProviderShowsTheFactsAndSendsNothingUntilAgreed() {
+        keyPresent = { true }
+        val fakeClient = FakeLlmClient("Solid week.")
+        client = fakeClient
+
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
+        val consent =
+            viewModel.ask.awaitUntil { it is CoachAskState.NeedsConsent || it is CoachAskState.Error } as? CoachAskState.NeedsConsent
+                ?: error("expected NeedsConsent, was ${viewModel.ask.value}")
+        assertEquals(0, fakeClient.completeCalls)
+        assertTrue(consent.factsheet.isNotBlank())
+
+        viewModel.allowAndAsk(consent)
+        viewModel.ask.awaitUntil { it is CoachAskState.Ready }
+        assertEquals(1, fakeClient.completeCalls)
+
+        // The same provider isn't asked about again, but another one is.
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)
+        viewModel.ask.awaitUntil { it is CoachAskState.Ready && fakeClient.completeCalls == 2 }
+        val other = ModelRegistry.cloudModels().first { it.provider != byokModel.provider }
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, other, medicalGrant = false)
+        viewModel.ask.awaitUntil { it is CoachAskState.NeedsConsent }
+        assertEquals(2, fakeClient.completeCalls)
+    }
+
+    @Test
+    fun ask_onThisPhoneNeedsNoConsentAndAReportedAnswerIsHidden() {
+        client = FakeLlmClient("Solid week.")
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, onDeviceModel, medicalGrant = false)
+        viewModel.ask.awaitUntil { it is CoachAskState.Ready }
+        viewModel.reported()
+        assertEquals(CoachAskState.Reported, viewModel.ask.value)
+    }
+
+    @Test
+    fun load_offersOnlyModelsThatCanAnswerAndKeepsTheSettingsDefaultForMedications() {
+        runBlocking { AiSettings(app).setMedicalGrantDefault(true) }
+        viewModel.load()
+        viewModel.loaded.awaitUntil { it }
+        assertTrue(viewModel.models.value.isEmpty())
+        assertTrue(viewModel.medicalDefault.value)
+
+        keyPresent = { it.provider == byokModel.provider }
+        installed = true
+        viewModel.load()
+        val offered = viewModel.models.awaitUntil { it.isNotEmpty() }
+        assertEquals(setOf(byokModel.provider, onDeviceModel.provider), offered.map { it.provider }.toSet())
+        assertEquals(1, offered.count { it.provider == onDeviceModel.provider })
+        assertTrue(viewModel.model.value in offered)
+    }
+
+    @Test
     fun ask_withAKeyPresent_groundsOverRealFactsAndReturnsTheClientsAnswer() {
         keyPresent = { true }
+        runBlocking { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
         val fakeClient = FakeLlmClient("Solid follow-through this week.")
         client = fakeClient
 
@@ -150,6 +207,7 @@ class CoachViewModelTest {
     @Test
     fun ask_whenNoClientResolves_reportsAnErrorRatherThanCrashing() {
         keyPresent = { true }
+        runBlocking { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
         client = null
 
         viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = false)

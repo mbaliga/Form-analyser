@@ -33,11 +33,10 @@ internal object HttpJson {
      * [HttpURLConnection.setReadTimeout] applies PER `read()` call, not to the whole response — so
      * for a streamed response it behaves as an IDLE timeout, not a total time budget. A long
      * generation with steady tokens never trips it; only a connection that genuinely goes silent
-     * does. That is why this is shorter than [DEFAULT_TIMEOUT_MS]: a stalled stream should surface
-     * as a network error well before the athlete gives up waiting, where a one-shot call is willing
-     * to wait longer for a single big response.
+     * does. A model can think for a while before its first word, and not every provider sends
+     * keep-alives meanwhile, so the limit is generous; Stop is there for an athlete who won't wait.
      */
-    private const val SSE_IDLE_TIMEOUT_MS = 30_000
+    private const val SSE_IDLE_TIMEOUT_MS = 120_000
 
     /** Outcome of a raw POST: a decoded HTTP exchange, or a transport-level failure. */
     sealed interface HttpOutcome {
@@ -48,7 +47,16 @@ internal object HttpJson {
         data class HttpError(val code: Int, val body: String) : HttpOutcome
 
         /** No usable HTTP response — DNS, timeout, connection reset, TLS, etc. */
-        data class Transport(val cause: Throwable) : HttpOutcome
+        data class Transport(val cause: Throwable) : HttpOutcome {
+            /** What to tell the athlete. */
+            val reason: String
+                get() =
+                    when (cause) {
+                        is UnknownHostException -> "Couldn't reach the provider. Check that this phone is online."
+                        is SocketTimeoutException -> "The provider took too long to answer. Try again."
+                        else -> "The connection to the provider broke. Try again."
+                    }
+        }
     }
 
     /**

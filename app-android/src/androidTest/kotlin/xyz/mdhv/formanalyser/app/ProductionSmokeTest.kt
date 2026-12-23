@@ -242,6 +242,42 @@ class ProductionSmokeTest {
     }
 
     @Test
+    fun coachWorksWithNoModelAndOffersToSetOneUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = AppPrefs(context)
+        val wasOnboarded = prefs.onboarded.first()
+        AiSettings(context).setOnDeviceModelPath(null)
+        prefs.setOnboarded(true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTextEventually(instrumentation, "Find your rhythm.")
+                scrollScreenUntilText(instrumentation, "What your own numbers say", forward = true)
+                clickTextEventually(instrumentation, "Coach")
+                assertTextEventually(instrumentation, "WHAT YOUR DATA SAYS")
+                scrollScreenUntilText(instrumentation, "Set up a model", forward = true)
+                clickTextEventually(instrumentation, "Set up a model")
+                assertTextEventually(instrumentation, "OpenAI")
+            }
+        } finally {
+            prefs.setOnboarded(wasOnboarded)
+        }
+    }
+
+    @Test
+    fun aKeySurvivesTheEncryptedVaultRoundTrip() {
+        val vault = xyz.mdhv.formanalyser.app.ai.KeyVault(ApplicationProvider.getApplicationContext())
+        val provider = xyz.mdhv.formanalyser.coach.Provider.DEEPSEEK
+        vault.setKey(provider, "smoke-key")
+        try {
+            assertEquals("smoke-key", vault.getKey(provider))
+        } finally {
+            vault.clearKey(provider)
+        }
+        assertFalse(vault.hasKey(provider))
+    }
+
+    @Test
     fun fullLocalDataWipeRemovesDatabaseFilesAndResetsPreferencesOnDevice() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = AppPrefs(context)
