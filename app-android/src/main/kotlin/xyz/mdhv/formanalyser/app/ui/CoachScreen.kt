@@ -388,7 +388,7 @@ private fun WithheldSection(withheld: List<WithheldFact>) {
                             .padding(10.dp)
                     ) {
                         Text(
-                            "${w.key} · ${w.privacy}",
+                            factName(w.key),
                             color = Hyle.OnBackground,
                             style = MaterialTheme.typography.labelMedium,
                         )
@@ -403,6 +403,15 @@ private fun WithheldSection(withheld: List<WithheldFact>) {
         }
     }
 }
+
+private fun factName(key: String): String =
+    when (key) {
+        "medication" -> "Medications"
+        "mood" -> "Mood note"
+        "life_event" -> "Life events"
+        "cycle" -> "Cycle"
+        else -> key
+    }
 
 /** "On this phone" for the installed file: the app can't tell which Gemma it holds. */
 internal fun CoachModel.shortName(): String = if (kind == ModelKind.ON_DEVICE) "On this phone" else displayName

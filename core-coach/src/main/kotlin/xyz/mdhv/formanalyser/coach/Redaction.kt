@@ -58,10 +58,10 @@ data class RedactionResult(
  */
 object Redaction {
 
-    private const val R_CLOUD_PRIVATE = "PRIVATE facts never leave the device for a cloud provider"
-    private const val R_EXPORT_PRIVATE = "PRIVATE facts are never included in an export"
-    private const val R_ONDEVICE_KEEP = "PRIVATE fact withheld by the athlete's keep-private setting"
-    private const val R_MEDICAL_GRANT = "MEDICAL fact requires an explicit per-request grant"
+    private const val R_CLOUD_PRIVATE = "Never sent to an online model."
+    private const val R_EXPORT_PRIVATE = "Never part of an export."
+    private const val R_ONDEVICE_KEEP = "You keep this from models on this phone too. Settings, AI coach."
+    private const val R_MEDICAL_GRANT = "Left out until you switch it on."
 
     /** Decide a single fact. Returns null when kept, or the reason string when withheld. */
     private fun withholdReason(privacy: PrivacyClass, policy: RedactionPolicy): String? = when (privacy) {
