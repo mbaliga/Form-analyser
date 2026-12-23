@@ -19,18 +19,18 @@ which you start yourself.
 
 - **No accounts, no advertising, no analytics, no tracking and no crash reporting.** The app
   declares no library for any of them.
-  <!-- C01: app-android/build.gradle.kts:181-251 -->
+  <!-- C01: app-android/build.gradle.kts:191-261 -->
 - **Your data lives on your phone**, in the app's own storage, and is excluded from Android cloud
   backup and device-to-device transfer.
   <!-- C02: app-android/src/main/AndroidManifest.xml:30-32; app-android/src/main/res/xml/backup_rules.xml:4; app-android/src/main/res/xml/data_extraction_rules.xml:4-9 -->
 - **Data leaves your phone in two ways, and only because you ask:** the optional cloud AI coach,
   and a file you export or share. With no API key entered, the app makes no network request at all.
-  <!-- C03: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-154; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:114-117 -->
+  <!-- C03: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:74; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:180-185; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:114-206 -->
 - **Exports are signed, not encrypted.** Anyone who receives an export file can read it.
   <!-- C04: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:379-401 -->
 - **One Google library inside the app contains a usage-statistics reporter. Crocodyl switches it
   off.** See "Third-party components" below.
-  <!-- C05: app-android/build.gradle.kts:167-175; app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:45-51 -->
+  <!-- C05: app-android/build.gradle.kts:177-185; app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:45-51 -->
 
 ## The camera
 
@@ -39,7 +39,7 @@ Crocodyl watches you through the camera to estimate your pose.
 - Every frame is analysed **on your phone**, in real time, by a pose model that is bundled inside
   the app. <!-- C06: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:40-48,88 -->
 - The model is never downloaded: it ships in the app, and the only network code in the app talks to
-  the AI providers listed below. <!-- C07: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:44,146; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66,115,172 -->
+  the AI providers listed below. <!-- C07: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:44,146; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:74,123,180 -->
 - Each frame is analysed and released. The analysis does not save camera frames.
   <!-- C08: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseRecorder.kt:73-115 -->
 - What is stored from the analysis is derived data: joint angles, timings and the scores computed
@@ -77,8 +77,8 @@ Crocodyl watches you through the camera to estimate your pose.
 | Fencing, Muay Thai, climbing and practice sessions: times, bouts, touches, rounds, climbs, effort, your notes, and an opponent's name if you type one | The same database. A session under way is also kept in the app's settings file until you save or discard it. <!-- C67: core-session/src/main/kotlin/xyz/mdhv/crocodyl/session/SessionDocument.kt:11-22,26-51; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:73-76 --> | Delete the session, or wipe everything. |
 | Documents you add (reports, photos) | Encrypted with AES-256-GCM streaming encryption (Tink) in the app's private `vault` folder; the key is wrapped by the Android Keystore. <!-- C18: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/vault/Vault.kt:14-17,26-35,41-66 --> A readable copy exists in the app's cache only while you view a document, and is removed when you press Close in the viewer, when you reset the app's data, and the next time the app starts (leaving the viewer with the back gesture does not remove it until then). <!-- C19: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/vault/Vault.kt:76-102,121-133; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:629-633; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/MainActivity.kt:110 --> | Delete, then erase permanently (see below), or wipe everything. |
 | Your AI provider API keys (if you enter any) | Encrypted with AES-256-GCM (Tink) under a key wrapped by the Android Keystore, in a private preferences file. <!-- C20: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/KeyVault.kt:23-36,41-49,67-72 --> | "Remove" on the key in Settings → AI coach, or wipe everything. <!-- C20b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/KeyVault.kt:61-63; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:103-107 --> |
-| Preferences | Your chosen coach model, the coach privacy switches, the location of an imported model, and a counter of coach requests and tokens per model (never prompt or answer text), plus ordinary app settings. <!-- C21: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/AiSettings.kt:30-36,63-69,82-88; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:17-31 --> | Wipe everything. |
-| An on-device AI model, if you import one | Copied from the file you pick into the app's private `on-device-models` folder. <!-- C22: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:168-197; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:145-169 --> | "Remove" in Settings → AI coach, or wipe everything. <!-- C22b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:181-192 --> |
+| Preferences | Your chosen coach model, the coach privacy switches, the location of an imported model, and a counter of coach requests and tokens per model (never prompt or answer text), plus ordinary app settings. <!-- C21: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/AiSettings.kt:32-39,76-82,95-101; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:17-31 --> | Wipe everything. |
+| An on-device AI model, if you import one | Copied from the file you pick into the app's private `on-device-models` folder. <!-- C22: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:168-197; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:145-169 --> | "Remove" in Settings → AI coach, or wipe everything. <!-- C22b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:181-218 --> |
 | Raw session video, only if you switched it on | See "The camera". | Delete from Review, retention setting, or wipe everything. |
 | Your export signing key | A P-256 key pair made once in the Android Keystore; the private key never leaves the Keystore. The public key and its fingerprint are written into every export. <!-- C23: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/exchange/AndroidKeyProvider.kt:16-23,57-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:364-387 --> | Wipe everything deletes the key. <!-- C23b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppDataReset.kt:25-30,80,90-93 --> |
 | A temporary copy of the last file you shared | In the app's cache; the next share replaces it. <!-- C24: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:208-211; app-android/src/main/res/xml/file_paths.xml:11 --> | Wipe everything clears the cache. <!-- C24b: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppDataReset.kt:66-71 --> |
@@ -102,49 +102,49 @@ uninstalled, and the retention promise you want to make.]
 ### 1. The optional AI coach
 
 Crocodyl has a built-in rule-based coach that works entirely on your phone with no key and no
-network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:46-48,136-138 --> You can also use a cloud AI coach (Anthropic, OpenAI, Google or DeepSeek), or an AI model that runs on your phone.
+network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:47-49,148-150 --> You can also use a cloud AI coach (Anthropic, OpenAI, Google or DeepSeek), or an AI model that runs on your phone.
 
 - **Off until you switch it on.** The cloud coach needs your own API key for a provider you choose.
   With no key stored for the chosen model, tapping a coach task stops before any call is made.
-  <!-- C29: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/CloudLlmClients.kt:18-26; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-154; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:38-39 -->
+  <!-- C29: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/CloudLlmClients.kt:18-26; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:180-185; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:40-41 -->
 - **Only when you tap.** A request is sent only when you tap a coach task. Nothing is sent on
   launch or on a schedule: the coach request and the model check below are the only callers of the
   app's network code.
-  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:145; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:150-171; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:119 -->
+  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:145; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:180-205; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:206 -->
 - **Model check.** The "Check available models" button in Settings → AI coach asks the provider
   which models your key can reach. It sends only your API key, and only when you press it.
-  <!-- C31: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:91,114-122; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:74-96; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:160-164 -->
+  <!-- C31: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:91,114-206; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:60-81; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:168-172 -->
 - **What is sent.** The model id, fixed coaching instructions, a fixed question for the task you
   tapped, and a factsheet built from your own logs: readiness level and reasons (which can reflect your check-in sleep, energy and soreness ratings), training-load
   counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, active injuries as body region and severity, your bow set-up (name, type, draw
   weight, draw length) and hours since your last check-in, depending on what you have logged.
-  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-135; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:306-331 -->
+  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-135; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:345-370 -->
 - **What is never sent to a cloud provider.** The text of your mood notes and life events, your cycle information, opponents' names and session notes are
   never included (a life event can only make the readiness reasons say "high-stress window"). <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-71; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:69-75 --> Your medications are included only while you have switched on "Include medications" on the coach screen; that switch is off by default.
-  <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:69; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:72,126-145 -->
+  <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:69; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:75,131-145 -->
   Camera frames, video, photos and documents are never included, and there is no free-typed chat:
   the prompt is the fixed instructions, the factsheet and the fixed question.
   <!-- C35: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:3-6,56-67 -->
 - **You can see what was held back.** After each request the coach screen lists the facts that were
   not sent and why.
-  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:341-345; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:146-148 -->
+  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:360-363; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:176-178 -->
 - **On-device model.** If you import a model file and select it, the coach runs on your phone and
   makes no network request.
-  <!-- C37: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:46,53-60; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:97-98 -->
+  <!-- C37: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:46,53-60; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:82-83 -->
 
 **Where a cloud request goes.** These are the only internet destinations in the app. Crocodyl's
 maker runs no server and receives none of these requests.
-<!-- C38: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:333; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:179; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:294; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:153; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:78-94 -->
+<!-- C38: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:335; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:182; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:296; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:155; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:66-79 -->
 
 | Provider | Coach request | Model check | How your key travels |
 |---|---|---|---|
-| Anthropic | `https://api.anthropic.com/v1/messages` | `https://api.anthropic.com/v1/models` | `x-api-key` header <!-- C39: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:61; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:79 --> |
-| OpenAI | `https://api.openai.com/v1/chat/completions` | `https://api.openai.com/v1/models` | `Authorization: Bearer` header <!-- C40: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:46; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:84 --> |
-| Google | `https://generativelanguage.googleapis.com/v1beta/models/` (`generateContent`, `streamGenerateContent`) | `https://generativelanguage.googleapis.com/v1beta/models` | **In the request URL** (`?key=`) <!-- C41: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:58,151-152; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:88-89 --> |
-| DeepSeek | `https://api.deepseek.com/v1/chat/completions` | `https://api.deepseek.com/v1/models` | `Authorization: Bearer` header <!-- C42: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:35; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:95 --> |
+| Anthropic | `https://api.anthropic.com/v1/messages` | `https://api.anthropic.com/v1/models` | `x-api-key` header <!-- C39: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:62; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:66 --> |
+| OpenAI | `https://api.openai.com/v1/chat/completions` | `https://api.openai.com/v1/models` | `Authorization: Bearer` header <!-- C40: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:47; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:70 --> |
+| Google | `https://generativelanguage.googleapis.com/v1beta/models/` (`generateContent`, `streamGenerateContent`) | `https://generativelanguage.googleapis.com/v1beta/models` | **In the request URL** (`?key=`) <!-- C41: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:59,151-151; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:76-76 --> |
+| DeepSeek | `https://api.deepseek.com/v1/chat/completions` | `https://api.deepseek.com/v1/models` | `Authorization: Bearer` header <!-- C42: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:37; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:80 --> |
 
 - Requests use HTTPS; the app does not allow plain-HTTP traffic.
-  <!-- C43: app-android/src/main/AndroidManifest.xml:37; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:333; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:179; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:294; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:153 -->
+  <!-- C43: app-android/src/main/AndroidManifest.xml:37; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:335; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:182; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:296; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:155 -->
 - **The Google key is sent in the request URL and is therefore visible in Google's access logs.**
   The other three providers receive it in a header. In every case the provider also sees your
   internet address, as any website does.
@@ -194,11 +194,11 @@ Crocodyl uses Google's MediaPipe Tasks library for pose estimation. That library
 usage-statistics client which, left in place, would report the app's package name and version, the
 task name and mode, and latency statistics to Google at
 `https://firebaselogging.googleapis.com/v0cc/log/batch`.
-<!-- C54: docs/crocodyl/DECISIONS-2026-10.md:64-82; app-android/build.gradle.kts:167-171 -->
+<!-- C54: docs/crocodyl/DECISIONS-2026-10.md:64-82; app-android/build.gradle.kts:177-181 -->
 
 Crocodyl does not allow that. The upload backend and the transport runtime that would send the
 reports are excluded from every build.
-<!-- C55: app-android/build.gradle.kts:172-175 -->
+<!-- C55: app-android/build.gradle.kts:182-185 -->
 In their place the app ships a no-op sink that counts each event and discards it, without encoding,
 storing or sending it.
 <!-- C56: app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:12-23,45-51,70-74; app-android/src/main/java/com/google/android/datatransport/cct/CCTDestination.java:5-9 -->
@@ -210,7 +210,7 @@ or `ACCESS_NETWORK_STATE`, and the app's own manifest strips that permission.
 
 The app declares no Firebase, Google Play services, advertising, billing or crash-reporting library,
 and a test fails the build if one is added.
-<!-- C59: app-android/build.gradle.kts:181-251; app-android/src/test/kotlin/xyz/mdhv/formanalyser/app/StoreClaimsTest.kt:175-194 -->
+<!-- C59: app-android/build.gradle.kts:191-261; app-android/src/test/kotlin/xyz/mdhv/formanalyser/app/StoreClaimsTest.kt:175-194 -->
 The libraries Crocodyl does ship, and their licences, are listed in Settings → About → Third-party
 licences.
 
@@ -220,7 +220,7 @@ licences.
 |---|---|
 | `CAMERA` | To see your form, to photograph a document for the vault and to photograph a target for End Scan. Camera frames are analysed on your device. The camera is optional: the app installs and works without one. <!-- C60: app-android/src/main/AndroidManifest.xml:6,11-14; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:101-103; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:261-273; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/EndScanScreen.kt:116-122 --> |
 | `VIBRATE` | Haptic cues, for example to confirm a recorded arrow. You can turn them off in Settings → Appearance. <!-- C61: app-android/src/main/AndroidManifest.xml:7-10; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/theme/HyleHaptics.kt:61-66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:403-410 --> |
-| `INTERNET` | Only for the optional cloud AI coach and the manual model check described above. <!-- C62: app-android/src/main/AndroidManifest.xml:16-18; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:66,115,172 --> |
+| `INTERNET` | Only for the optional cloud AI coach and the manual model check described above. <!-- C62: app-android/src/main/AndroidManifest.xml:16-18; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:74,123,180 --> |
 
 These three are the complete list. The app does not ask for location, contacts, the microphone,
 storage, notifications or network-state access.
