@@ -128,9 +128,18 @@ class WellnessAssembler(private val repo: Repository) {
         return StreakEngine.evaluate(completed, today = factsFor(today))
     }
 
-    suspend fun readiness(athleteId: String, today: LocalDate = LocalDate.now(), nowMs: Long = System.currentTimeMillis()): ReadinessResult {
+    /**
+     * [ratio] lets a caller that also shows the ratio (the home-screen readiness widget) pass what
+     * [loadRatio] gave it, instead of reading every session's load twice.
+     */
+    suspend fun readiness(
+        athleteId: String,
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+        ratio: suspend () -> Double? = { loadRatio(athleteId, today) },
+    ): ReadinessResult {
         val hiatus = repo.wellness.openHiatus() != null
-        val acwrVal = loadRatio(athleteId, today)
+        val acwrVal = ratio()
         val latest = repo.wellness.latestCheckin(athleteId)
         val soreness = latest?.let { repo.wellness.sorenessFor(it.id).size } ?: 0
         val lifeImpact = repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact }
