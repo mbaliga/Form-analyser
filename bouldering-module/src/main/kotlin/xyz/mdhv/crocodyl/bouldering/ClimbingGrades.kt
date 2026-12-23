@@ -90,6 +90,8 @@ object ClimbStats {
         val attempts: Int,
         /** Attempts up to and including the first send; null while it has not been sent. */
         val attemptsToSend: Int?,
+        /** Which visit, counted from 0, the first send came in; null while it has not been sent. */
+        val sentIn: Int?,
         val latest: ClimbRecord,
     )
 
@@ -115,6 +117,7 @@ object ClimbStats {
                     visits = group.map { it.first }.distinct().size,
                     attempts = climbs.sumOf { it.attempts },
                     attemptsToSend = if (sentAt < 0) null else climbs.take(sentAt + 1).sumOf { it.attempts },
+                    sentIn = group.getOrNull(sentAt)?.first,
                     latest = latest,
                 )
             }
@@ -123,10 +126,11 @@ object ClimbStats {
     /**
      * Average attempts a send took at each grade, counting earlier visits to a named climb. A second
      * send of the same climb says nothing about how long it took, so only the first one counts.
+     * Climbs first sent before visit [since] are left out; the attempts of those visits still count.
      */
-    fun attemptsToSend(visits: List<List<ClimbRecord>>): Map<Pair<GradeScale, String>, Double> {
-        val named = projects(visits).mapNotNull { p -> p.attemptsToSend?.let { (p.scale to p.grade) to it } }
-        val unnamed = visits.flatten().filter { key(it) == null && it.result == "sent" }
+    fun attemptsToSend(visits: List<List<ClimbRecord>>, since: Int = 0): Map<Pair<GradeScale, String>, Double> {
+        val named = projects(visits).filter { p -> p.sentIn?.let { it >= since } ?: false }.mapNotNull { p -> p.attemptsToSend?.let { (p.scale to p.grade) to it } }
+        val unnamed = visits.drop(since).flatten().filter { key(it) == null && it.result == "sent" }
             .map { ((GradeScale.fromId(it.gradeSystem) ?: GradeScale.OWN) to it.grade) to it.attempts }
         return (named + unnamed).groupBy({ it.first }, { it.second }).mapValues { it.value.average() }
     }

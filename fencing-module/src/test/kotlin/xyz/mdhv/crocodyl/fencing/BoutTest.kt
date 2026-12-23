@@ -180,6 +180,19 @@ class BoutTest {
     }
 
     @Test
+    fun `a bout finished after time ran out keeps its winner`() {
+        val led = foil().phrases(LEFT, LEFT, RIGHT).allez(100_000).finish(400_000).end()
+        assertEquals(BoutPhase.FINISHED to LEFT, led.phase to led.winner)
+        // Level at time, with no lots drawn: nobody won.
+        assertNull(foil().allez(0).finish(200_000).end().winner)
+        // The minute of priority ran out.
+        val priority = foil().allez(0).endPeriod(180_000).priority(RIGHT, 181_000).allez(182_000).finish(250_000).end()
+        assertEquals(RIGHT, priority.winner)
+        // The first of three periods ran out, so there was more to fence.
+        assertNull(foil(BoutFormat.ELIMINATION).phrases(LEFT).allez(100_000).finish(400_000).end().winner)
+    }
+
+    @Test
     fun `a red card before lots are drawn decides the bout`() {
         val level = foil().allez(0).endPeriod(180_000)
         assertEquals(BoutPhase.NEEDS_PRIORITY, level.end().phase)

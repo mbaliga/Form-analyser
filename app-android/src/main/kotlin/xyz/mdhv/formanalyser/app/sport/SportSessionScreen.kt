@@ -176,9 +176,10 @@ private fun Recent28(sport: Sport, history: List<PastSession>) {
     val recent = history.filter { it.entity.startedAtEpochMs >= since }
     if (recent.isEmpty()) return
     val documents = recent.asReversed().map { it.document }
+    val earlier = history.filter { it.entity.startedAtEpochMs < since }.asReversed().map { it.document }
     val lines = buildList {
         add(SportSummary.plural(recent.size, "session") to SportSummary.minutes(recent.sumOf { it.entity.durationSeconds }))
-        addAll(SportTrends.lines(sport, documents))
+        addAll(SportTrends.lines(sport, documents, earlier))
     }
     Column {
         Label("Last 28 days")
@@ -404,7 +405,7 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
         document.reviews.forEach { FilmedReview(it) }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
         Row {
-            QuietButton("Change") { changing = true }
+            if (session.readable) QuietButton("Change") { changing = true }
             QuietButton("Delete") { vm.delete(session) }
         }
     }

@@ -34,7 +34,20 @@ import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 
-data class PastSession(val entity: SportSessionEntity, val document: SessionDocument)
+/** [readable] is false when the saved details could not be read, so changing them would lose them. */
+data class PastSession(val entity: SportSessionEntity, val document: SessionDocument, val readable: Boolean = true) {
+    companion object {
+        fun of(entity: SportSessionEntity): PastSession {
+            val document = SessionCodec.decode(entity.detailsJson) ?: return PastSession(entity, SessionDocument(), readable = false)
+            // Sessions from before parts existed keep their time only on the row.
+            val untimed = document.segments.isEmpty() && entity.durationSeconds > 0
+            return PastSession(
+                entity,
+                if (untimed) document.copy(segments = listOf(SessionSegment(SegmentKind.MAIN.id, entity.durationSeconds))) else document,
+            )
+        }
+    }
+}
 
 data class SportSessionState(
     val ready: Boolean = false,
@@ -82,7 +95,7 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
             val db = AppDatabase.get(getApplication())
             val athlete = db.athleteDao().firstOrNull() ?: return@withContext emptyList()
             db.sportSessionDao().allForAthlete(athlete.id).filter { it.sportId == sport.id }
-                .map { PastSession(it, SessionCodec.decode(it.detailsJson) ?: SessionDocument()) }
+                .map(PastSession::of)
         }
         stateHolder.update { it.copy(history = rows) }
     }

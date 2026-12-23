@@ -36,6 +36,7 @@ fun SportsScreen(sports: List<Sport>) {
 fun SettingsSportsScreen(prefs: AppPrefs) {
     val sports by prefs.sports.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("What do you train?", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         sports?.let { chosen ->

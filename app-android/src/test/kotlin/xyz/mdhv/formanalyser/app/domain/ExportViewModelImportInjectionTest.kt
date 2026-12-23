@@ -267,6 +267,25 @@ class ExportViewModelImportInjectionTest {
         }
     }
 
+    /** Earlier builds added the other profile as it was, and no screen shows a second profile. */
+    @Test
+    fun aBackupAddedTheOldWayIsMovedIntoThisProfile() {
+        val tables =
+            mapOf(
+                "athlete" to buildJsonArray { add(athleteRow("old-phone", "Me, last year")) },
+                "session" to buildJsonArray { add(JsonObject(sessionRow("s9", null) + ("athleteId" to JsonPrimitive("old-phone")))) },
+            )
+        inspect(tables)
+        vm.importInspected()
+        vm.busy.awaitUntil { !it }
+        runBlocking { assertTrue(db.sessionDao().allForAthlete("a1").none { it.id == "s9" }) }
+        inspect(tables)
+        vm.importInspected(asMine = true)
+        vm.busy.awaitUntil { !it }
+        assertTrue(vm.importOutcome.value!!.message, vm.importOutcome.value!!.ok)
+        runBlocking { assertTrue(db.sessionDao().allForAthlete("a1").any { it.id == "s9" }) }
+    }
+
     @Test
     fun thisPhonesOwnBackupIsNotAnotherProfile() {
         inspect(mapOf("athlete" to buildJsonArray { add(athleteRow("a1", "Real Name")) }))

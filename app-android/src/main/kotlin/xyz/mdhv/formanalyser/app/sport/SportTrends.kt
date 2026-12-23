@@ -17,8 +17,8 @@ object SportTrends {
     private const val GRADES_A_SCALE = 5
     private const val LAST = 5
 
-    /** [sessions] are oldest first. */
-    fun lines(sport: Sport, sessions: List<SessionDocument>): List<Pair<String, String>> = when (sport) {
+    /** [sessions] are oldest first, and so are the [earlier] ones, which only say how long a send took. */
+    fun lines(sport: Sport, sessions: List<SessionDocument>, earlier: List<SessionDocument> = emptyList()): List<Pair<String, String>> = when (sport) {
         Sport.FENCING -> bouts(sessions.flatMap { it.bouts }) +
             measured(sessions, MovementKind.FOOTWORK, "lunge_spread_pct", "Lunge width varies by") +
             measured(sessions, MovementKind.FOOTWORK, "lunge_front_knee_deg", "Front knee in the lunge") +
@@ -26,7 +26,7 @@ object SportTrends {
         Sport.MUAY_THAI -> rounds(sessions) +
             measured(sessions, MovementKind.SHADOWBOXING, "left_hand_up_pct", "Left hand up") +
             measured(sessions, MovementKind.SHADOWBOXING, "right_hand_up_pct", "Right hand up")
-        Sport.CLIMBING -> climbs(sessions.map { it.climbs })
+        Sport.CLIMBING -> climbs(sessions.map { it.climbs }, earlier.map { it.climbs })
         Sport.ARCHERY -> emptyList()
     }
 
@@ -72,8 +72,8 @@ object SportTrends {
         }
     }
 
-    private fun climbs(visits: List<List<ClimbRecord>>): List<Pair<String, String>> {
-        val toSend = ClimbStats.attemptsToSend(visits)
+    private fun climbs(visits: List<List<ClimbRecord>>, earlier: List<List<ClimbRecord>>): List<Pair<String, String>> {
+        val toSend = ClimbStats.attemptsToSend(earlier + visits, since = earlier.size)
         return ClimbStats.byGrade(visits.flatten())
             // By scale, or a month of boulders would push every route off the list.
             .groupBy { it.scale }.values.flatMap { it.take(GRADES_A_SCALE) }

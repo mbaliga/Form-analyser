@@ -54,6 +54,7 @@ internal object HttpJson {
                     when (cause) {
                         is UnknownHostException -> "Couldn't reach the provider. Check that this phone is online."
                         is SocketTimeoutException -> "The provider took too long to answer. Try again."
+                        is IllegalArgumentException -> "The key has a character in it that keys never have. Remove it and add it again."
                         else -> "The connection to the provider broke. Try again."
                     }
         }
@@ -94,6 +95,9 @@ internal object HttpJson {
             HttpOutcome.Transport(e)
         } catch (e: IOException) {
             HttpOutcome.Transport(e)
+        } catch (e: IllegalArgumentException) {
+            // A header the platform refuses. Its message quotes the value, and that can be the key.
+            HttpOutcome.Transport(IllegalArgumentException())
         } finally {
             conn?.disconnect()
         }
@@ -160,6 +164,9 @@ internal object HttpJson {
             HttpOutcome.Transport(e)
         } catch (e: IOException) {
             HttpOutcome.Transport(e)
+        } catch (e: IllegalArgumentException) {
+            // A header the platform refuses. Its message quotes the value, and that can be the key.
+            HttpOutcome.Transport(IllegalArgumentException())
         } finally {
             conn?.disconnect()
         }
@@ -196,6 +203,9 @@ internal object HttpJson {
             HttpOutcome.Transport(e)
         } catch (e: IOException) {
             HttpOutcome.Transport(e)
+        } catch (e: IllegalArgumentException) {
+            // A header the platform refuses. Its message quotes the value, and that can be the key.
+            HttpOutcome.Transport(IllegalArgumentException())
         } finally {
             conn?.disconnect()
         }

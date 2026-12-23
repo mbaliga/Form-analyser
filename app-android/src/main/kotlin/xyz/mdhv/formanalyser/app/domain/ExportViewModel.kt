@@ -1,6 +1,8 @@
 package xyz.mdhv.formanalyser.app.domain
 
 import android.app.Application
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
@@ -590,6 +592,22 @@ class ExportViewModel @JvmOverloads constructor(
         return JsonObject(changed)
     }
 
+    /**
+     * Before [adopt] existed, importing another profile's backup left its rows here under that profile,
+     * where no screen shows them. The same backup taken in now moves them over.
+     */
+    private fun takeOver(db: SupportSQLiteDatabase, sqlName: String, row: JsonObject, own: JsonObject): Boolean {
+        fun text(from: JsonObject, name: String) = (from[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val id = text(row, "id") ?: return false
+        val from = text(row, "athleteId") ?: return false
+        val to = text(own, "athleteId")?.takeIf { it != from } ?: return false
+        val values = ContentValues().apply {
+            put("athleteId", to)
+            if (own["active"] != row["active"]) put("active", 0)
+        }
+        return db.update(sqlName, SQLiteDatabase.CONFLICT_IGNORE, values, "id = ? AND athleteId = ?", arrayOf<Any>(id, from)) > 0
+    }
+
     private fun trustState(archive: ArchiveBundle, athleteIds: List<String>): ExchangeTrustState =
         ExchangeTrust.evaluate(
             archive.signedFingerprint,
@@ -644,7 +662,8 @@ class ExportViewModel @JvmOverloads constructor(
                                 else -> error("unsupported value in $logical.$name")
                             }
                         }
-                        if (statement.executeInsert() == -1L) kept++ else inserted++
+                        val added = statement.executeInsert() != -1L || (adopter != null && takeOver(db, sqlName, row, own))
+                        if (added) inserted++ else kept++
                     }
                 } finally {
                     statements.values.forEach { runCatching { it.close() } }

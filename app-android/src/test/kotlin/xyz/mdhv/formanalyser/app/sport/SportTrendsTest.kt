@@ -82,6 +82,17 @@ class SportTrendsTest {
     }
 
     @Test
+    fun `attempts from before the last month count towards a send`() {
+        val before = SessionDocument(climbs = listOf(climb("v_scale", "V5", 20, false, "Arete"), climb("v_scale", "V3", 4, true, "Slab")))
+        val now = SessionDocument(climbs = listOf(climb("v_scale", "V5", 1, true, "Arete"), climb("v_scale", "V3", 1, true, "Slab")))
+        assertEquals(
+            // The slab was sent long ago, so this month says nothing about how long it takes.
+            listOf("V5 V" to "1 of 1 sent / 21 attempts to send", "V3 V" to "1 of 1 sent / 1 attempt"),
+            SportTrends.lines(Sport.CLIMBING, listOf(now), listOf(before)),
+        )
+    }
+
+    @Test
     fun `a named climb is followed over sessions`() {
         val sessions = listOf(
             SessionDocument(climbs = listOf(climb("v_scale", "V5", 6, false, "Arete"))),

@@ -55,6 +55,8 @@ class ClimbingGradesTest {
         assertNull(projects[0].attemptsToSend)
         // Blue arete took 10, Crack 2 and the unnamed one 3.
         assertEquals(5.0, ClimbStats.attemptsToSend(visits).getValue(GradeScale.V to "V4"), 1e-9)
+        // Only the last visit: Blue arete was first sent in it, and its earlier attempts still count.
+        assertEquals(mapOf((GradeScale.V to "V4") to 10.0), ClimbStats.attemptsToSend(visits, since = 2))
         assertFalse(ClimbStats.sameClimb(visit(null, true, 1), visit(null, true, 1)))
     }
 

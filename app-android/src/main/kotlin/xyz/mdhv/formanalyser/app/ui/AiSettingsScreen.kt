@@ -136,7 +136,8 @@ private fun ProviderRow(
             )
             Row {
                 QuietButton("Save", enabled = key.isNotBlank()) {
-                    onSave(key.trim())
+                    // A key copied from a wrapped line carries the line break, which no key contains.
+                    onSave(key.filterNot { it.isWhitespace() || it.isISOControl() })
                     key = ""
                 }
                 QuietButton("Get a key from ${provider.company}") {

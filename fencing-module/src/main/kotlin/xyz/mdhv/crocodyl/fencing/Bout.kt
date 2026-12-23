@@ -223,8 +223,16 @@ data class Bout(
                 }
             }
             BoutEventType.PRIORITY -> s.copy(phase = BoutPhase.READY, decider = true, priority = e.side)
-            // Stopping a pool or elimination bout early leaves it without a winner.
-            BoutEventType.FINISH -> finished(stopped, if (format.target == null) leader(s) else null)
+            BoutEventType.FINISH -> finished(
+                stopped,
+                when {
+                    // Time was already up, so the score stands even if nobody pressed "End of time".
+                    s.periodOver && s.decider -> s.priority
+                    s.periodOver && s.period >= format.periods -> leader(s)
+                    // Stopping a pool or elimination bout early leaves it without a winner.
+                    else -> if (format.target == null) leader(s) else null
+                },
+            )
         }
     }
 

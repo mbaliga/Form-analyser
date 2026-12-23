@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -14,6 +16,7 @@ import org.robolectric.annotation.Config
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.awaitUntil
 import xyz.mdhv.formanalyser.app.data.AppDatabase
+import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 
 /** Sessions entered or put right after the fact, against a real database. */
@@ -55,5 +58,15 @@ class SportSessionViewModelTest {
         vm.state.awaitUntil { it.history.isEmpty() && it.deleted != null }
         vm.undoDelete()
         assertEquals(7, vm.state.awaitUntil { it.history.size == 1 }.history.single().entity.perceivedEffortRpe)
+    }
+
+    @Test
+    fun aSessionFromTheFirstJournalKeepsItsTimeAndUnreadableOnesStayAsTheyAre() {
+        fun row(details: String) =
+            SportSessionEntity("old", "a1", "muay_thai", 1_000, 2_700, 6, "3 rounds", details, "{}")
+        val old = PastSession.of(row("""{"schemaVersion":1,"focus":"technique","rounds":[{"workSeconds":180,"restSeconds":60}]}"""))
+        assertTrue(old.readable)
+        assertEquals(2_700, old.document.segments.sumOf { it.durationS })
+        assertFalse(PastSession.of(row("not json")).readable)
     }
 }
