@@ -1020,7 +1020,7 @@ class ProductionSmokeTest {
             val saved = runBlocking { dao.allForAthlete(athleteId) }.single { it.id !in before }
             val bout = JSONObject(saved.detailsJson).getJSONArray("bouts").getJSONObject(0)
             assertEquals(1, bout.getInt("myScore"))
-            assertEquals("me", bout.getString("winner"))
+            assertTrue("One touch into a bout to 5, nobody has won", bout.isNull("winner"))
             assertNull("Effort must stay empty when it was not given", saved.perceivedEffortRpe)
         } finally {
             runBlocking {
