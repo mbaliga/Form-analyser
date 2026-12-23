@@ -41,6 +41,23 @@ class ClimbingGradesTest {
         assertEquals(mapOf(GradeScale.V to "V10", GradeScale.FRENCH to "6b+"), hardest)
     }
 
+    @Test fun aNamedClimbIsFollowedAcrossSessions() {
+        fun visit(name: String?, sent: Boolean, attempts: Int, grade: String = "V4") = climb("v_scale", grade, sent, attempts).copy(name = name)
+        val visits = listOf(
+            listOf(visit("Blue arete", false, 5), visit("Crack", true, 2)),
+            listOf(visit(" blue Arete ", false, 4), visit(null, true, 3)),
+            listOf(visit("Blue arete", true, 1), visit("Blue arete", true, 1), visit("Blue arete", false, 2, grade = "V5")),
+        )
+        val projects = ClimbStats.projects(visits)
+        assertEquals(listOf("Blue arete" to "V5", "Blue arete" to "V4", "Crack" to "V4"), projects.map { it.name to it.grade })
+        val arete = projects[1]
+        assertEquals(listOf(3, 11, 10), listOf(arete.visits, arete.attempts, arete.attemptsToSend))
+        assertNull(projects[0].attemptsToSend)
+        // Blue arete took 10, Crack 2 and the unnamed one 3.
+        assertEquals(5.0, ClimbStats.attemptsToSend(visits).getValue(GradeScale.V to "V4"), 1e-9)
+        assertFalse(ClimbStats.sameClimb(visit(null, true, 1), visit(null, true, 1)))
+    }
+
     @Test fun gradesAreSummedHardestFirst() {
         val lines = ClimbStats.byGrade(
             listOf(climb("v_scale", "V2"), climb("v_scale", "V4", sent = false, attempts = 5), climb("v_scale", "V4", attempts = 2))

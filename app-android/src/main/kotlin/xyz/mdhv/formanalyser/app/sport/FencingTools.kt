@@ -115,6 +115,9 @@ private fun BoutScreen(vm: SportSessionViewModel, live: LiveBout) {
             }
             else -> Calls(vm, bout, state, live)
         }
+        if (state.doubleIgnored) {
+            Text("Both hit, but at this score it doesn't count. Fence on.", color = Hyle.OnSurfaceDim)
+        }
         if (bout.events.lastOrNull()?.type == BoutEventType.TOUCH) NameTouch(vm, bout)
         CardsAndUndo(vm, bout, state, live)
     }

@@ -206,7 +206,8 @@ fun ExportScreen(vm: ExportViewModel) {
             Text("Share…")
         }
         Text(
-            "Sharing sends exactly what the two lists above describe — nothing more.",
+            "Sharing sends exactly what the two lists above describe, nothing more. Sport sessions carry your notes, " +
+                "the names of your climbs and any opponent's name you typed.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -266,15 +267,24 @@ fun ExportScreen(vm: ExportViewModel) {
                         color = Hyle.AlienCyan,
                     )
                     Text(trustExplanation(preview.trustState), color = Hyle.OnSurfaceDim)
+                    if (preview.otherProfile) {
+                        Text(
+                            "This file was made with a different profile, for example on your last phone. If it is yours, " +
+                                "its history joins what is on this phone. Don't add someone else's: it would count as your training.",
+                            color = Hyle.OnBackground,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (preview.trustState) {
-                            ExchangeTrustState.KEY_CHANGED ->
+                        when {
+                            preview.trustState == ExchangeTrustState.KEY_CHANGED ->
                                 Button(onClick = vm::armKeyReplacement, enabled = !busy) { Text("Review new key") }
-                            ExchangeTrustState.REPLACEMENT_ARMED ->
-                                Button(onClick = vm::importInspected, enabled = !busy) { Text("Replace key & import") }
-                            ExchangeTrustState.FIRST_CONTACT ->
-                                Button(onClick = vm::importInspected, enabled = !busy) { Text("Trust & import") }
-                            else -> Button(onClick = vm::importInspected, enabled = !busy) { Text("Import missing rows") }
+                            preview.otherProfile ->
+                                Button(onClick = { vm.importInspected(asMine = true) }, enabled = !busy) { Text("It's mine, add it") }
+                            preview.trustState == ExchangeTrustState.REPLACEMENT_ARMED ->
+                                Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Replace key & import") }
+                            preview.trustState == ExchangeTrustState.FIRST_CONTACT ->
+                                Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Trust & import") }
+                            else -> Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Import missing rows") }
                         }
                         OutlinedButton(onClick = vm::cancelImport, enabled = !busy) { Text("Cancel") }
                     }

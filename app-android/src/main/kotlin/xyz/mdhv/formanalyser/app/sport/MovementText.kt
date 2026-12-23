@@ -47,12 +47,15 @@ object MovementText {
     private val ORDER = listOf(
         "lunges" to "Lunges",
         "lunge_width" to "Lunge width",
+        "lunge_spread_pct" to "Lunge width varies by",
         "recovery_s" to "Back in guard after",
         "guard_width" to "Guard width",
         "guard_front_knee_deg" to "Front knee in guard",
         "lunge_front_knee_deg" to "Front knee in the lunge",
         "left_hand_up_pct" to "Left hand up",
         "right_hand_up_pct" to "Right hand up",
+        "left_hand_rest" to "Left hand rests at",
+        "right_hand_rest" to "Right hand rests at",
         "left_leg_lifts" to "Left leg above the hips",
         "right_leg_lifts" to "Right leg above the hips",
         "highest_lift" to "Highest lift",
@@ -61,12 +64,19 @@ object MovementText {
         "path_ratio" to "Hip path",
     )
 
-    private fun value(key: String, v: Double): String = when {
+    internal fun value(key: String, v: Double): String = when {
         key == "highest_lift" -> when {
             v < .35 -> "Hip height"
             v < .8 -> "Rib height"
             else -> "Shoulder height"
         }
+        key.endsWith("_hand_rest") -> when {
+            v > .2 -> "Chin height or above"
+            v > -.1 -> "Shoulder height"
+            v > -.6 -> "Chest height"
+            else -> "Waist height"
+        }
+        key == "lunge_spread_pct" -> "${Math.round(v)}%"
         key == "path_ratio" -> "${decimal(v)} × the straight line"
         key.endsWith("_pct") -> "${Math.round(v)}% of the time"
         key.endsWith("_deg") -> "${Math.round(v)}°"

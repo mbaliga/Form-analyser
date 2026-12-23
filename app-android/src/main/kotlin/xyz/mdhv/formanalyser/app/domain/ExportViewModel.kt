@@ -88,6 +88,12 @@ class ExportViewModel @JvmOverloads constructor(
         val newRows: Long,
         val identicalRows: Long,
         val conflictRows: Long,
+        /**
+         * The archive holds one profile and it is not this phone's: a backup from an earlier phone, or
+         * somebody else's file. Every screen shows this phone's profile only, so the history appears
+         * just when the athlete says that it is theirs and [importInspected] moves it over.
+         */
+        val otherProfile: Boolean = false,
     )
 
     private data class RowInspection(val newRows: Long, val identicalRows: Long, val conflictRows: Long)
@@ -252,6 +258,8 @@ class ExportViewModel @JvmOverloads constructor(
                     val manifest = archive.manifest
                     val athletes = archive.athletes()
                     val trustState = trustState(archive, athletes.map { it.first })
+                    val local = withContext(Dispatchers.IO) { database.athleteDao().firstOrNull()?.id }
+                    val owners = archive.owners()
                     _importPreview.value =
                         ImportPreview(
                             appVersion = manifest.appVersion,
@@ -265,6 +273,7 @@ class ExportViewModel @JvmOverloads constructor(
                             newRows = rows.newRows,
                             identicalRows = rows.identicalRows,
                             conflictRows = rows.conflictRows,
+                            otherProfile = local != null && owners.size == 1 && local !in owners,
                         )
                 },
                 onFailure = {
@@ -275,8 +284,11 @@ class ExportViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Merge the inspected archive. Existing rows win; the import never erases local history. */
-    fun importInspected() {
+    /**
+     * Merge the inspected archive. Existing rows win; the import never erases local history. With
+     * [asMine], rows of the archive's one profile join this phone's profile instead.
+     */
+    fun importInspected(asMine: Boolean = false) {
         val archive = inspectedArchive ?: return
         val preview = _importPreview.value ?: return
         if (preview.trustState == ExchangeTrustState.KEY_CHANGED) return
@@ -286,7 +298,8 @@ class ExportViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val message = mergeArchive(archive)
+                    val adopter = if (asMine && preview.otherProfile) database.athleteDao().firstOrNull()?.id else null
+                    val message = mergeArchive(archive, adopter)
                     archive.signedFingerprint?.let { fingerprint ->
                         trustStore.pin(archive.athletes().map { it.first }, fingerprint)
                     }
@@ -557,13 +570,33 @@ class ExportViewModel @JvmOverloads constructor(
             id to name
         }
 
+    /** Everyone whose rows the archive holds. */
+    private fun ArchiveBundle.owners(): Set<String> =
+        athletes().map { it.first }.toSet() +
+            tables.filterKeys { it != "athlete" }.values.flatten().mapNotNull { row ->
+                ((row as? JsonObject)?.get("athleteId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+
+    /**
+     * A row as it goes into this phone's profile [adopter]. The archive's profile itself stays out,
+     * because this phone has one, and an imported bow never replaces the one in use.
+     */
+    private fun adopt(logical: String, row: JsonObject, adopter: String?, hasActiveRig: Boolean): JsonObject? {
+        if (adopter == null) return row
+        if (logical == "athlete") return null
+        val changed = LinkedHashMap(row)
+        if ("athleteId" in row) changed["athleteId"] = JsonPrimitive(adopter)
+        if (logical == "rig" && hasActiveRig && "active" in row) changed["active"] = JsonPrimitive(0)
+        return JsonObject(changed)
+    }
+
     private fun trustState(archive: ArchiveBundle, athleteIds: List<String>): ExchangeTrustState =
         ExchangeTrust.evaluate(
             archive.signedFingerprint,
             athleteIds.mapNotNull(trustStore::fingerprintFor),
         )
 
-    private fun mergeArchive(archive: ArchiveBundle): String {
+    private fun mergeArchive(archive: ArchiveBundle, adopter: String? = null): String {
         val room = database
         var inserted = 0L
         var kept = 0L
@@ -574,6 +607,9 @@ class ExportViewModel @JvmOverloads constructor(
             // is cached between the two calls, and nothing that reaches an INSERT may rest on that
             // cache. Any failure throws here, before the first row, and the transaction rolls back.
             val schemas = validateArchiveAgainstSchema(db, archive)
+            val hasActiveRig =
+                adopter != null &&
+                    db.query("SELECT 1 FROM rig WHERE athleteId = ? AND active = 1 LIMIT 1", arrayOf<Any>(adopter)).use { it.moveToFirst() }
             val ordered =
                 archive.tables.keys.sortedWith(compareBy({ IMPORT_ORDER.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it }))
             for (logical in ordered) {
@@ -593,12 +629,13 @@ class ExportViewModel @JvmOverloads constructor(
                             skippedRetracted++
                             continue
                         }
-                        val names = row.keys.toList()
+                        val own = adopt(logical, row, adopter, hasActiveRig) ?: continue
+                        val names = own.keys.toList()
                         val statement =
                             statements.getOrPut(names) { db.compileStatement(insertStatement(sqlName, names)) }
                         statement.clearBindings()
                         names.forEachIndexed { index, name ->
-                            val value = typedValue(logical, columns.getValue(name), row.getValue(name))
+                            val value = typedValue(logical, columns.getValue(name), own.getValue(name))
                             when (value) {
                                 null -> statement.bindNull(index + 1)
                                 is String -> statement.bindString(index + 1, value)

@@ -16,6 +16,8 @@ data class SessionDocument(
     val climbs: List<ClimbRecord> = emptyList(),
     val reviews: List<MovementReview> = emptyList(),
     val note: String? = null,
+    /** Rounds the timer was set for, over the whole session. 0 when none were timed. */
+    val plannedRounds: Int = 0,
 ) {
     val isEmpty: Boolean
         get() = segments.isEmpty() && bouts.isEmpty() && rounds.isEmpty() && climbs.isEmpty() && reviews.isEmpty()
@@ -39,7 +41,7 @@ data class BoutRecord(
     val fenced: Boolean,
     val myScore: Int,
     val theirScore: Int,
-    /** "me", "them", or null for practice without a result. In a refereed bout "me" is the left side. */
+    /** "me", "them", or null when nobody won: a level practice, or a bout stopped before its end. In a refereed bout "me" is the left side. */
     val winner: String? = null,
     val fencingTimeS: Int = 0,
     val myCards: List<String> = emptyList(),
@@ -56,6 +58,8 @@ data class RoundRecord(
     val workS: Int,
     val restS: Int = 0,
     val techniques: List<String> = emptyList(),
+    /** How long the round was meant to be; null in sessions saved before this was kept. */
+    val plannedS: Int? = null,
 )
 
 @Serializable
@@ -71,6 +75,8 @@ data class ClimbRecord(
     val result: String,
     /** "onsight", "flash", "redpoint" or "clean"; null when not sent or not said. */
     val ascent: String? = null,
+    /** What the climber calls it. The same name and grade is taken to be the same climb. */
+    val name: String? = null,
 )
 
 /** A camera review. Holds numbers only: no frame, landmark or video is kept. */
@@ -81,5 +87,6 @@ data class MovementReview(
     /** Share of analysed frames in which every needed joint was visible, 0..1. */
     val coverage: Double,
     val metrics: Map<String, Double> = emptyMap(),
+    /** Which climb was filmed. Two films of a climb compare only when this is the same. */
     val label: String? = null,
 )

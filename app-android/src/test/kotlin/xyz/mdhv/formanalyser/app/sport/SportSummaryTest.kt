@@ -52,6 +52,17 @@ class SportSummaryTest {
     }
 
     @Test
+    fun `a bout says how it ended and a climb how it went`() {
+        assertEquals("Sam / Won", SportSummary.boutResult(bout("a", "me").copy(opponent = "Sam")))
+        assertEquals("Stopped early", SportSummary.boutResult(bout("a", null)))
+        assertEquals("Level", SportSummary.boutResult(bout("a", null).copy(format = "practice")))
+        assertEquals("Refereed", SportSummary.boutResult(bout("a", "me", fenced = false)))
+        val lead = ClimbRecord("a", "lead", "french", "6a", "overhang", 1, "sent", "onsight")
+        assertEquals("Sent, onsight / 1 attempt / Lead / Overhang", SportSummary.climbResult(lead))
+        assertEquals("Not sent / 3 attempts", SportSummary.climbResult(ClimbRecord("a", "boulder", "v_scale", "V3", attempts = 3, result = "not_sent")))
+    }
+
+    @Test
     fun `features never carry names`() {
         val named = bout("a", "me").copy(opponent = "Someone")
         val features = SportSummary.features(SessionDocument(segments = listOf(SessionSegment("main", 600)), bouts = listOf(named)))

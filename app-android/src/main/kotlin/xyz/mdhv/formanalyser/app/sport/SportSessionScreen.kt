@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,8 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
 import java.util.Date
-import xyz.mdhv.crocodyl.bouldering.ClimbStats
-import xyz.mdhv.crocodyl.bouldering.GradeScale
 import xyz.mdhv.crocodyl.fencing.FencingWeapon
 import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.muaythai.MuayThaiRoundFocus
@@ -94,13 +93,18 @@ fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
                         finishing = false
                         vm.keepGoing()
                     }
-                    filming && kind != null -> MovementReviewScreen(
-                        kind,
-                        before = live.reviews.lastOrNull { it.kind == kind.id }
-                            ?: state.history.firstNotNullOfOrNull { p -> p.document.reviews.lastOrNull { it.kind == kind.id } },
-                        onKeep = vm::addReview,
-                        onClose = { filming = false },
-                    )
+                    filming && kind != null -> {
+                        val label = live.climb?.filmLabel()
+                        fun comparable(r: MovementReview) = r.kind == kind.id &&
+                            (kind != MovementKind.CLIMB || (label != null && label.equals(r.label, ignoreCase = true)))
+                        MovementReviewScreen(
+                            kind,
+                            before = live.reviews.lastOrNull(::comparable)
+                                ?: state.history.firstNotNullOfOrNull { p -> p.document.reviews.lastOrNull(::comparable) },
+                            onKeep = { vm.addReview(it.copy(label = label)) },
+                            onClose = { filming = false },
+                        )
+                    }
                     else -> Live(vm, sport, live, state, onFilm = { filming = true }) {
                         vm.pauseToFinish()
                         finishing = true
@@ -119,11 +123,51 @@ fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
 private fun Idle(vm: SportSessionViewModel, sport: Sport, state: SportSessionState) {
     var first by rememberSaveable { mutableStateOf(SegmentKind.WARM_UP) }
     Column {
-        Label("Start with", "Time is kept for each part of the evening. Move between them as you go, in any order.")
+        Label("Start with", "Time is kept for each part of the session. Move between them as you go, in any order.")
         Choices(SegmentKind.entries, first, { it.label(sport) }) { first = it }
         MainButton("Start session", Modifier.fillMaxWidth().padding(top = 12.dp)) { vm.start(first) }
     }
+    AddPast(vm)
     Recent28(sport, state.history)
+    if (sport == Sport.CLIMBING) Projects(state.history)
+}
+
+/** For a session nobody timed. */
+@Composable
+private fun AddPast(vm: SportSessionViewModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (!open) {
+        QuietButton("Add a past session") { open = true }
+        return
+    }
+    var daysAgo by rememberSaveable { mutableIntStateOf(0) }
+    var minutes by rememberSaveable { mutableIntStateOf(60) }
+    var effort by rememberSaveable { mutableStateOf<Int?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Label("When")
+        HyleStepper(daysAgo, { daysAgo = it }, 0..365, suffix = if (daysAgo == 1) " day ago" else " days ago")
+        Label("How long")
+        HyleStepper(minutes, { minutes = it }, 5..600, step = 5, suffix = " min")
+        EffortAndNote(effort, { effort = it }, note, { note = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            QuietButton("Add") {
+                vm.addPast(daysAgo, minutes, effort, note)
+                open = false
+            }
+            QuietButton("Cancel") { open = false }
+        }
+    }
+}
+
+@Composable
+private fun Projects(history: List<PastSession>) {
+    val projects = SportTrends.projects(history.asReversed().map { it.document })
+    if (projects.isEmpty()) return
+    Column {
+        Label("Your climbs", "Climbs you gave a name. The same name and grade is counted as the same climb.")
+        projects.take(8).forEach { (name, value) -> Fact(name, value) }
+    }
 }
 
 @Composable
@@ -131,45 +175,16 @@ private fun Recent28(sport: Sport, history: List<PastSession>) {
     val since = System.currentTimeMillis() - 28L * 24 * 60 * 60 * 1000
     val recent = history.filter { it.entity.startedAtEpochMs >= since }
     if (recent.isEmpty()) return
-    val documents = recent.map { it.document }
+    val documents = recent.asReversed().map { it.document }
     val lines = buildList {
         add(SportSummary.plural(recent.size, "session") to SportSummary.minutes(recent.sumOf { it.entity.durationSeconds }))
-        when (sport) {
-            Sport.FENCING -> addAll(fencingLines(documents.flatMap { it.bouts }))
-            Sport.MUAY_THAI -> documents.flatMap { it.rounds }.takeIf { it.isNotEmpty() }?.let { rounds ->
-                add(SportSummary.plural(rounds.size, "round") to SportSummary.minutes(rounds.sumOf { it.workS }))
-            }
-            Sport.CLIMBING -> addAll(climbingLines(documents.flatMap { it.climbs }))
-            Sport.ARCHERY -> Unit
-        }
+        addAll(SportTrends.lines(sport, documents))
     }
     Column {
         Label("Last 28 days")
         lines.forEach { (name, value) -> Fact(name, value) }
     }
 }
-
-private fun fencingLines(bouts: List<BoutRecord>): List<Pair<String, String>> = buildList {
-    val fenced = bouts.filter { it.fenced }
-    FencingWeapon.entries.forEach { weapon ->
-        val mine = fenced.filter { it.weapon == weapon.id }
-        if (mine.isNotEmpty()) {
-            val won = mine.count { it.winner == "me" }
-            val lost = mine.count { it.winner == "them" }
-            add(weapon.displayName to "$won won, $lost lost / touches ${mine.sumOf { it.myScore }} to ${mine.sumOf { it.theirScore }}")
-        }
-    }
-    val scored = SportSummary.actionsScored(fenced, "me")
-    if (scored.isNotEmpty()) add("You score with" to scored.take(3).joinToString(", ") { "${it.first} ${it.second}" })
-    val against = SportSummary.actionsScored(fenced, "them")
-    if (against.isNotEmpty()) add("Scored against you" to against.take(3).joinToString(", ") { "${it.first} ${it.second}" })
-}
-
-private fun climbingLines(climbs: List<ClimbRecord>): List<Pair<String, String>> =
-    ClimbStats.byGrade(climbs).take(8).map { line ->
-        val name = if (line.scale == GradeScale.OWN) line.grade else "${line.grade} ${line.scale.label}"
-        name to "${line.sent} of ${line.climbs} sent / ${SportSummary.plural(line.attempts, "attempt")}"
-    }
 
 @Composable
 internal fun Fact(name: String, value: String) {
@@ -194,7 +209,7 @@ private fun Live(
     val total = SportSummary.clock(live.clock.totalMs(now))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         BigFigure(total, "Session time $total", Modifier.weight(1f), size = 40)
-        QuietButton(if (live.clock.isPaused) "Go on" else "Pause", onClick = vm::togglePause)
+        QuietButton(if (live.clock.isPaused) "Resume" else "Pause", onClick = vm::togglePause)
         QuietButton("Finish", onClick = onFinish)
     }
     SegmentStrip(vm, sport, live, now)
@@ -206,7 +221,7 @@ private fun Live(
             }
             Sport.MUAY_THAI -> MuayThaiTools(vm, live)
             Sport.CLIMBING ->
-                ClimbingTools(vm, live, state.history.firstNotNullOfOrNull { it.document.climbs.lastOrNull() })
+                ClimbingTools(vm, live, state.history.asReversed().map { it.document.climbs })
             Sport.ARCHERY -> Text(
                 "Film ends in Train and score rounds in Score. This keeps the time around them.",
                 color = Hyle.OnSurfaceDim,
@@ -219,14 +234,14 @@ private fun Live(
         }
     }
     val kind = MovementText.kindFor(sport)
-    if (kind != null && live.bout == null && live.timer == null && live.climb == null) {
-        QuietButton("Film ${MovementText.title(kind).lowercase()}", onClick = onFilm)
+    if (kind != null && live.bout == null && live.timer == null) {
+        QuietButton(if (live.climb != null) "Film this climb" else "Film ${MovementText.title(kind).lowercase()}", onClick = onFilm)
     }
     Records(live.bouts, live.rounds, live.climbs)
     live.reviews.forEach { FilmedReview(it) }
 }
 
-/** The parts of the evening in order. Tapping one moves to it. */
+/** The parts of the session in order. Tapping one moves to it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SegmentStrip(vm: SportSessionViewModel, sport: Sport, live: LiveSession, now: Long) {
@@ -258,25 +273,16 @@ private fun Records(bouts: List<BoutRecord>, rounds: List<RoundRecord>, climbs: 
     Column {
         bouts.forEach { b ->
             val weapon = FencingWeapon.fromId(b.weapon)?.displayName ?: b.weapon
-            val who = if (!b.fenced) "Refereed" else b.opponent ?: when (b.winner) {
-                "me" -> "Won"
-                "them" -> "Lost"
-                else -> "Practice"
-            }
-            Fact("$weapon ${b.myScore} : ${b.theirScore}", who)
+            Fact("$weapon ${b.myScore} : ${b.theirScore}", SportSummary.boutResult(b))
         }
         rounds.forEachIndexed { i, r ->
             val focus = MuayThaiRoundFocus.entries.firstOrNull { it.id == r.focus }?.label ?: r.focus
             val techniques = r.techniques.mapNotNull { Technique.fromId(it)?.label?.lowercase() }
-            Fact("Round ${i + 1}  ${SportSummary.clock(r.workS * 1000L)}", (listOf(focus) + techniques).joinToString(", "))
+            val planned = r.plannedS?.takeIf { it > r.workS }?.let { " of ${SportSummary.clock(it * 1000L)}" } ?: ""
+            Fact("Round ${i + 1}  ${SportSummary.clock(r.workS * 1000L)}$planned", (listOf(focus) + techniques).joinToString(", "))
         }
         climbs.forEach { c ->
-            val result = when (c.result) {
-                "sent" -> "Sent"
-                "zone" -> "Zone"
-                else -> "Not sent"
-            }
-            Fact(c.grade, "$result / ${SportSummary.plural(c.attempts, "attempt")}")
+            Fact(listOfNotNull(c.name, c.grade).joinToString(" "), SportSummary.climbResult(c))
         }
     }
 }
@@ -285,7 +291,7 @@ private fun Records(bouts: List<BoutRecord>, rounds: List<RoundRecord>, climbs: 
 private fun FilmedReview(review: MovementReview) {
     val title = MovementKind.fromId(review.kind)?.let(MovementText::title) ?: review.kind
     Column {
-        Label("$title, filmed for ${SportSummary.clock(review.seconds * 1000L)}")
+        Label("${review.label?.let { "$title / $it" } ?: title}, filmed for ${SportSummary.clock(review.seconds * 1000L)}")
         ReviewLines(review)
     }
 }
@@ -317,25 +323,30 @@ private fun Finish(vm: SportSessionViewModel, sport: Sport, live: LiveSession, s
             HyleStepper(partMinutes, vm::setCurrentPartMinutes, 0..24 * 60, step = 15, suffix = " min")
         }
     }
+    EffortAndNote(effort, { effort = it }, note, { note = it })
+    MainButton(if (saving) "Saving" else "Save session", Modifier.fillMaxWidth(), enabled = !saving) { vm.save(effort, note) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        QuietButton("Keep going", enabled = !saving, onClick = onKeepGoing)
+        if (discarding) QuietButton("Yes, discard it", enabled = !saving, onClick = vm::discard)
+        else QuietButton("Discard", enabled = !saving) { discarding = true }
+    }
+}
+
+@Composable
+private fun EffortAndNote(effort: Int?, onEffort: (Int?) -> Unit, note: String, onNote: (String) -> Unit) {
     Column {
         Label(
             "How hard was the whole session?",
             "Optional. 1 is very light and 10 is the hardest you can imagine. Effort times minutes is how Crocodyl " +
                 "compares training across sports.",
         )
-        Choices((1..10).toList(), effort, { it.toString() }) { effort = if (effort == it) null else it }
+        Choices((1..10).toList(), effort, { it.toString() }) { onEffort(if (effort == it) null else it) }
         OutlinedTextField(
             note,
-            { note = it.take(LiveSession.MAX_NOTE) },
+            { onNote(it.take(LiveSession.MAX_NOTE)) },
             label = { Text("Note (optional)") },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-    }
-    MainButton(if (saving) "Saving" else "Save session", Modifier.fillMaxWidth(), enabled = !saving) { vm.save(effort, note) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        QuietButton("Keep going", enabled = !saving, onClick = onKeepGoing)
-        if (discarding) QuietButton("Yes, discard it", enabled = !saving, onClick = vm::discard)
-        else QuietButton("Discard", enabled = !saving) { discarding = true }
     }
 }
 
@@ -380,6 +391,11 @@ private fun PastRow(vm: SportSessionViewModel, sport: Sport, session: PastSessio
 
 @Composable
 private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: SessionDocument, session: PastSession) {
+    var changing by rememberSaveable(session.entity.id) { mutableStateOf(false) }
+    if (changing) {
+        ChangePast(vm, sport, session) { changing = false }
+        return
+    }
     Column(Modifier.padding(start = 12.dp, bottom = 12.dp)) {
         document.segments.forEach { s ->
             Fact(s.segmentKind?.label(sport) ?: s.kind, SportSummary.minutes(s.durationS))
@@ -387,6 +403,40 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
         Records(document.bouts, document.rounds, document.climbs)
         document.reviews.forEach { FilmedReview(it) }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
-        QuietButton("Delete") { vm.delete(session) }
+        Row {
+            QuietButton("Change") { changing = true }
+            QuietButton("Delete") { vm.delete(session) }
+        }
+    }
+}
+
+/** Time, effort and note can be put right afterwards. What was counted during the session stays. */
+@Composable
+private fun ChangePast(vm: SportSessionViewModel, sport: Sport, session: PastSession, onDone: () -> Unit) {
+    val segments = session.document.segments
+    var seconds by rememberSaveable { mutableStateOf(segments.map { it.durationS }) }
+    var effort by rememberSaveable { mutableStateOf(session.entity.perceivedEffortRpe) }
+    var note by rememberSaveable { mutableStateOf(session.document.note.orEmpty()) }
+    Column(Modifier.padding(start = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        segments.forEachIndexed { i, s ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.segmentKind?.label(sport) ?: s.kind, color = Hyle.OnBackground, modifier = Modifier.weight(1f))
+                HyleStepper(
+                    (seconds[i] + 30) / 60,
+                    { m -> seconds = seconds.toMutableList().also { it[i] = m * 60 } },
+                    1..24 * 60,
+                    step = 5,
+                    suffix = " min",
+                )
+            }
+        }
+        EffortAndNote(effort, { effort = it }, note, { note = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            QuietButton("Save changes") {
+                vm.change(session, seconds, effort, note)
+                onDone()
+            }
+            QuietButton("Cancel", onClick = onDone)
+        }
     }
 }

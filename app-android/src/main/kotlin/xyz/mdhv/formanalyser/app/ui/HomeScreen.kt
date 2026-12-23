@@ -5,11 +5,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.SportSessionActivity
 import xyz.mdhv.formanalyser.app.data.SessionEntity
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.sport.SportSummary
@@ -29,6 +31,7 @@ fun HomeScreen(
     onLog: () -> Unit,
     onCoach: () -> Unit,
 ) {
+    val context = LocalContext.current
     // Sport sessions run in their own screen, so coming back has to pick up what was saved there.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     val sports = vm.sports.collectAsState().value ?: return
@@ -99,6 +102,9 @@ fun HomeScreen(
                                     Sport.fromId(row.session.sportId)?.label,
                                     SportSummary.minutes(row.session.durationSeconds),
                                 ).joinToString(" / "),
+                                onClick = Sport.fromId(row.session.sportId)?.let { sport ->
+                                    { context.startActivity(SportSessionActivity.intent(context, sport)) }
+                                },
                             )
                         }
                     }

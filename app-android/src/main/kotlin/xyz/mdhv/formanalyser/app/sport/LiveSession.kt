@@ -47,6 +47,7 @@ data class LiveClimb(
     val grade: String,
     val wall: String,
     val attemptsAtMs: List<Long> = emptyList(),
+    val name: String = "",
 )
 
 /** A session under way. Everything needed to pick it up again after the process is gone. */
@@ -62,6 +63,8 @@ data class LiveSession(
     val bout: LiveBout? = null,
     val timer: LiveRounds? = null,
     val climb: LiveClimb? = null,
+    /** Rounds asked of the timer so far, for the ones already closed. */
+    val plannedRounds: Int = 0,
 ) {
     /** The finished session. A bout, timer or climb still open is closed as it stands. */
     fun toDocument(nowMs: Long, note: String?): SessionDocument {
@@ -69,13 +72,15 @@ data class LiveSession(
             ?.let { it.copy(bout = it.bout.finish(nowMs)) }
             ?.let { it.bout.toRecord(it.id, it.mySide, it.opponent, nowMs) }
         val openClimb = climb?.takeIf { it.attemptsAtMs.isNotEmpty() }?.close("not_sent", null)
+        val openRounds = timer?.records(nowMs).orEmpty()
         return SessionDocument(
             segments = clock.finish(nowMs),
             bouts = bouts + listOfNotNull(openBout),
-            rounds = rounds + timer?.records(nowMs).orEmpty(),
+            rounds = rounds + openRounds,
             climbs = climbs + listOfNotNull(openClimb),
             reviews = reviews,
             note = note?.trim()?.take(MAX_NOTE)?.ifBlank { null },
+            plannedRounds = plannedRounds + if (openRounds.isEmpty()) 0 else timer!!.timer.plan.rounds,
         )
     }
 
@@ -103,4 +108,8 @@ internal fun LiveClimb.close(result: String, ascent: String?): ClimbRecord =
         attempts = attemptsAtMs.size.coerceAtLeast(1),
         result = result,
         ascent = ascent,
+        name = name.trim().ifBlank { null },
     )
+
+/** Names the climb in a film of it, so only films of the same climb are compared. */
+internal fun LiveClimb.filmLabel(): String? = name.trim().ifBlank { null }?.let { "$it / $grade" }

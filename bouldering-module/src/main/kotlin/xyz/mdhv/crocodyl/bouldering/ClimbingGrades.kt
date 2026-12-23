@@ -81,6 +81,56 @@ object ClimbStats {
     /** Attempts and sends at one grade. */
     data class GradeLine(val scale: GradeScale, val grade: String, val climbs: Int, val sent: Int, val attempts: Int)
 
+    /** One named climb over every visit to it. */
+    data class Project(
+        val name: String,
+        val scale: GradeScale,
+        val grade: String,
+        val visits: Int,
+        val attempts: Int,
+        /** Attempts up to and including the first send; null while it has not been sent. */
+        val attemptsToSend: Int?,
+        val latest: ClimbRecord,
+    )
+
+    /** The same name on the same grade, whatever the capitals or spaces around it. */
+    fun sameClimb(a: ClimbRecord, b: ClimbRecord): Boolean = key(a) != null && key(a) == key(b)
+
+    private fun key(c: ClimbRecord): Triple<String, String, String>? =
+        c.name?.trim()?.lowercase()?.ifEmpty { null }?.let { Triple(it, c.gradeSystem, c.grade) }
+
+    /** Named climbs, the most recent first. [visits] holds one list of climbs per session, oldest first. */
+    fun projects(visits: List<List<ClimbRecord>>): List<Project> {
+        val seen = visits.flatMapIndexed { visit, climbs -> climbs.map { visit to it } }.filter { key(it.second) != null }
+        return seen.groupBy { key(it.second)!! }.values
+            .sortedByDescending { group -> seen.lastIndexOf(group.last()) }
+            .map { group ->
+                val climbs = group.map { it.second }
+                val sentAt = climbs.indexOfFirst { it.result == "sent" }
+                val latest = climbs.last()
+                Project(
+                    name = latest.name!!.trim(),
+                    scale = GradeScale.fromId(latest.gradeSystem) ?: GradeScale.OWN,
+                    grade = latest.grade,
+                    visits = group.map { it.first }.distinct().size,
+                    attempts = climbs.sumOf { it.attempts },
+                    attemptsToSend = if (sentAt < 0) null else climbs.take(sentAt + 1).sumOf { it.attempts },
+                    latest = latest,
+                )
+            }
+    }
+
+    /**
+     * Average attempts a send took at each grade, counting earlier visits to a named climb. A second
+     * send of the same climb says nothing about how long it took, so only the first one counts.
+     */
+    fun attemptsToSend(visits: List<List<ClimbRecord>>): Map<Pair<GradeScale, String>, Double> {
+        val named = projects(visits).mapNotNull { p -> p.attemptsToSend?.let { (p.scale to p.grade) to it } }
+        val unnamed = visits.flatten().filter { key(it) == null && it.result == "sent" }
+            .map { ((GradeScale.fromId(it.gradeSystem) ?: GradeScale.OWN) to it.grade) to it.attempts }
+        return (named + unnamed).groupBy({ it.first }, { it.second }).mapValues { it.value.average() }
+    }
+
     /** The hardest climb sent on each scale. Boulders and ropes use different scales, so never mix. */
     fun hardestSent(climbs: List<ClimbRecord>): Map<GradeScale, String> =
         climbs.filter { it.result == "sent" }

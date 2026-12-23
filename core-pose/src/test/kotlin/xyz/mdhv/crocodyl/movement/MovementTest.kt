@@ -64,6 +64,17 @@ class MovementTest {
     }
 
     @Test
+    fun `lunges of the same length show little spread, and uneven ones more`() {
+        val even = MovementKind.FOOTWORK.read(film(16) { fencer(lungeWidth(it), 1) }).metrics
+        val uneven = MovementKind.FOOTWORK.read(
+            film(16) { t -> fencer(if ((t / 3).toInt() % 2 == 0) lungeWidth(t) else .2 + (lungeWidth(t) - .2) * 1.6, 1) }
+        ).metrics
+        assertEquals(0.0, even.getValue("lunge_spread_pct"), 3.0)
+        assertTrue(uneven.getValue("lunge_spread_pct") > 10)
+        assertNull(spreadPct(listOf(1.0, 2.0)), "two lunges are too few")
+    }
+
+    @Test
     fun `the front knee is the one towards the opponent`() {
         val right = MovementKind.FOOTWORK.read(film(10) { fencer(.2, 1) }).metrics
         val left = MovementKind.FOOTWORK.read(film(10) { fencer(.2, -1) }).metrics
@@ -111,6 +122,7 @@ class MovementTest {
         ).metrics
         assertEquals(100.0, reading["left_hand_up_pct"])
         assertEquals(75.0, reading.getValue("right_hand_up_pct"), 3.0)
+        assertEquals(.28, reading.getValue("right_hand_rest"), .02)
         assertEquals(0.0, reading["left_leg_lifts"])
         assertEquals(5.0, reading["right_leg_lifts"])
         assertEquals(1.0, reading.getValue("highest_lift"), .1)

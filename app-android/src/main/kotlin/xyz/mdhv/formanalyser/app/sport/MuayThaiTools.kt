@@ -94,7 +94,7 @@ private fun RoundScreen(vm: SportSessionViewModel, rounds: LiveRounds) {
             val left = SportSummary.countdown(moment.remainingMs)
             BigFigure(left, "$stage, $left left", size = 96)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MainButton(if (timer.watch.isRunning) "Pause" else "Go on", Modifier.weight(1f), onClick = vm::toggleTimer)
+                MainButton(if (timer.watch.isRunning) "Pause" else "Resume", Modifier.weight(1f), onClick = vm::toggleTimer)
                 QuietButton("Skip", Modifier.weight(1f), onClick = vm::skipPhase)
                 QuietButton("Stop", Modifier.weight(1f), onClick = vm::closeRounds)
             }

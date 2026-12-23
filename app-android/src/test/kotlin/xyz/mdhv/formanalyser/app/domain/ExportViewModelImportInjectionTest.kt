@@ -233,6 +233,46 @@ class ExportViewModelImportInjectionTest {
         }
     }
 
+    /** A backup from the last phone: onboarding on the new one made a fresh profile, "a1". */
+    @Test
+    fun aBackupFromAnotherPhoneJoinsThisPhonesHistory() {
+        val sport = buildJsonObject {
+            put("id", "sp1")
+            put("athleteId", "old-phone")
+            put("sportId", "fencing")
+            put("startedAtEpochMs", 2_000L)
+            put("durationSeconds", 600L)
+            put("perceivedEffortRpe", JsonNull)
+            put("summary", "2 bouts, 1 won")
+            put("detailsJson", "{}")
+            put("featuresJson", "{}")
+            put("deletedAt", JsonNull)
+        }
+        val tables =
+            mapOf(
+                "athlete" to buildJsonArray { add(athleteRow("old-phone", "Me, last year")) },
+                "session" to buildJsonArray { add(JsonObject(sessionRow("s9", null) + ("athleteId" to JsonPrimitive("old-phone")))) },
+                "sport_session" to buildJsonArray { add(sport) },
+            )
+        inspect(tables)
+        assertTrue(vm.importPreview.value!!.otherProfile)
+        vm.importInspected(asMine = true)
+        vm.busy.awaitUntil { !it }
+        assertTrue(vm.importOutcome.value!!.message, vm.importOutcome.value!!.ok)
+        runBlocking {
+            assertEquals("a1", db.athleteDao().firstOrNull()!!.id)
+            assertNull("the old profile isn't added beside this one", athlete("old-phone"))
+            assertEquals(listOf("s9"), db.sessionDao().allForAthlete("a1").map { it.id })
+            assertEquals(listOf("sp1"), db.sportSessionDao().allForAthlete("a1").map { it.id })
+        }
+    }
+
+    @Test
+    fun thisPhonesOwnBackupIsNotAnotherProfile() {
+        inspect(mapOf("athlete" to buildJsonArray { add(athleteRow("a1", "Real Name")) }))
+        assertFalse(vm.importPreview.value!!.otherProfile)
+    }
+
     @Test
     fun hostileColumnArchiveIsRejectedAtInspect() {
         for ((label, tables) in hostileArchives) {

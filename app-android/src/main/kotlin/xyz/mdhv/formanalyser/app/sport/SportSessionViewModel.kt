@@ -27,6 +27,7 @@ import xyz.mdhv.crocodyl.session.SegmentKind
 import xyz.mdhv.crocodyl.session.SessionClock
 import xyz.mdhv.crocodyl.session.SessionCodec
 import xyz.mdhv.crocodyl.session.SessionDocument
+import xyz.mdhv.crocodyl.session.SessionSegment
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.crocodyl.session.Stopwatch
 import xyz.mdhv.formanalyser.app.data.AppDatabase
@@ -142,23 +143,8 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
-                    val db = AppDatabase.get(getApplication())
-                    val athlete = db.athleteDao().firstOrNull() ?: error("Finish setting up your profile first.")
-                    val duration = document.segments.sumOf { it.durationS }.coerceAtMost(MAX_SESSION_S)
-                    db.sportSessionDao().insert(
-                        // The live session's own id: saving twice after a crash replaces, never doubles.
-                        SportSessionEntity(
-                            id = live.id,
-                            athleteId = athlete.id,
-                            sportId = sport.id,
-                            startedAtEpochMs = live.clock.startedAtMs,
-                            durationSeconds = duration,
-                            perceivedEffortRpe = effort?.takeIf { it in 1..10 },
-                            summary = SportSummary.line(sport, document, duration).take(MAX_SUMMARY),
-                            detailsJson = SessionCodec.encode(document),
-                            featuresJson = JsonObject(SportSummary.features(document).mapValues { JsonPrimitive(it.value) }).toString(),
-                        )
-                    )
+                    // The live session's own id: saving twice after a crash replaces, never doubles.
+                    write(live.id, sport, live.clock.startedAtMs, document, effort)
                 }
             }
             stateHolder.update {
@@ -171,6 +157,57 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
             loadHistory()
         }
     }
+
+    private suspend fun write(id: String, sport: Sport, startedAtMs: Long, document: SessionDocument, effort: Int?) {
+        val db = AppDatabase.get(getApplication())
+        val athlete = db.athleteDao().firstOrNull() ?: error("Finish setting up your profile first.")
+        val duration = document.segments.sumOf { it.durationS }.coerceAtMost(MAX_SESSION_S)
+        db.sportSessionDao().insert(
+            SportSessionEntity(
+                id = id,
+                athleteId = athlete.id,
+                sportId = sport.id,
+                startedAtEpochMs = startedAtMs,
+                durationSeconds = duration,
+                perceivedEffortRpe = effort?.takeIf { it in 1..10 },
+                summary = SportSummary.line(sport, document, duration).take(MAX_SUMMARY),
+                detailsJson = SessionCodec.encode(document),
+                featuresJson = JsonObject(SportSummary.features(document).mapValues { JsonPrimitive(it.value) }).toString(),
+            )
+        )
+    }
+
+    private fun writeThen(said: String, id: String, startedAtMs: Long, document: SessionDocument, effort: Int?) {
+        val sport = sport ?: return
+        viewModelScope.launch {
+            val outcome = runCatching { withContext(Dispatchers.IO) { write(id, sport, startedAtMs, document, effort) } }
+            stateHolder.update {
+                it.copy(message = outcome.fold({ said }, { e -> e.message ?: "The session could not be saved." }))
+            }
+            loadHistory()
+        }
+    }
+
+    /** Changes what was said about a finished session. What was counted in it stays as it was. */
+    fun change(session: PastSession, partSeconds: List<Int>, effort: Int?, note: String) {
+        val document = session.document.copy(
+            segments = session.document.segments.mapIndexed { i, s -> s.copy(durationS = partSeconds.getOrElse(i) { s.durationS }) },
+            note = cleanNote(note),
+        )
+        writeThen("Changed.", session.entity.id, session.entity.startedAtEpochMs, document, effort)
+    }
+
+    /** A session nobody timed, entered afterwards. */
+    fun addPast(daysAgo: Int, minutes: Int, effort: Int?, note: String) {
+        val document = SessionDocument(
+            segments = listOf(SessionSegment(SegmentKind.MAIN.id, minutes * 60)),
+            note = cleanNote(note),
+        )
+        val startedAt = now() - daysAgo * DAY_MS - minutes * 60_000L
+        writeThen("Added.", UUID.randomUUID().toString(), startedAt, document, effort)
+    }
+
+    private fun cleanNote(note: String) = note.trim().take(LiveSession.MAX_NOTE).ifBlank { null }
 
     fun delete(session: PastSession) {
         viewModelScope.launch {
@@ -240,13 +277,22 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeRounds() = edit { s ->
-        s.timer?.let { s.copy(timer = null, rounds = s.rounds + it.records(now())) } ?: s
+        s.timer?.let {
+            val done = it.records(now())
+            val planned = if (done.isEmpty()) 0 else it.timer.plan.rounds
+            s.copy(timer = null, rounds = s.rounds + done, plannedRounds = s.plannedRounds + planned)
+        } ?: s
     }
 
     // --- climbing ---
 
-    fun startClimb(discipline: String, gradeSystem: String, grade: String, wall: String) = edit {
-        it.copy(climb = LiveClimb(UUID.randomUUID().toString(), discipline, gradeSystem, grade.trim().take(24), wall))
+    fun startClimb(discipline: String, gradeSystem: String, grade: String, wall: String, name: String) = edit {
+        it.copy(
+            climb = LiveClimb(
+                UUID.randomUUID().toString(), discipline, gradeSystem, grade.trim().take(24), wall,
+                name = name.trim().take(MAX_CLIMB_NAME),
+            )
+        )
     }
 
     fun attempt() = edit { s -> s.climb?.let { s.copy(climb = it.copy(attemptsAtMs = it.attemptsAtMs + now())) } ?: s }
@@ -261,8 +307,10 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dropClimb() = edit { it.copy(climb = null) }
 
-    private companion object {
-        const val MAX_SUMMARY = 120
-        const val MAX_SESSION_S = 86_400
+    companion object {
+        const val MAX_CLIMB_NAME = 40
+        private const val MAX_SUMMARY = 120
+        private const val MAX_SESSION_S = 86_400
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
     }
 }

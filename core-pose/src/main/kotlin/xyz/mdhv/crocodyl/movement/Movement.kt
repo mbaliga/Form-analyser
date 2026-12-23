@@ -2,6 +2,7 @@ package xyz.mdhv.crocodyl.movement
 
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sqrt
 import xyz.mdhv.formanalyser.archery.pose.Geometry
 import xyz.mdhv.formanalyser.archery.pose.Landmark
 import xyz.mdhv.formanalyser.archery.pose.PoseFrame
@@ -139,7 +140,9 @@ object Footwork {
             put("guard_width", guard)
             put("lunges", lunges.size.toDouble())
             if (lunges.isNotEmpty()) {
-                put("lunge_width", lunges.map { width[it.peak] }.average())
+                val reach = lunges.map { width[it.peak] }
+                put("lunge_width", reach.average())
+                spreadPct(reach)?.let { put("lunge_spread_pct", it) }
                 put("recovery_s", lunges.map { seconds(frames[it.peak], frames[it.end]) }.average())
             }
             val facing = facing(frames) ?: return@buildMap
@@ -170,6 +173,13 @@ object Footwork {
     }
 }
 
+/** How far repeats stray from their own average, in percent of it. Null for too few to say. */
+internal fun spreadPct(values: List<Double>): Double? {
+    if (values.size < 3) return null
+    val mean = values.average()
+    return if (mean <= 0) null else 100 * sqrt(values.sumOf { (it - mean) * (it - mean) } / (values.size - 1)) / mean
+}
+
 internal fun torso(f: PoseFrame): Double =
     Geometry.dist(
         mid(f, PoseLandmarks.LEFT_SHOULDER, PoseLandmarks.RIGHT_SHOULDER),
@@ -184,9 +194,14 @@ object Shadowboxing {
         val torso = median(frames.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
         fun shareUp(wrist: Int, shoulder: Int): Double =
             100.0 * frames.count { it[wrist].y <= it[shoulder].y + SLACK * torso } / frames.size
+        // Punches are over in a few frames, so the middle value is where the hand rests between them.
+        fun restsAt(wrist: Int, shoulder: Int): Double =
+            median(frames.map { (it[shoulder].y - it[wrist].y) / torso })!!
         return buildMap {
             put("left_hand_up_pct", shareUp(PoseLandmarks.LEFT_WRIST, PoseLandmarks.LEFT_SHOULDER))
             put("right_hand_up_pct", shareUp(PoseLandmarks.RIGHT_WRIST, PoseLandmarks.RIGHT_SHOULDER))
+            put("left_hand_rest", restsAt(PoseLandmarks.LEFT_WRIST, PoseLandmarks.LEFT_SHOULDER))
+            put("right_hand_rest", restsAt(PoseLandmarks.RIGHT_WRIST, PoseLandmarks.RIGHT_SHOULDER))
             val left = lifts(frames, PoseLandmarks.LEFT_ANKLE, torso)
             val right = lifts(frames, PoseLandmarks.RIGHT_ANKLE, torso)
             if (left != null && right != null) {

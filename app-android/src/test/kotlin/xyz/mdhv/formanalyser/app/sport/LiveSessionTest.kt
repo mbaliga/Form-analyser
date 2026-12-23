@@ -42,7 +42,7 @@ class LiveSessionTest {
         val document = session("fencing").copy(bout = LiveBout("b", bout, FencerSide.RIGHT)).toDocument(start + 60_000, "  ")
         val record = document.bouts.single()
         assertEquals(1, record.myScore)
-        assertEquals("me", record.winner)
+        assertNull("a bout cut off by the end of the session was not won", record.winner)
         assertEquals(60, document.segments.single().durationS)
         assertNull(document.note)
     }
@@ -54,6 +54,25 @@ class LiveSessionTest {
             climb = LiveClimb("c", "boulder", "v_scale", "V3", "slab"),
         ).toDocument(start + 1_000, null)
         assertTrue(document.isEmpty)
+    }
+
+    @Test
+    fun `the plan is kept with the rounds, also when the timer is still open`() {
+        val timer = LiveRounds(RoundTimer(RoundPlan(3, 180, 60)).start(start), "pads")
+        // Ten seconds to get ready, one round, its rest, and a minute of the second round.
+        val document = session("muay_thai").copy(timer = timer, plannedRounds = 5).toDocument(start + 310_000, null)
+        assertEquals(8, document.plannedRounds)
+        assertEquals(listOf(180, 60), document.rounds.map { it.workS })
+        assertEquals(listOf(180, 180), document.rounds.map { it.plannedS })
+    }
+
+    @Test
+    fun `only a named climb names its film`() {
+        val climb = LiveClimb("c", "boulder", "v_scale", "V3", "slab", listOf(start), " Arete ")
+        assertEquals("Arete / V3", climb.filmLabel())
+        assertEquals("Arete", climb.close("sent", null).name)
+        assertNull(climb.copy(name = " ").filmLabel())
+        assertNull(climb.copy(name = " ").close("sent", null).name)
     }
 
     @Test

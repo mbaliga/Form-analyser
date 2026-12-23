@@ -2,6 +2,7 @@ package xyz.mdhv.crocodyl.muaythai
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class RoundTimerTest {
@@ -36,6 +37,7 @@ class RoundTimerTest {
         // Skipped 60 s into round 1, then left to run through round 2.
         val cut = timer.skip(70_000)
         val rounds = cut.rounds(900_000, { MuayThaiRoundFocus.PADS }, { emptyList() })
+        assertTrue(rounds.all { it.plannedS == cut.plan.workS })
         assertEquals(listOf(60, 180, 180), rounds.map { it.workS })
     }
 
