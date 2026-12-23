@@ -121,6 +121,14 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           mkdir -p /home/runner/.android/avd app-android/build/diagnostics
+      - name: Build the smoke tests before the emulator starts
+        # Tried up to three times, because a package server that is busy for a moment is not a failed build.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :app-android:assembleRelease :app-android:assembleReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon --console=plain && exit 0
+            sleep 30
+          done
+          exit 1
       - name: Open the candidate, then run the smoke tests against the release build
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

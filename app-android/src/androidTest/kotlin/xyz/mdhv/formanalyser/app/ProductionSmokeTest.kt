@@ -1207,8 +1207,12 @@ class ProductionSmokeTest {
             if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             val named = root?.findVisibleTextNode(label)
             if (named != null) {
-                val bounds = Rect()
-                named.getBoundsInScreen(bounds)
+                val bounds = Rect().also(named::getBoundsInScreen)
+                // A sheet can still be sliding in, and a tap would land where the button was.
+                SystemClock.sleep(150)
+                val settled = Rect()
+                rootInActiveWindowOrNull(instrumentation)?.findVisibleTextNode(label)?.getBoundsInScreen(settled)
+                if (settled != bounds) continue
                 tap(instrumentation, bounds.centerX().toFloat(), bounds.centerY().toFloat())
                 return
             }
@@ -1407,8 +1411,12 @@ class ProductionSmokeTest {
             if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             val named = root?.findVisibleTextNode(label)
             if (named != null) {
-                val bounds = Rect()
-                named.getBoundsInScreen(bounds)
+                val bounds = Rect().also(named::getBoundsInScreen)
+                // A sheet can still be sliding in, and a tap would land where the button was.
+                SystemClock.sleep(150)
+                val settled = Rect()
+                rootInActiveWindowOrNull(instrumentation)?.findVisibleTextNode(label)?.getBoundsInScreen(settled)
+                if (settled != bounds) continue
                 tap(instrumentation, bounds.centerX().toFloat(), bounds.centerY().toFloat())
                 return
             }
