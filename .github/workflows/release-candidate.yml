@@ -136,8 +136,9 @@ jobs:
           cores: 2
           script: |
             bash tools/release/ci_settle_device.sh
+            adb logcat -G 8M || true
             bash tools/release/ci_launch_release.sh candidate/*.apk
-            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon --console=plain > app-android/build/diagnostics/connected-release.log 2>&1 || { tail -n 80 app-android/build/diagnostics/connected-release.log; exit 1; }
+            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon --console=plain > app-android/build/diagnostics/connected-release.log 2>&1 || { tail -n 80 app-android/build/diagnostics/connected-release.log; adb logcat -d -v raw -s CrocodylShot; exit 1; }
       - name: Annotate failures
         if: failure()
         run: |

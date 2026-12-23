@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.KeyEvent
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -1100,12 +1101,38 @@ class ProductionSmokeTest {
 
     private fun rootInActiveWindowOrNull(instrumentation: android.app.Instrumentation): AccessibilityNodeInfo? =
         runCatching {
-            val automation = instrumentation.uiAutomation
-            // Android 8 goes on answering from its own copy of the last screen. Setting the service
-            // info, even to what it is, makes it forget that copy.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) automation.serviceInfo = automation.serviceInfo
-            automation.rootInActiveWindow
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) forgetCachedScreen()
+            instrumentation.uiAutomation.rootInActiveWindow
         }.getOrNull()
+
+    /**
+     * Before Android 11, Compose is not told that a test is reading the screen, so it doesn't say
+     * when the screen changes and the system goes on answering from its copy of the last one.
+     */
+    @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
+    private fun forgetCachedScreen() {
+        runCatching {
+            val client = Class.forName("android.view.accessibility.AccessibilityInteractionClient")
+            val instance = client.getMethod("getInstance").invoke(null)
+            client.getMethod("clearCache").invoke(instance)
+        }.onFailure { Log.w("CrocodylShot", "The cached screen could not be cleared: $it") }
+    }
+
+    /** A failed step, with a small picture of the screen at that moment left in the device log. */
+    private fun failedStep(instrumentation: android.app.Instrumentation, message: String): AssertionError {
+        runCatching {
+            val full = instrumentation.uiAutomation.takeScreenshot()
+            val small = Bitmap.createScaledBitmap(full, 240, full.height * 240 / full.width, true)
+            val bytes = java.io.ByteArrayOutputStream()
+            small.copy(Bitmap.Config.ARGB_8888, false).compress(Bitmap.CompressFormat.JPEG, 35, bytes)
+            val id = message.take(60).replace('\n', ' ')
+            Log.e("CrocodylShot", "BEGIN $id")
+            Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                .chunked(3_000).forEach { Log.e("CrocodylShot", it) }
+            Log.e("CrocodylShot", "END")
+        }.onFailure { Log.e("CrocodylShot", "No picture: $it") }
+        return AssertionError(message)
+    }
 
     private fun accessibilityRoots(instrumentation: android.app.Instrumentation): List<AccessibilityNodeInfo> {
         val automation = instrumentation.uiAutomation
@@ -1141,7 +1168,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for visible UI text: $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for visible UI text: $expected. Visible: $visibleText")
     }
 
     private fun assertTextExposedEventually(
@@ -1156,7 +1183,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for foreground accessibility text: $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for foreground accessibility text: $expected. Visible: $visibleText")
     }
 
     private fun assertTextAbsent(
@@ -1181,7 +1208,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for any of $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for any of $expected. Visible: $visibleText")
     }
 
     private fun clickBottomTabEventually(
@@ -1204,7 +1231,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Could not click bottom navigation tab: $label. Visible: $visibleText")
+        throw failedStep(instrumentation, "Could not click bottom navigation tab: $label. Visible: $visibleText")
     }
 
     private fun swipePrimaryNavigationRail(
@@ -1213,9 +1240,9 @@ class ProductionSmokeTest {
         to: String,
     ) {
         val root = rootInActiveWindowOrNull(instrumentation)
-            ?: throw AssertionError("Primary navigation is not accessible")
+            ?: throw failedStep(instrumentation, "Primary navigation is not accessible")
         val dock = root.findVisibleTextNode("Current sport: Recurve")
-            ?: throw AssertionError("Could not locate the Bocal arc navigation stage")
+            ?: throw failedStep(instrumentation, "Could not locate the Bocal arc navigation stage")
         val bounds = Rect().also(dock::getBoundsInScreen)
         val seatX = mapOf("Home" to 46.8f, "Train" to 123.6f, "Progress" to 200f, "Body" to 276.4f, "Calendar" to 353.2f)
         val startX = bounds.left + bounds.width() * seatX.getValue(from) / 400f
@@ -1337,7 +1364,8 @@ class ProductionSmokeTest {
         val visible = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty().distinct()
         val fontScale = context.resources.configuration.fontScale
         val near = rootInActiveWindowOrNull(instrumentation)?.let { describeNodesContaining(it, expected.take(5)) }.orEmpty()
-        throw AssertionError(
+        throw failedStep(
+            instrumentation,
             "Could not scroll to visible UI text: $expected. fontScale=$fontScale " +
                 "screen=${context.resources.displayMetrics.widthPixels}x${context.resources.displayMetrics.heightPixels} " +
                 "swipeMode=$swipeMode edgeFlips=$edgeFlips nodesContaining('${expected.take(5)}')=$near " +
@@ -1408,7 +1436,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visible = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty().distinct()
-        throw AssertionError("Could not click visible UI text: $label. Visible: $visible")
+        throw failedStep(instrumentation, "Could not click visible UI text: $label. Visible: $visible")
     }
 
     private fun setEditableTextEventually(
@@ -1427,7 +1455,7 @@ class ProductionSmokeTest {
             }
             SystemClock.sleep(50)
         }
-        throw AssertionError("Could not enter text into the visible confirmation field")
+        throw failedStep(instrumentation, "Could not enter text into the visible confirmation field")
     }
 
     private fun dismissCameraPermissionPromptIfShown(
@@ -1494,7 +1522,7 @@ class ProductionSmokeTest {
             .plus(accessibilityRoots(instrumentation))
             .flatMap(::collectVisibleText)
             .distinct()
-        throw AssertionError("Camera prompt or safe denial/no-camera UI was not visible: $visible")
+        throw failedStep(instrumentation, "Camera prompt or safe denial/no-camera UI was not visible: $visible")
     }
 
     private fun scrollForwardUntilText(
@@ -1509,7 +1537,7 @@ class ProductionSmokeTest {
             if (root != null) root.scrollOnce(forward = true)
             SystemClock.sleep(100)
         }
-        throw AssertionError("Could not scroll to visible UI text: $expected")
+        throw failedStep(instrumentation, "Could not scroll to visible UI text: $expected")
     }
 
     private fun AccessibilityNodeInfo.scrollForwardOnce(): Boolean {
