@@ -7,12 +7,14 @@ set -euo pipefail
 apk="$1"
 adb uninstall com.asoc.crocodyl >/dev/null 2>&1 || true
 adb install -r "$apk"
-adb logcat -c
+# Android 8 often refuses to clear its log. The app was not installed until now, so older lines hold
+# nothing about it.
+adb logcat -c || true
 adb shell am start -W -n com.asoc.crocodyl/xyz.mdhv.formanalyser.app.MainActivity
 sleep 5
 adb logcat -d -v brief > /tmp/crocodyl-launch.log
 if [ -z "$(adb shell pidof com.asoc.crocodyl)" ] ||
-  grep -Eq 'FATAL EXCEPTION|Process: com.asoc.crocodyl|NoClassDefFoundError|ClassNotFoundException' /tmp/crocodyl-launch.log; then
+  grep -q 'Process: com.asoc.crocodyl' /tmp/crocodyl-launch.log; then
   echo 'The release build did not stay open.' >&2
   cat /tmp/crocodyl-launch.log >&2
   exit 1
