@@ -30,6 +30,10 @@ class CaptureOutcomeTest {
         assertEquals("No shots were found.", captureNotice(bodySeen = true, shots = 0, interrupted = false))
         assertEquals("No body was seen, so nothing was measured.", captureNotice(bodySeen = false, shots = 0, interrupted = false))
         assertEquals(
+            "This phone can't read your form, so only the video was kept.",
+            captureNotice(bodySeen = false, shots = 0, interrupted = false, canRead = false),
+        )
+        assertEquals(
             "Recording stopped because the camera left the screen. 1 shot saved.",
             captureNotice(bodySeen = true, shots = 1, interrupted = true),
         )

@@ -35,8 +35,9 @@ data class PreCheckinData(
 data class PostPending(val durationAutoS: Int, val detectedArrows: Int)
 
 /** One line after each recording: what was kept, or why nothing was. */
-internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean): String {
+internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean, canRead: Boolean = true): String {
     val result = when {
+        !canRead -> "This phone can't read your form, so only the video was kept."
         !bodySeen -> "No body was seen, so nothing was measured."
         shots == 0 -> "No shots were found."
         shots == 1 -> "1 shot saved."
@@ -352,8 +353,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startRecording() {
-        if (!recorder.isAvailable || _isRecording.value) return
+    /** [keepsVideo] lets a phone without the pose library film too: there is then a video, and no shots. */
+    fun startRecording(keepsVideo: Boolean = false) {
+        if (!(recorder.isAvailable || keepsVideo) || _isRecording.value) return
         _activeCapture.value = ActiveCapture(UUID.randomUUID().toString())
         _captureNotice.value = null
         noteCameraSpot()
@@ -384,7 +386,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         recorder.firstFrameAtMs?.let { at -> captureId?.let { poseStarts[it] = at } }
         val sid = currentSessionId ?: return
         if (window == null) {
-            _captureNotice.value = captureNotice(bodySeen = false, shots = 0, interrupted = interrupted)
+            _captureNotice.value =
+                captureNotice(bodySeen = false, shots = 0, interrupted = interrupted, canRead = recorder.isAvailable)
             return
         }
         viewModelScope.launch {

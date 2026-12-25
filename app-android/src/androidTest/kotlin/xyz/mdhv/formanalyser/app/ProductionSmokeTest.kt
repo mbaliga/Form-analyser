@@ -1016,6 +1016,15 @@ class ProductionSmokeTest {
             clickTextEventually(instrumentation, "Skip")
             assertTextEventually(instrumentation, "Film side-on")
             SystemClock.sleep(5_000) // the camera opens
+            // The pose library is built for 64-bit ARM only. CI also runs this with the app installed as
+            // ARM, and there the bundled model has to start.
+            val canRead = System.getProperty("os.arch").orEmpty().let { it == "aarch64" || it.startsWith("arm64") }
+            scrollScreenUntilText(
+                instrumentation,
+                if (canRead) "No archer detected — frame the full body, side-on."
+                else "This phone can't read your form. It can still keep the video.",
+                forward = true,
+            )
             scrollScreenUntilText(instrumentation, "Start recording", forward = true)
             clickTextEventually(instrumentation, "Start recording")
             assertTextEventually(instrumentation, "Stop & analyze end")
@@ -1035,7 +1044,9 @@ class ProductionSmokeTest {
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             scrollScreenUntilText(
                 instrumentation,
-                "Recording stopped because the camera left the screen. No body was seen, so nothing was measured.",
+                "Recording stopped because the camera left the screen. " +
+                    if (canRead) "No body was seen, so nothing was measured."
+                    else "This phone can't read your form, so only the video was kept.",
                 forward = true,
             )
 

@@ -29,8 +29,8 @@ import xyz.mdhv.formanalyser.archery.pose.UprightProjection
  * Uses RunningMode.IMAGE with a synchronous detect() per analysed frame (simpler than the
  * live-stream callback dance, and the analysis executor is already off the main thread).
  *
- * Requires the model asset at assets/[MODEL_ASSET] (see app-android/README.md) — a binary not
- * checked into git.
+ * Reads the model bundled at assets/[MODEL_ASSET]. The library behind it exists for 64-bit ARM only, so
+ * [isAvailable] is false on other phones, and they can film without being measured.
  */
 class PoseRecorder(
     context: Context,

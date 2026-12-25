@@ -19,7 +19,7 @@ which you start yourself.
 
 - **No accounts, no advertising, no analytics, no tracking and no crash reporting.** The app
   declares no library for any of them.
-  <!-- C01: app-android/build.gradle.kts:191-261 -->
+  <!-- C01: app-android/build.gradle.kts:196-266 -->
 - **Your data lives on your phone**, in the app's own storage, and is excluded from Android cloud
   backup and device-to-device transfer.
   <!-- C02: app-android/src/main/AndroidManifest.xml:30-32; app-android/src/main/res/xml/backup_rules.xml:4; app-android/src/main/res/xml/data_extraction_rules.xml:4-9 -->
@@ -31,7 +31,7 @@ which you start yourself.
   <!-- C04: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:412-436 -->
 - **One Google library inside the app contains a usage-statistics reporter. Crocodyl switches it
   off.** See "Third-party components" below.
-  <!-- C05: app-android/build.gradle.kts:177-185; app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:45-51 -->
+  <!-- C05: app-android/build.gradle.kts:182-190; app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:45-51 -->
 
 ## The camera
 
@@ -46,14 +46,14 @@ Crocodyl watches you through the camera to estimate your pose.
 - What is stored from the analysis is derived data: joint angles, timings and the scores computed
   from them, not imagery. <!-- C09: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Entities.kt:63-70; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ArcheryAnalyzer.kt:27-37 -->
 - **Raw video is off by default.** Only if you switch on "Keep raw video" in Settings → Capture does
-  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:347-353; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:445-449 -->
+  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:347-353; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:449-453 -->
 - That file is written without sound to the app's own storage area (the Movies folder inside the
   app's external files directory, or the app's private files if that is unavailable).
-  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:461-470; app-android/src/main/AndroidManifest.xml:6-18 -->
+  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:465-474; app-android/src/main/AndroidManifest.xml:6-18 -->
 - You choose how long clips are kept: forever (the default), 30 days or 7 days. Expired clips are
-  removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39-41; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:354-363; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:134-142 -->
+  removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39-41; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:354-363; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:135-143 -->
 - You can delete a clip yourself from the Review screen at any time.
-  <!-- C13: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ReviewScreen.kt:107; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:460-469; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Repository.kt:130-135 -->
+  <!-- C13: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ReviewScreen.kt:107; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:463-472; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Repository.kt:130-135 -->
 - Raw video is never included in an export and is never sent to an AI provider.
   <!-- C14: core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:30-31; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:1084-1085; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:58-67 -->
 - **Filming in fencing, Muay Thai and climbing never saves a picture or a video.** That screen has no
@@ -236,11 +236,11 @@ Crocodyl uses Google's MediaPipe Tasks library for pose estimation. That library
 usage-statistics client which, left in place, would report the app's package name and version, the
 task name and mode, and latency statistics to Google at
 `https://firebaselogging.googleapis.com/v0cc/log/batch`.
-<!-- C54: docs/crocodyl/DECISIONS-2026-10.md:64-82; app-android/build.gradle.kts:177-181 -->
+<!-- C54: docs/crocodyl/DECISIONS-2026-10.md:64-82; app-android/build.gradle.kts:182-186 -->
 
 Crocodyl does not allow that. The upload backend and the transport runtime that would send the
 reports are excluded from every build.
-<!-- C55: app-android/build.gradle.kts:182-185 -->
+<!-- C55: app-android/build.gradle.kts:187-190 -->
 In their place the app ships a no-op sink that counts each event and discards it, without encoding,
 storing or sending it.
 <!-- C56: app-android/src/main/java/com/google/android/datatransport/runtime/TransportRuntime.java:12-23,45-51,70-74; app-android/src/main/java/com/google/android/datatransport/cct/CCTDestination.java:5-9 -->
@@ -252,7 +252,7 @@ or `ACCESS_NETWORK_STATE`, and the app's own manifest strips that permission.
 
 The app declares no Firebase, Google Play services, advertising, billing or crash-reporting library,
 and a test fails the build if one is added.
-<!-- C59: app-android/build.gradle.kts:191-261; app-android/src/test/kotlin/xyz/mdhv/formanalyser/app/StoreClaimsTest.kt:175-194 -->
+<!-- C59: app-android/build.gradle.kts:196-266; app-android/src/test/kotlin/xyz/mdhv/formanalyser/app/StoreClaimsTest.kt:175-194 -->
 The libraries Crocodyl does ship, and their licences, are listed in Settings → About → Third-party
 licences.
 

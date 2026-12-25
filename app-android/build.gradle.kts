@@ -146,6 +146,11 @@ android {
             }
         }
     }
+    // The pose library is built for 64-bit ARM only. An x86 emulator that can also run ARM code gets the
+    // app installed as ARM with this, so the pose model is started before a phone does it.
+    providers.gradleProperty("crocodylInstallAbi").orNull?.let { abi ->
+        installation { installOptions += listOf("--abi", abi) }
+    }
     packaging {
         resources {
             // Annotation processors are build-time only; this descriptor is pulled into the app

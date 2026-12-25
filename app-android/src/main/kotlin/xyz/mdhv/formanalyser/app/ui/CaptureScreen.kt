@@ -283,7 +283,8 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
         Text(
             when {
                 !vm.recorder.isAvailable ->
-                    "Pose model missing (add ${"pose_landmarker_lite.task"} to assets)."
+                    if (keepRawVideo == true) "This phone can't read your form. It can still keep the video."
+                    else "This phone can't read your form. Turn on Keep raw video in settings to film without it."
                 tracking -> "Tracking ✓  bow arm ${bowAngle?.toInt() ?: "—"}°"
                 else -> "No archer detected — frame the full body, side-on."
             },
@@ -328,9 +329,12 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
                 permissionGranted = granted,
                 poseModelAvailable = vm.recorder.isAvailable,
                 sessionReady = sessionReady,
+                keepsVideo = keepRawVideo == true,
             )
         Button(
-            onClick = { if (recording) vm.stopRecordingAndAnalyze() else vm.startRecording() },
+            onClick = {
+                if (recording) vm.stopRecordingAndAnalyze() else vm.startRecording(keepsVideo = keepRawVideo == true)
+            },
             enabled = canStartCapture,
             colors =
                 ButtonDefaults.buttonColors(
