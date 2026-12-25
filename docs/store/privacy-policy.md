@@ -145,8 +145,8 @@ network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/
 - **What is sent.** The model id, fixed coaching instructions, a fixed question for the subject you
   chose, and a factsheet built from your own logs: readiness level and reasons (which can reflect your check-in sleep, energy and soreness ratings), training-load
   counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, active injuries as body region and severity, your bow set-up (name, type, draw
-  weight, draw length) and hours since your last check-in, depending on what you have logged.
-  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-140; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:356-380 -->
+  weight, draw length), how your latest filmed archery session differed from your baseline (average angles and times, never the video) and hours since your last check-in, depending on what you have logged.
+  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-140; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:356-399 -->
 - **What is never sent to a cloud provider.** The text of your mood notes and life events, your cycle information, opponents' names, the names of climbs and session notes are
   never included (a life event can only make the readiness reasons say "high-stress window"). <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-71; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:69-75 --> Your medications are included only while you have switched on "Include medications" on the coach screen; that switch is off by default.
   <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:69; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:122-143 -->
