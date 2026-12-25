@@ -130,10 +130,16 @@ interface ScoringDao {
         updatedAt: Long,
     )
 
+    /** A card finished again after a correction keeps the day it was shot. */
     @Query(
-        "UPDATE score_session SET status = 'FINISHED', roundComplete = :roundComplete, completedAt = :completedAt, updatedAt = :completedAt WHERE id = :sessionId"
+        "UPDATE score_session SET status = 'FINISHED', roundComplete = :roundComplete, completedAt = COALESCE(completedAt, :completedAt), updatedAt = :updatedAt WHERE id = :sessionId"
     )
-    suspend fun finish(sessionId: String, roundComplete: Boolean, completedAt: Long)
+    suspend fun finish(sessionId: String, roundComplete: Boolean, completedAt: Long, updatedAt: Long)
+
+    @Query(
+        "UPDATE score_session SET status = 'ACTIVE', roundComplete = 0, updatedAt = :at WHERE id = :sessionId"
+    )
+    suspend fun reopen(sessionId: String, at: Long)
 
     @Query(
         "SELECT * FROM score_session WHERE athleteId = :athleteId AND status = 'FINISHED' AND deletedAt IS NULL ORDER BY completedAt ASC"
@@ -186,16 +192,4 @@ interface ScoringDao {
         "SELECT COUNT(*) FROM score_session WHERE linkedFormSessionId = :formSessionId AND deletedAt IS NULL"
     )
     suspend fun linkedCardCount(formSessionId: String): Int
-
-    /**
-     * Detach every scorecard pointing at a capture session that is being deleted.
-     *
-     * Deleting a training session must not take its scores with it: the arrows and the totals are
-     * separate evidence the athlete recorded by hand, and they survive on their own. As with
-     * [setLinkedFormSession], `updatedAt` is left alone so this does not reorder "Recent".
-     */
-    @Query(
-        "UPDATE score_session SET linkedFormSessionId = NULL WHERE linkedFormSessionId = :formSessionId"
-    )
-    suspend fun clearLinksTo(formSessionId: String)
 }

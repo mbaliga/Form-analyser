@@ -2,7 +2,6 @@ package xyz.mdhv.formanalyser.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -49,7 +51,9 @@ import xyz.mdhv.formanalyser.app.data.DocumentEntity
 import xyz.mdhv.formanalyser.app.domain.BodyViewModel
 import xyz.mdhv.formanalyser.app.domain.JsonLists
 import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
+import xyz.mdhv.formanalyser.app.ui.components.decodePhoto
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleDayChips
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
@@ -103,7 +107,7 @@ private fun decodePhysioExercises(
  * than popping the stack, so its arrow lands here too.
  */
 @Composable
-private fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
+internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
     var asking by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = dirty) { asking = true }
     if (asking)
@@ -198,20 +202,25 @@ fun InjuryEditScreen(
         rememberSaveable(existing?.id) { mutableStateOf(existing?.mechanism ?: "OVERUSE") }
     var status by rememberSaveable(existing?.id) { mutableStateOf(existing?.status ?: "ACTIVE") }
     var notes by rememberSaveable(existing?.id) { mutableStateOf(existing?.notes ?: "") }
+    val today = remember { LocalDate.now().toString() }
+    var since by rememberSaveable(existing?.id) { mutableStateOf(existing?.onset ?: today) }
+    var choosingDay by rememberSaveable { mutableStateOf(false) }
     val dirty =
         regions != JsonLists.decode(existing?.regionsJson).toSet() ||
             severity != (existing?.severity ?: 1) ||
             mechanism != (existing?.mechanism ?: "OVERUSE") ||
             status != (existing?.status ?: "ACTIVE") ||
-            notes != (existing?.notes ?: "")
+            notes != (existing?.notes ?: "") ||
+            since != (existing?.onset ?: today)
     val leave = rememberDiscardGuard(dirty, onDone)
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteDoc by rememberSaveable { mutableStateOf<String?>(null) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+    // Saved, because Android can rebuild this screen while the camera is in front of it.
+    var pendingCapture by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    var refused by rememberSaveable { mutableStateOf(false) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null && existing != null) {
@@ -226,10 +235,9 @@ fun InjuryEditScreen(
         }
     val camera =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-            val uri = pendingCaptureUri
-            val file = pendingCaptureFile
-            pendingCaptureUri = null
-            pendingCaptureFile = null
+            val file = pendingCapture?.let(::File)
+            val uri = file?.let { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+            pendingCapture = null
             if (captured && uri != null && file != null && existing != null) {
                 vm.importDocument(
                     uri,
@@ -248,20 +256,21 @@ fun InjuryEditScreen(
             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
             val file = File.createTempFile("crocodyl-document-", ".jpg", dir)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCaptureFile = file
-            pendingCaptureUri = uri
+            pendingCapture = file.path
             camera.launch(uri)
         }.onFailure {
-            pendingCaptureUri = null
-            pendingCaptureFile?.let { pending -> runCatching { pending.delete() } }
-            pendingCaptureFile = null
+            pendingCapture?.let { pending -> runCatching { File(pending).delete() } }
+            pendingCapture = null
             cameraError = it.message ?: "Camera could not be opened."
         }
     }
     val requestCameraPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startCameraCapture()
-            else cameraError = "Camera permission is needed to capture a document photo."
+            else {
+                cameraError = "Camera permission is needed to capture a document photo."
+                refused = true
+            }
         }
     fun captureDocument() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -292,6 +301,11 @@ fun InjuryEditScreen(
         HyleSegmented(listOf("ACUTE", "OVERUSE", "UNKNOWN"), mechanism, { it.lowercase() }) {
             mechanism = it
         }
+        HyleSectionHeader("Since")
+        TextButton(onClick = { choosingDay = true }) {
+            Text(LocalDate.parse(since).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) + "  >")
+        }
+        if (choosingDay) DayDialog(LocalDate.parse(since), last = LocalDate.now(), onClose = { choosingDay = false }) { since = it.toString() }
         HyleSectionHeader("Status")
         HyleSegmented(listOf("ACTIVE", "RECOVERING", "RESOLVED"), status, { it.lowercase() }) {
             status = it
@@ -358,6 +372,7 @@ fun InjuryEditScreen(
                 Text("Take document photo")
             }
             cameraError?.let { Text(it, color = Hyle.Danger) }
+            if (refused && cameraError != null) TextButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
         }
 
         // Save is gated on a region, and used to be the ONLY control here — so an athlete who
@@ -413,6 +428,7 @@ fun InjuryEditScreen(
                         mechanism,
                         status,
                         notes.ifBlank { null },
+                        LocalDate.parse(since),
                     )
                     onDone()
                 },
@@ -480,19 +496,8 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
                 JsonLists.encode((if (id in regions) regions - id else regions + id).toList())
         }
         HyleSectionHeader("Days")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU").forEach { d ->
-                FilterChip(
-                    selected = d in schedule,
-                    onClick = {
-                        scheduleJson =
-                            JsonLists.encode(
-                                (if (d in schedule) schedule - d else schedule + d).toList()
-                            )
-                    },
-                    label = { Text(d) },
-                )
-            }
+        HyleDayChips(schedule) { d ->
+            scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
         HyleSectionHeader("Exercises")
         exercises.forEachIndexed { i, (name, sets, repsHold) ->
@@ -553,6 +558,28 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             Text("Add exercise")
         }
 
+        if (existing != null) {
+            var ending by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { ending = true }) { Text("End this plan", color = Hyle.Danger) }
+            if (ending) {
+                AlertDialog(
+                    onDismissRequest = { ending = false },
+                    title = { Text("End this plan?") },
+                    text = { Text("It stops asking for sessions. What you did under it stays in your history.") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                ending = false
+                                vm.endPlan(existing.id)
+                                onDone()
+                            }
+                        ) { Text("End plan") }
+                    },
+                    dismissButton = { TextButton(onClick = { ending = false }) { Text("Keep going") } },
+                )
+            }
+        }
+
         if (regions.isEmpty())
             Text(
                 "Pick at least one target region to save this plan.",
@@ -585,6 +612,7 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
     var loaded by remember(documentId) { mutableStateOf(false) }
     var file by remember { mutableStateOf<File?>(null) }
     var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(documentId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(documentId) {
@@ -592,13 +620,21 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
         loaded = true
         val d = doc ?: return@LaunchedEffect
         scope.launch {
-            val f = vm.openDocument(d)
+            val f =
+                try {
+                    vm.openDocument(d)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                    return@launch
+                }
             file = f
             bitmap =
-                when {
-                    d.mime.contains("pdf") -> renderPdfFirstPage(f)
-                    else -> android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (d.mime.contains("pdf")) renderPdfFirstPage(f) else decodePhoto { f.inputStream() }
                 }
+            failed = bitmap == null
         }
     }
 
@@ -618,13 +654,19 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
                 contentDescription = doc?.title,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (doc?.mime?.contains("pdf") == true) Text("Only the first page is shown here.", color = Hyle.OnSurfaceDim)
         } else if (loaded && doc == null) {
             Text(
                 "This document is not available. If you deleted it, restore it from Settings → Data.",
                 color = Hyle.OnSurfaceDim,
             )
+        } else if (failed) {
+            Text(
+                "This phone doesn't have the file behind this record, or can't show it. The record itself is safe.",
+                color = Hyle.OnSurfaceDim,
+            )
         } else {
-            Text("Decrypting…", color = Hyle.OnSurfaceDim)
+            Text("Opening…", color = Hyle.OnSurfaceDim)
         }
         Button(
             onClick = {

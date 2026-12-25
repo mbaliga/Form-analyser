@@ -7,10 +7,15 @@ internal fun cameraPermissionRequiresSettings(
     shouldShowRationale: Boolean,
 ): Boolean = requestCompleted && !granted && !shouldShowRationale
 
-/** Capture is safe to begin only after a persisted session and an available camera/model exist. */
+/**
+ * Capture is safe to begin only once a session is saved and the camera can be used. The recording also
+ * has to be worth something: either the phone can read the pose, or the video itself is kept. The pose
+ * library exists for 64-bit ARM phones only, so an older phone can still film.
+ */
 internal fun captureCanStart(
     hasCameraHardware: Boolean,
     permissionGranted: Boolean,
     poseModelAvailable: Boolean,
     sessionReady: Boolean,
-): Boolean = hasCameraHardware && permissionGranted && poseModelAvailable && sessionReady
+    keepsVideo: Boolean = false,
+): Boolean = hasCameraHardware && permissionGranted && (poseModelAvailable || keepsVideo) && sessionReady

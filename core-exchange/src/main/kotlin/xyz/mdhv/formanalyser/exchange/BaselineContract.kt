@@ -68,7 +68,7 @@ object BaselineAdapter {
             }
             val reason = when (value.privacyClass) {
                 PrivacyClass.PRIVATE -> BaselineWithheldReason.PRIVATE
-                PrivacyClass.MEDICAL -> if (value.id in medicalGrants) null else BaselineWithheldReason.MEDICAL_NOT_GRANTED
+                PrivacyClass.HEALTH, PrivacyClass.MEDICAL -> if (value.id in medicalGrants) null else BaselineWithheldReason.MEDICAL_NOT_GRANTED
                 PrivacyClass.SHAREABLE -> null
             }
             if (reason != null) withheld.getOrPut(reason, ::ArrayList) += value.id

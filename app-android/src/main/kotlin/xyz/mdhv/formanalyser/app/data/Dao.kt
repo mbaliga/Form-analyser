@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AthleteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(athlete: AthleteEntity)
+    /** Updates in place: replacing the row would move it behind any other and change who is current. */
+    @Upsert suspend fun upsert(athlete: AthleteEntity)
 
-    @Query("SELECT * FROM athletes LIMIT 1") suspend fun firstOrNull(): AthleteEntity?
+    @Query("SELECT * FROM athletes ORDER BY rowid LIMIT 1") suspend fun firstOrNull(): AthleteEntity?
 }
 
 @Dao
@@ -48,14 +49,26 @@ interface SessionDao {
     )
     suspend fun retractedForAthlete(athleteId: String): List<SessionEntity>
 
+    /**
+     * Adds one filmed end. The arrow count is only touched once the athlete has confirmed one;
+     * until then the shots themselves are counted.
+     */
     @Query(
-        "UPDATE sessions SET postCheckinId = :postCheckinId, durationAutoS = :durationAutoS, " +
+        "UPDATE sessions SET durationAutoS = COALESCE(durationAutoS, 0) + :seconds, " +
+            "durationS = COALESCE(durationS, 0) + :seconds, arrowsActual = arrowsActual + :shots WHERE id = :sessionId"
+    )
+    suspend fun addEnd(sessionId: String, seconds: Int, shots: Int)
+
+    @Query("UPDATE sessions SET arrowsActual = :arrows WHERE id = :sessionId")
+    suspend fun setArrows(sessionId: String, arrows: Int)
+
+    @Query(
+        "UPDATE sessions SET postCheckinId = :postCheckinId, " +
             "durationS = :durationS, arrowsActual = :arrowsActual WHERE id = :sessionId"
     )
     suspend fun finishSession(
         sessionId: String,
         postCheckinId: String?,
-        durationAutoS: Int?,
         durationS: Int?,
         arrowsActual: Int?,
     )
@@ -89,7 +102,6 @@ interface RigDao {
         markActive(rigId)
     }
 
-    @Query("DELETE FROM rig WHERE id = :rigId") suspend fun delete(rigId: String)
 }
 
 @Dao
@@ -104,12 +116,12 @@ interface ShotDao {
     @Query("SELECT * FROM shots WHERE sessionId = :sessionId ORDER BY indexInSession ASC")
     suspend fun forSessionOnce(sessionId: String): List<ShotEntity>
 
-    /** The athlete's "good" shots — the material a baseline is built from. */
+    /** The athlete's "good" shots from sessions started in a stretch of time: one camera spot. */
     @Query(
-        "SELECT * FROM shots WHERE athleteId = :athleteId AND isBaseline = 1 " +
-            "AND sessionId IN (SELECT id FROM sessions WHERE deletedAt IS NULL)"
+        "SELECT * FROM shots WHERE athleteId = :athleteId AND isBaseline = 1 AND sessionId IN " +
+            "(SELECT id FROM sessions WHERE deletedAt IS NULL AND startedAtEpochMs >= :fromMs AND startedAtEpochMs < :untilMs)"
     )
-    suspend fun baselineShots(athleteId: String): List<ShotEntity>
+    suspend fun baselineShots(athleteId: String, fromMs: Long, untilMs: Long): List<ShotEntity>
 
     /** All scored shots for the athlete — the basis for signal->score correlation. */
     @Query(
@@ -117,6 +129,8 @@ interface ShotDao {
             "AND sessionId IN (SELECT id FROM sessions WHERE deletedAt IS NULL)"
     )
     suspend fun scoredShots(athleteId: String): List<ShotEntity>
+
+    @Query("DELETE FROM shots WHERE id = :shotId") suspend fun delete(shotId: String)
 
     @Query("UPDATE shots SET score = :score WHERE id = :shotId")
     suspend fun setScore(shotId: String, score: Double?)
@@ -134,6 +148,8 @@ interface CaptureMediaDao {
 
     @Query("SELECT * FROM capture_media WHERE sessionId = :sessionId ORDER BY createdAtMs ASC")
     suspend fun forSession(sessionId: String): List<CaptureMediaEntity>
+
+    @Query("SELECT * FROM capture_media ORDER BY createdAtMs DESC") suspend fun all(): List<CaptureMediaEntity>
 
     @Query("DELETE FROM capture_media WHERE id = :id") suspend fun delete(id: String)
 

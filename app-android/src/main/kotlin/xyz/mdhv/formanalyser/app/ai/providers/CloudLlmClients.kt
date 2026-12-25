@@ -31,10 +31,10 @@ object CloudLlmClients {
      */
     fun forProvider(provider: Provider, apiKeyLookup: (Provider) -> String?): LlmClient? =
         when (provider) {
-            Provider.ANTHROPIC -> AnthropicClient { apiKeyLookup(Provider.ANTHROPIC) }
-            Provider.OPENAI -> OpenAiClient { apiKeyLookup(Provider.OPENAI) }
-            Provider.GOOGLE -> GoogleClient { apiKeyLookup(Provider.GOOGLE) }
-            Provider.DEEPSEEK -> DeepSeekClient { apiKeyLookup(Provider.DEEPSEEK) }
+            Provider.ANTHROPIC -> AnthropicClient({ apiKeyLookup(Provider.ANTHROPIC) })
+            Provider.OPENAI -> OpenAiClient({ apiKeyLookup(Provider.OPENAI) })
+            Provider.GOOGLE -> GoogleClient({ apiKeyLookup(Provider.GOOGLE) })
+            Provider.DEEPSEEK -> DeepSeekClient({ apiKeyLookup(Provider.DEEPSEEK) })
             Provider.ON_DEVICE,
             Provider.OTHER -> null
         }

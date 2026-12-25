@@ -23,6 +23,14 @@ data class PoseShot(
         return window.frames[mid]
     }
 
-    val holdDurationSeconds: Double get() = (releaseStart - holdStart).coerceAtLeast(0) / fps
-    val drawDurationSeconds: Double get() = (holdStart - drawStart).coerceAtLeast(0) / fps
+    val holdDurationSeconds: Double get() = secondsBetween(holdStart, releaseStart)
+    val drawDurationSeconds: Double get() = secondsBetween(drawStart, holdStart)
+
+    /** By the frames' own clock, so frames that never arrived don't stretch or shrink it. */
+    private fun secondsBetween(from: Int, to: Int): Double {
+        if (to <= from) return 0.0
+        val last = window.frames.lastIndex
+        val timed = (window.frames[to.coerceIn(0, last)].tNanos - window.frames[from.coerceIn(0, last)].tNanos) / 1e9
+        return if (timed > 0 && to <= last) timed else (to - from) / fps
+    }
 }

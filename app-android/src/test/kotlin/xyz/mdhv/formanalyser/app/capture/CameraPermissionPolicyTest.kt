@@ -67,5 +67,7 @@ class CameraPermissionPolicyTest {
         assertFalse(captureCanStart(false, true, true, true))
         assertFalse(captureCanStart(true, false, true, true))
         assertFalse(captureCanStart(true, true, false, true))
+        assertTrue("A phone that can't read the pose can still keep the video", captureCanStart(true, true, false, true, keepsVideo = true))
+        assertFalse(captureCanStart(true, true, false, false, keepsVideo = true))
     }
 }

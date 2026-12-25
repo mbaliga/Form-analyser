@@ -17,7 +17,7 @@ data class ShotLoadSummary(
 }
 
 /** Time spent on one sport. Opponents, notes and results stay out of it. */
-data class PracticeSummary(val sport: String, val sessions28d: Int, val minutes28d: Int)
+data class PracticeSummary(val sport: String, val sessions28d: Int, val minutes28d: Int, val sessions7d: Int, val minutes7d: Int)
 
 /** The athlete's active bow setup, for tuning-aware coaching. */
 data class RigSummary(
@@ -28,14 +28,14 @@ data class RigSummary(
 )
 
 /**
- * A recent change in a measured form feature (e.g. clicker reaction time, group size, release
- * timing). Positive/negative [delta] meaning is feature-specific; [improving] carries the read.
+ * How a measured form feature differed from the athlete's own baseline, on average over the
+ * [shots] of their latest session. It carries no verdict: a difference is not better or worse.
  */
 data class FormDelta(
     val feature: String,
     val delta: Double,
     val unit: String,
-    val improving: Boolean,
+    val shots: Int,
 )
 
 /**
@@ -67,7 +67,7 @@ data class CoachFacts(
     val medications: List<String> = emptyList(),
 
     // ── PRIVATE (never to cloud/export) ──────────────────────────────────────
-    /** Free-text mood note. PRIVATE — must never reach a cloud provider or an export. */
+    /** Free-text check-in note. PRIVATE — must never reach a cloud provider or an export. */
     val moodNote: String? = null,
     /** Life-event content (not the scrubbed "high-stress window" context). PRIVATE. */
     val lifeEventNote: String? = null,
@@ -88,10 +88,11 @@ object Grounding {
     fun factLines(facts: CoachFacts): List<FactLine> {
         val out = ArrayList<FactLine>()
 
-        facts.readinessLevel?.let { lvl ->
+        facts.readinessLevel?.let { level ->
+            val lvl = if (level == ReadinessLevel.NO_DATA) "not enough data" else level.name
             val reasons = facts.readinessReasons.takeIf { it.isNotEmpty() }?.joinToString("; ")
             val text = if (reasons != null) "Readiness: $lvl ($reasons)" else "Readiness: $lvl"
-            out += FactLine("readiness", text, PrivacyClass.SHAREABLE)
+            out += FactLine("readiness", text, PrivacyClass.HEALTH)
         }
         facts.acwr?.let { a ->
             out += FactLine("acwr", "ACWR: ${fmt2(a)} (${LoadRatio.phrase(a)}; not a measure of injury risk)", PrivacyClass.SHAREABLE)
@@ -106,7 +107,9 @@ object Grounding {
             )
         }
         if (facts.practice.isNotEmpty()) {
-            val text = facts.practice.joinToString("; ") { "${it.sport} ${it.sessions28d} sessions / ${it.minutes28d} min" }
+            val text = facts.practice.joinToString("; ") {
+                "${it.sport} ${it.sessions28d} sessions / ${it.minutes28d} min (7d: ${it.sessions7d} sessions / ${it.minutes7d} min)"
+            }
             out += FactLine("practice", "Practice in 28d: $text", PrivacyClass.SHAREABLE)
         }
         facts.streak?.let { s ->
@@ -115,7 +118,7 @@ object Grounding {
         }
         if (facts.activeInjuries.isNotEmpty()) {
             val text = facts.activeInjuries.joinToString("; ") { "${it.regions.joinToString(",")} (severity ${it.severity})" }
-            out += FactLine("injury", "Active injuries: $text", PrivacyClass.SHAREABLE)
+            out += FactLine("injury", "Active injuries: $text", PrivacyClass.HEALTH)
         }
         facts.rig?.let { r ->
             val bits = buildList {
@@ -127,8 +130,12 @@ object Grounding {
             out += FactLine("rig", "Rig: ${bits.joinToString(", ")}", PrivacyClass.SHAREABLE)
         }
         facts.formDeltas.forEach { d ->
-            val dir = if (d.improving) "improving" else "regressing"
-            out += FactLine("form_delta", "Form ${d.feature}: ${fmtSigned(d.delta)} ${d.unit} ($dir)", PrivacyClass.SHAREABLE)
+            out += FactLine(
+                "form_delta",
+                "Form, latest filmed session: ${d.feature} ${fmtSigned(d.delta)} ${d.unit} from their own baseline, " +
+                    "average of ${d.shots} shots (a one-camera estimate; not better or worse in itself)",
+                PrivacyClass.SHAREABLE,
+            )
         }
         facts.checkinAgeHours?.let { h ->
             out += FactLine("checkin_age", "Last check-in: ${fmt1(h)}h ago", PrivacyClass.SHAREABLE)
@@ -140,7 +147,7 @@ object Grounding {
         }
 
         // PRIVATE
-        facts.moodNote?.let { out += FactLine("mood", "Mood note: $it", PrivacyClass.PRIVATE) }
+        facts.moodNote?.let { out += FactLine("mood", "Check-in note: $it", PrivacyClass.PRIVATE) }
         facts.lifeEventNote?.let { out += FactLine("life_event", "Life event: $it", PrivacyClass.PRIVATE) }
         facts.cyclePhase?.let { out += FactLine("cycle", "Cycle phase: $it", PrivacyClass.PRIVATE) }
 

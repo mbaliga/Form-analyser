@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,21 +29,26 @@ import xyz.mdhv.formanalyser.app.ui.components.EndScanPhoto
 import xyz.mdhv.formanalyser.app.ui.components.TargetFaceCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.HapticCue
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.rememberHaptics
+import xyz.mdhv.formanalyser.scoring.ArrowScore
 import xyz.mdhv.formanalyser.scoring.EndScan
+import xyz.mdhv.formanalyser.scoring.EndSummary
 import xyz.mdhv.formanalyser.scoring.RoundPack
 import xyz.mdhv.formanalyser.scoring.FaceLayout
 import xyz.mdhv.formanalyser.scoring.ScoreInput
-import xyz.mdhv.formanalyser.scoring.SetMatchSummary
+import xyz.mdhv.formanalyser.scoring.SetMatchSummary.Winner
 
 @Composable
-fun ScoringScreen(vm: ScoringViewModel) {
-    LaunchedEffect(Unit) { vm.load() }
+fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
+    LaunchedEffect(Unit) { vm.load(cardId) }
     val state by vm.state.collectAsState()
     val snapshot = state.snapshot
     val haptic = rememberHaptics()
     var chooser by rememberSaveable { mutableStateOf(false) }
+    var fromList by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fromList && snapshot != null) { fromList = false; vm.closeCard() }
     var custom by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var contextOpen by rememberSaveable { mutableStateOf(false) }
@@ -56,6 +63,38 @@ fun ScoringScreen(vm: ScoringViewModel) {
             title = { Text("Scoring") },
             text = { Text(error) },
             confirmButton = { TextButton(onClick = vm::clearError) { Text("OK") } },
+        )
+    }
+
+    state.sameSession?.let { filmed ->
+        AlertDialog(
+            onDismissRequest = { vm.answerSameSession(false) },
+            title = { Text("Did you film these arrows?") },
+            text = { Text("You filmed a session at ${sessionDay(filmed.startedAtEpochMs)}. If it was the same shooting, its arrows count once.") },
+            confirmButton = { TextButton(onClick = { vm.answerSameSession(true) }) { Text("Same arrows") } },
+            dismissButton = { TextButton(onClick = { vm.answerSameSession(false) }) { Text("Other arrows") } },
+        )
+    }
+    // A full card counts nowhere until it is finished, so it asks once instead of waiting quietly.
+    val full = snapshot?.takeIf { it.session.status == "ACTIVE" && it.card.isComplete() }
+    var askedAbout by rememberSaveable { mutableStateOf<String?>(null) }
+    if (full == null) {
+        if (askedAbout != null && snapshot != null) askedAbout = null
+    } else if (askedAbout != full.session.id && !state.saving) {
+        AlertDialog(
+            onDismissRequest = { askedAbout = full.session.id },
+            title = { Text("That's every arrow") },
+            text = { Text("${full.card.total} points. Finish the round to count it.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        askedAbout = full.session.id
+                        haptic(HapticCue.COMPLETE)
+                        vm.finish()
+                    }
+                ) { Text("Finish") }
+            },
+            dismissButton = { TextButton(onClick = { askedAbout = full.session.id }) { Text("Check it first") } },
         )
     }
 
@@ -125,17 +164,17 @@ fun ScoringScreen(vm: ScoringViewModel) {
                 }
             }
             if (state.recent.isNotEmpty()) {
-                item { Text("Recent scorecards", style = MaterialTheme.typography.titleLarge) }
+                item { Text("Scorecards", style = MaterialTheme.typography.titleLarge) }
                 items(state.recent, key = { it.id }) { s ->
                     ListItem(
                         headlineContent = { Text(s.roundName) },
                         supportingContent = {
-                            Text("${s.total} · ${s.distanceMeters} m · ${s.status}")
+                            Text("${s.total} · ${s.distanceMeters} m · ${sessionDay(s.completedAt ?: s.startedAt)}" + if (s.status == "ACTIVE") " · not finished" else "")
                         },
                         // Without this the list was inert and ScoringViewModel.openScorecard had no
                         // caller: an interrupted card could only be resumed via Quick score, and a
                         // finished one could not be reviewed at all.
-                        modifier = Modifier.fillMaxWidth().clickable { vm.openScorecard(s.id) },
+                        modifier = Modifier.fillMaxWidth().clickable { fromList = true; vm.openScorecard(s.id) },
                     )
                 }
             }
@@ -168,14 +207,16 @@ fun ScoringScreen(vm: ScoringViewModel) {
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(card.round.name, style = MaterialTheme.typography.titleLarge)
                         Text(
                             "${card.total} · ${card.xCount} X · ${card.arrowCount}/${card.round.maxArrows}",
                             color = Hyle.OnSurfaceDim,
                         )
                     }
-                    TextButton(onClick = vm::togglePinned) {
+                    if (open && card.arrows.isEmpty() && card.opponentEndTotals.isEmpty())
+                        TextButton(onClick = vm::deleteScorecard, enabled = !state.saving) { Text("Change round") }
+                    else TextButton(onClick = vm::togglePinned) {
                         Text(if (session.pinned) "Pinned" else "Pin")
                     }
                 }
@@ -215,7 +256,7 @@ fun ScoringScreen(vm: ScoringViewModel) {
                 ScoringInputMode.NUMBERS ->
                     item {
                         Keypad(
-                            tokens = ScoreInput.keypad,
+                            tokens = ScoreInput.keypad(card.round.faceLayout),
                             onToken = {
                                 haptic(HapticCue.ARROW)
                                 vm.recordToken(it)
@@ -233,9 +274,15 @@ fun ScoringScreen(vm: ScoringViewModel) {
                                 vm::recordPlot,
                             )
                             Text(
-                                "Tap the target. Plot coordinates and ring score are stored together.",
+                                "Tap where each arrow is. Its ring is scored from there." +
+                                    if (card.round.distanceMeters <= 25) " This scores as recurve: indoors with a compound, only the inner ring is a 10." else "",
                                 color = Hyle.OnSurfaceDim,
                             )
+                            if (card.arrows.lastOrNull()?.plot?.let { EndScan.isLineCutter(it.radius) } == true)
+                                Text(
+                                    "That one is on a line. If it touches, it scores the higher ring: tap it in the list below to change it.",
+                                    color = Hyle.Warning,
+                                )
                         }
                     }
                 ScoringInputMode.OBSERVER ->
@@ -246,11 +293,11 @@ fun ScoringScreen(vm: ScoringViewModel) {
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                "Ring-only input stays SHOT_INFERRED; Crocodyl does not invent exact target coordinates.",
+                                "For someone calling the arrows. Only the ring is kept, not where on it the arrow landed.",
                                 color = Hyle.OnSurfaceDim,
                             )
                             Keypad(
-                                ScoreInput.keypad,
+                                ScoreInput.keypad(card.round.faceLayout),
                                 {
                                     haptic(HapticCue.ARROW)
                                     vm.recordObserverToken(it)
@@ -283,22 +330,23 @@ fun ScoringScreen(vm: ScoringViewModel) {
                     ) {
                         Text("Undo")
                     }
-                    Button(
-                        onClick = {
-                            haptic(HapticCue.COMPLETE)
-                            vm.finish()
-                        },
-                        enabled = canScore,
-                    ) {
-                        Text(
-                            when {
-                                !open -> "Finished"
-                                card.isComplete() -> "Finish"
-                                else -> "Save practice"
-                            }
-                        )
+                    if (open) {
+                        Button(
+                            onClick = {
+                                haptic(HapticCue.COMPLETE)
+                                vm.finish()
+                            },
+                            enabled = canScore && card.arrows.isNotEmpty(),
+                        ) {
+                            Text(if (card.isComplete()) "Finish" else "Finish early")
+                        }
+                    } else {
+                        OutlinedButton(onClick = vm::reopen, enabled = !state.saving) { Text("Reopen") }
                     }
                 }
+            }
+            if (card.arrows.isNotEmpty()) item {
+                Ends(card.ends(), card.round.faceLayout, editable = open && !state.saving, onReplace = vm::replaceArrow)
             }
             grouping?.let { g ->
                 item {
@@ -336,7 +384,7 @@ fun ScoringScreen(vm: ScoringViewModel) {
                 )
             }
             if (card.round.scoringKind.name == "SET_MATCH")
-                item { MatchControls(card.pendingOpponentEndIndex, vm, match, canScore) }
+                item { MatchControls(card.pendingOpponentEndIndex, vm, card.opponentEndTotals, card.isTiedAfterAllSets, card.shootOffWinner, canScore) }
             state.completionMessage?.let { msg ->
                 item { Card(Modifier.fillMaxWidth()) { Text(msg, Modifier.padding(16.dp)) } }
             }
@@ -355,7 +403,7 @@ fun ScoringScreen(vm: ScoringViewModel) {
             onDismissRequest = { chooser = false },
             title = { Text("Choose round") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RoundPack.builtIns.forEach { r ->
                         TextButton(
                             onClick = {
@@ -555,6 +603,46 @@ private fun sessionDay(atMs: Long): String =
         .atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
 
+/** Every arrow by end, so the card can be checked. Tapping an arrow of an open card changes it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Ends(ends: List<EndSummary>, faceLayout: FaceLayout, editable: Boolean, onReplace: (String, String) -> Unit) {
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    changing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { changing = null },
+            title = { Text("What did it score?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Keypad(ScoreInput.keypad(faceLayout), { onReplace(id, it); changing = null }, enabled = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
+        )
+    }
+    Column {
+        ends.forEach { end ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${end.endIndex + 1}", Modifier.widthIn(min = 28.dp), color = Hyle.OnSurfaceDim)
+                FlowRow(Modifier.weight(1f)) {
+                    end.arrows.forEach { arrow ->
+                        val token = arrow.score.token()
+                        Box(
+                            Modifier.sizeIn(minWidth = 40.dp, minHeight = 48.dp)
+                                .clickable(enabled = editable, onClickLabel = "Change") { changing = arrow.id }
+                                .semantics { contentDescription = "End ${end.endIndex + 1}, arrow ${arrow.arrowIndex + 1}: $token" },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(token, color = Hyle.OnBackground) }
+                    }
+                }
+                Text("${end.total}", color = Hyle.OnBackground, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+private fun ArrowScore.token() = if (isX) "X" else if (points == 0) "M" else "$points"
+
 @Composable
 private fun Keypad(tokens: List<String>, onToken: (String) -> Unit, enabled: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -574,6 +662,7 @@ private fun Keypad(tokens: List<String>, onToken: (String) -> Unit, enabled: Boo
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EndScanPanel(
     candidates: List<xyz.mdhv.formanalyser.app.data.ScoreCandidateEntity>,
@@ -582,25 +671,49 @@ private fun EndScanPanel(
     maxArrows: Int,
     faceLayout: xyz.mdhv.formanalyser.scoring.FaceLayout,
 ) {
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    changing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { changing = null },
+            title = { Text("What did it score?") },
+            text = {
+                HyleChipFlow {
+                    ScoreInput.keypad(faceLayout).forEach { t ->
+                        TextButton(
+                            onClick = {
+                                vm.confirmEndScanCandidate(id, t)
+                                changing = null
+                            }
+                        ) { Text(t) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("End Scan", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose a target photo, calibrate its centre and edge, then mark each arrow. Crocodyl calculates provisional rings; nothing affects your total until you confirm it.",
             color = Hyle.OnSurfaceDim,
         )
-        Button(
-            onClick = vm::beginEndScan,
-            enabled = enabled && maxArrows > 0,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Photograph the target (automatic read)")
+        // The automatic read finds one face, so a triple is marked by hand.
+        if (faceLayout == FaceLayout.SINGLE) {
+            Button(
+                onClick = vm::beginEndScan,
+                enabled = enabled && maxArrows > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Photograph the target (automatic read)")
+            }
+            Text(
+                "Automatic target detection is not yet range-validated. It only proposes; every arrow " +
+                    "still costs you one deliberate Confirm.",
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
-        Text(
-            "Automatic target detection is not yet range-validated. It only proposes; every arrow " +
-                "still costs you one deliberate Confirm.",
-            color = Hyle.OnSurfaceDim,
-            style = MaterialTheme.typography.labelMedium,
-        )
         EndScanPhoto(
             maxArrows = maxArrows,
             faceLayout = faceLayout,
@@ -618,7 +731,7 @@ private fun EndScanPanel(
             .forEach { c ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -635,6 +748,7 @@ private fun EndScanPanel(
                                 }
                             }
                             Row {
+                                TextButton(onClick = { changing = c.id }, enabled = enabled) { Text("Change") }
                                 TextButton(
                                     onClick = { vm.rejectEndScanCandidate(c.id) },
                                     enabled = enabled,
@@ -679,10 +793,13 @@ private fun EndScanPanel(
 private fun MatchControls(
     pendingEnd: Int?,
     vm: ScoringViewModel,
-    summary: xyz.mdhv.formanalyser.scoring.SetMatchSummary?,
+    recorded: Map<Int, Int>,
+    tied: Boolean,
+    shootOff: Winner?,
     enabled: Boolean,
 ) {
     var total by rememberSaveable(pendingEnd) { mutableStateOf("") }
+    var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (pendingEnd != null) {
             OutlinedTextField(
@@ -701,17 +818,47 @@ private fun MatchControls(
                 Text("Record opponent")
             }
         }
-        if (summary?.completedSets == 5 && summary.athleteSetPoints == summary.opponentSetPoints) {
-            Text("Shoot-off winner")
+        // A mistyped total can be put right for as long as the match is open.
+        if (enabled) {
+            recorded.toSortedMap().forEach { (end, points) ->
+                TextButton(onClick = { correcting = end }) { Text("Opponent, set ${end + 1}: $points  >") }
+            }
+        }
+        correcting?.let { end ->
+            var fixed by rememberSaveable(end) { mutableStateOf(recorded[end]?.toString().orEmpty()) }
+            AlertDialog(
+                onDismissRequest = { correcting = null },
+                title = { Text("Opponent, set ${end + 1}") },
+                text = { OutlinedTextField(fixed, { fixed = it.filter(Char::isDigit).take(2) }, label = { Text("Total") }) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            fixed.toIntOrNull()?.let { vm.setOpponentEndTotal(end, it) }
+                            correcting = null
+                        },
+                        enabled = fixed.toIntOrNull() in 0..30,
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { correcting = null }) { Text("Cancel") } },
+            )
+        }
+        if (tied) {
+            Text(
+                when (shootOff) {
+                    null -> "Shoot-off winner"
+                    Winner.ATHLETE -> "Shoot-off won. Tap to change"
+                    Winner.OPPONENT -> "Shoot-off lost. Tap to change"
+                },
+            )
             Row {
                 TextButton(
-                    onClick = { vm.setShootOffWinner(SetMatchSummary.Winner.ATHLETE) },
+                    onClick = { vm.setShootOffWinner(Winner.ATHLETE) },
                     enabled = enabled,
                 ) {
                     Text("Athlete")
                 }
                 TextButton(
-                    onClick = { vm.setShootOffWinner(SetMatchSummary.Winner.OPPONENT) },
+                    onClick = { vm.setShootOffWinner(Winner.OPPONENT) },
                     enabled = enabled,
                 ) {
                     Text("Opponent")
@@ -756,14 +903,9 @@ private fun CustomRoundDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onStart(
-                        n,
-                        d.toIntOrNull() ?: 18,
-                        f.toIntOrNull() ?: 40,
-                        a.toIntOrNull() ?: 3,
-                        e.toIntOrNull() ?: 10,
-                    )
-                }
+                    onStart(n.ifBlank { "Custom practice" }, d.toInt(), f.toInt(), a.toInt(), e.toInt())
+                },
+                enabled = listOf(d, f, a, e).all { (it.toIntOrNull() ?: 0) > 0 },
             ) {
                 Text("Start")
             }

@@ -68,7 +68,7 @@ object ConsentFilter {
 
                 else -> when {
                     !tier.allows(cls) -> withhold(WithheldReason.NOT_IN_TIER, table)
-                    cls == PrivacyClass.MEDICAL && table !in medicalGrants ->
+                    cls != PrivacyClass.SHAREABLE && table !in medicalGrants ->
                         withhold(WithheldReason.MEDICAL_NEEDS_GRANT, table)
                     else -> included.add(table)
                 }

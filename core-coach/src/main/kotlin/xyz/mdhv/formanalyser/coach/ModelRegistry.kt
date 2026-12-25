@@ -7,13 +7,13 @@ package xyz.mdhv.formanalyser.coach
  * on the athlete's phone. OTHER is the extensibility seam for a provider the Android layer wires up
  * later (a self-hosted endpoint, another BYOK cloud) without touching this module.
  */
-enum class Provider {
-    ANTHROPIC,
-    OPENAI,
-    GOOGLE,
-    DEEPSEEK,
-    ON_DEVICE,
-    OTHER,
+enum class Provider(val company: String) {
+    ANTHROPIC("Anthropic"),
+    OPENAI("OpenAI"),
+    GOOGLE("Google"),
+    DEEPSEEK("DeepSeek"),
+    ON_DEVICE("this phone"),
+    OTHER("another provider"),
 }
 
 /** Execution locus: a hosted CLOUD endpoint vs a local ON_DEVICE runtime. */
@@ -47,82 +47,26 @@ data class CoachModel(
 
 /**
  * The allow-list of models the coach may drive. Provider-agnostic: this module never speaks HTTP;
- * the Android layer selects an entry and hands it to an [LlmClient]. Current-generation entries as
- * of this build — additive as new models ship.
+ * the Android layer selects an entry and hands it to an [LlmClient]. The cloud ids were checked
+ * against each provider's own model page on 2026-12-23. Providers retire ids within months, so check
+ * them again before every release; an athlete can check theirs in Settings.
  */
 object ModelRegistry {
     val models =
         listOf(
             // ── Anthropic (BYOK cloud) ──────────────────────────────────────────
-            CoachModel(
-                "claude-opus-4-8",
-                Provider.ANTHROPIC,
-                "Claude Opus 4.8",
-                ModelKind.CLOUD,
-                true,
-                200_000,
-            ),
-            CoachModel(
-                "claude-sonnet-5",
-                Provider.ANTHROPIC,
-                "Claude Sonnet 5",
-                ModelKind.CLOUD,
-                true,
-                200_000,
-            ),
-            CoachModel(
-                "claude-haiku-4-5",
-                Provider.ANTHROPIC,
-                "Claude Haiku 4.5",
-                ModelKind.CLOUD,
-                true,
-                200_000,
-            ),
-            CoachModel(
-                "claude-fable-5",
-                Provider.ANTHROPIC,
-                "Claude Fable 5",
-                ModelKind.CLOUD,
-                true,
-                200_000,
-            ),
+            CoachModel("claude-sonnet-5-6", Provider.ANTHROPIC, "Claude Sonnet 5.6", ModelKind.CLOUD, true, 1_000_000),
+            CoachModel("claude-haiku-5-5", Provider.ANTHROPIC, "Claude Haiku 5.5", ModelKind.CLOUD, true, 1_000_000),
+            CoachModel("claude-opus-5-5", Provider.ANTHROPIC, "Claude Opus 5.5", ModelKind.CLOUD, true, 1_000_000),
             // ── OpenAI (BYOK cloud) ─────────────────────────────────────────────
-            CoachModel("gpt-5", Provider.OPENAI, "GPT-5", ModelKind.CLOUD, true, 400_000),
-            CoachModel("gpt-5-mini", Provider.OPENAI, "GPT-5 mini", ModelKind.CLOUD, true, 128_000),
+            CoachModel("gpt-6.2-sol", Provider.OPENAI, "GPT-6.2 Sol", ModelKind.CLOUD, true, 1_050_000),
+            CoachModel("gpt-6-luna", Provider.OPENAI, "GPT-6 Luna", ModelKind.CLOUD, true, 1_050_000),
             // ── Google (BYOK cloud) ─────────────────────────────────────────────
-            CoachModel(
-                "gemini-2.5-pro",
-                Provider.GOOGLE,
-                "Gemini 2.5 Pro",
-                ModelKind.CLOUD,
-                true,
-                1_000_000,
-            ),
-            CoachModel(
-                "gemini-2.5-flash",
-                Provider.GOOGLE,
-                "Gemini 2.5 Flash",
-                ModelKind.CLOUD,
-                true,
-                1_000_000,
-            ),
+            CoachModel("gemini-3.8-flash", Provider.GOOGLE, "Gemini 3.8 Flash", ModelKind.CLOUD, true, 1_000_000),
+            CoachModel("gemini-3.5-flash-lite", Provider.GOOGLE, "Gemini 3.5 Flash-Lite", ModelKind.CLOUD, true, 1_000_000),
             // ── DeepSeek (BYOK cloud) ───────────────────────────────────────────
-            CoachModel(
-                "deepseek-v4-flash",
-                Provider.DEEPSEEK,
-                "DeepSeek V4 Flash",
-                ModelKind.CLOUD,
-                true,
-                128_000,
-            ),
-            CoachModel(
-                "deepseek-v4-pro",
-                Provider.DEEPSEEK,
-                "DeepSeek V4 Pro",
-                ModelKind.CLOUD,
-                true,
-                128_000,
-            ),
+            CoachModel("deepseek-flash", Provider.DEEPSEEK, "DeepSeek Flash", ModelKind.CLOUD, true, 1_000_000),
+            CoachModel("deepseek-v4-pro", Provider.DEEPSEEK, "DeepSeek V4 Pro", ModelKind.CLOUD, true, 1_000_000),
             // ── On-device (local, no key) ───────────────────────────────────────
             CoachModel(
                 "gemma-3n-e4b",

@@ -41,7 +41,7 @@ fun QuickAddSheet(
         if (Sport.ARCHERY in sports) {
             add(QuickAddAction("Film your form", "Uses the setup from last time", onPractice))
             add(QuickAddAction("Score a round", "Type arrows, plot them, or photograph the end", onScore))
-            add(QuickAddAction("Archery practice", "Time the whole evening", { onSport(Sport.ARCHERY) }))
+            add(QuickAddAction("Archery practice", "Time the whole session", { onSport(Sport.ARCHERY) }))
             add(QuickAddAction("Equipment change", "Rig and tuning", onEquipment))
         }
         add(QuickAddAction("Wellness", "Sleep, energy, soreness", onWellness))

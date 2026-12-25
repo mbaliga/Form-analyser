@@ -2,9 +2,10 @@
 
 Sizes and check commands: `Personal-Tracker/store/ASSET_SPECS.md`.
 
-## Needed, none present yet
+`icon.png` is here: 512x512, the same artwork as the launcher icon.
 
-- `icon.png` — 512x512, no alpha.
+## Still needed
+
 - `featureGraphic.png` — 1024x500, no alpha.
 - `phoneScreenshots/` — 2 to 8, 1080x1920, no alpha.
 

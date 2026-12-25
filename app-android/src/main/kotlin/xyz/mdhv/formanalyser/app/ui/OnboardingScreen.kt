@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -101,7 +104,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
             )
         }
         Column(
-            Modifier.fillMaxSize().padding(24.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
         // progress dots
@@ -116,7 +119,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
             }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             when (s.step) {
                 OnboardingStep.SPORTS -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
@@ -170,7 +173,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                     NumberField(if (s.bowType == BowType.COMPOUND) "Peak weight (lbs)" else "Marked poundage (lbs)", s.markedLbsInput) { raw -> vm.update { it.copy(markedLbsInput = raw) } }
                     NumberField("On-the-fingers poundage (lbs, measured)", s.otfLbsInput) { raw -> vm.update { it.copy(otfLbsInput = raw) } }
                     if (!PoundageValidation.isValidInput(s.markedLbsInput) || !PoundageValidation.isValidInput(s.otfLbsInput)) {
-                        Text("Poundage must be greater than 0 lbs, or left blank.", color = Hyle.Danger)
+                        Text("Poundage must be between 1 and 120 lbs, or left blank.", color = Hyle.Danger)
                     }
                     val marked = s.markedLbs
                     if (s.bowType != BowType.COMPOUND && s.otfLbs == null && marked != null && s.drawLengthSet) {
@@ -207,7 +210,7 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
-            val cleaned = raw.filter { it.isDigit() || it == '.' }
+            val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
             onChange(cleaned)
         },
         label = { Text(label) },

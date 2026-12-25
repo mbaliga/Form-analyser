@@ -70,6 +70,24 @@ class ScoringViewModelTest {
     }
 
     @Test
+    fun aCardFinishedEarlyCanBeReopenedAndFilled() {
+        viewModel.quickStart()
+        viewModel.state.awaitUntil { it.snapshot != null && !it.saving }
+        viewModel.recordToken("9")
+        viewModel.state.awaitUntil { it.snapshot!!.card.total == 9 && !it.saving }
+        viewModel.finish()
+        val shot = viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }.snapshot!!.session.completedAt
+
+        viewModel.reopen()
+        viewModel.state.awaitUntil { it.snapshot!!.session.status == "ACTIVE" && !it.saving }
+        viewModel.recordToken("8")
+        viewModel.state.awaitUntil { it.snapshot!!.card.total == 17 && !it.saving }
+        viewModel.finish()
+        val again = viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }
+        assertEquals("The day it was shot stays", shot, again.snapshot!!.session.completedAt)
+    }
+
+    @Test
     fun endScanCandidate_neverMovesTheTotalUntilAHumanConfirmsIt() {
         viewModel.quickStart()
         viewModel.state.awaitUntil { it.snapshot != null && !it.saving }
@@ -89,6 +107,20 @@ class ScoringViewModelTest {
         viewModel.confirmEndScanCandidate(proposed.endScanCandidates.single().id)
         val confirmed = viewModel.state.awaitUntil { it.snapshot!!.card.total == totalBeforeScan + 9 }
         assertTrue(confirmed.endScanCandidates.none { it.status == "PROPOSED" })
+    }
+
+    @Test
+    fun aWrongReadingCanBeCorrectedAndForgetsWhereItWas() {
+        viewModel.quickStart()
+        val start = viewModel.state.awaitUntil { it.snapshot != null && !it.saving }.snapshot!!.card.total
+        viewModel.acceptDetectedCandidates(
+            listOf(ScoringRepository.EndScanCandidate(points = 7, plot = xyz.mdhv.formanalyser.scoring.PlotPoint(.35, 0.0)))
+        )
+        val proposed = viewModel.state.awaitUntil { it.endScanCandidates.isNotEmpty() }
+        viewModel.confirmEndScanCandidate(proposed.endScanCandidates.single().id, "X")
+        val card = viewModel.state.awaitUntil { it.snapshot!!.card.total == start + 10 }.snapshot!!.card
+        assertEquals(1, card.xCount)
+        assertNull(card.arrows.last().plot)
     }
 
     @Test

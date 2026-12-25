@@ -14,6 +14,7 @@ import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.RigEntity
+import xyz.mdhv.formanalyser.app.data.ScoringRepository
 import xyz.mdhv.formanalyser.app.data.SessionEntity
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.equipment.PoundageSource
@@ -21,6 +22,23 @@ import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.StreakState
 
 /** Home landing state (Phases 1–2). Manual refresh, matching the app's incumbent VM style. */
+/** One thing done in training, whichever way it was recorded. */
+sealed interface Practice {
+    val atMs: Long
+
+    data class Filmed(val session: SessionEntity) : Practice {
+        override val atMs get() = session.startedAtEpochMs
+    }
+
+    data class Played(val session: SportSessionEntity) : Practice {
+        override val atMs get() = session.startedAtEpochMs
+    }
+
+    data class Scored(val round: Repository.ScoredRound) : Practice {
+        override val atMs get() = round.atMs
+    }
+}
+
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
     private val prefs = AppPrefs(app)
@@ -45,6 +63,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _recentSport = MutableStateFlow<List<SportSessionEntity>>(emptyList())
     val recentSport: StateFlow<List<SportSessionEntity>> = _recentSport
 
+    private val _recentRounds = MutableStateFlow<List<Repository.ScoredRound>>(emptyList())
+    val recentRounds: StateFlow<List<Repository.ScoredRound>> = _recentRounds
+
     private val _readiness = MutableStateFlow<ReadinessResult?>(null)
     val readiness: StateFlow<ReadinessResult?> = _readiness
 
@@ -54,16 +75,38 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _activeInjuryCount = MutableStateFlow(0)
     val activeInjuryCount: StateFlow<Int> = _activeInjuryCount
 
+    private val _practice = MutableStateFlow<List<Practice>?>(null)
+    /** Everything ever filmed, played or scored, newest first. Null until read. */
+    val practice: StateFlow<List<Practice>?> = _practice
+
+    fun loadPractice() {
+        viewModelScope.launch {
+            _practice.value = withContext(Dispatchers.IO) {
+                val a = repo.currentAthlete() ?: return@withContext emptyList()
+                (repo.trainedSessions(a.id).map { Practice.Filmed(it) } +
+                        repo.allSportSessions(a.id).map { Practice.Played(it) } +
+                        repo.scoredRounds(a.id).map { Practice.Scored(it) })
+                    .sortedByDescending { it.atMs }
+            }
+        }
+    }
+
+    private val _openCard = MutableStateFlow<ScoringRepository.OpenCard?>(null)
+    val openCard: StateFlow<ScoringRepository.OpenCard?> = _openCard
+
     fun load() {
         viewModelScope.launch {
+            _openCard.value = withContext(Dispatchers.IO) { ScoringRepository(getApplication()).openCard() }
             val a = withContext(Dispatchers.IO) { repo.currentAthlete() }
             _athlete.value = a
             _sports.value = prefs.sports.first()
             _running.value = Sport.entries.filter { prefs.liveSession(it).first() != null }.toSet()
             if (a != null) {
                 _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
-                _recent.value = withContext(Dispatchers.IO) { repo.recentSessions(a.id, 5) }
+                _recent.value = withContext(Dispatchers.IO) { repo.trainedSessions(a.id).takeLast(5).asReversed() }
                 _recentSport.value = withContext(Dispatchers.IO) { repo.allSportSessions(a.id).take(5) }
+                _recentRounds.value =
+                    withContext(Dispatchers.IO) { repo.scoredRounds(a.id).filter { it.linkedSessionId == null }.takeLast(5) }
                 _readiness.value = withContext(Dispatchers.IO) { assembler.readiness(a.id) }
                 val planned = prefs.plannedRestDays.first()
                 _streak.value = withContext(Dispatchers.IO) { assembler.streak(a.id, planned) }

@@ -71,12 +71,17 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     fun back() = update { it.moved(-1) }
     fun shuffleAvatar() = update { it.copy(avatarSeed = Random.nextLong().let { s -> if (s == 0L) 1L else s }) }
 
+    private var committing = false
+
     /** Atomic commit: athlete, chosen sports, a bow when there is one, onboarded flag. Then [onDone]. */
     fun commit(onDone: () -> Unit) {
+        // A second tap while the first is saving would make a second athlete.
+        if (committing) return
+        committing = true
         val s = _state.value
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                val athleteId = UUID.randomUUID().toString()
+                val athleteId = repo.currentAthlete()?.id ?: UUID.randomUUID().toString()
                 repo.updateAthlete(
                     AthleteEntity(
                         id = athleteId,
@@ -87,7 +92,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
                         avatarSeed = s.avatarSeed,
                     ),
                 )
-                if (s.archer) {
+                if (s.archer && repo.rigCount(athleteId) == 0) {
                     val tuning = TuningV0(
                         markedLbs = s.markedLbs,
                         riserLengthIn = if (s.bowType == BowType.COMPOUND) null else s.riserLengthIn.toDouble(),
@@ -109,6 +114,6 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.setOnboarded(true)
             }
             onDone()
-        }
+        }.invokeOnCompletion { committing = false }
     }
 }

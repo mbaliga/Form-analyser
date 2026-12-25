@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class CostEstimatorTest {
 
     private val onDevice = ModelRegistry.byId("gemma-3n-e4b")!!
-    private val unpricedCloud = ModelRegistry.byId("claude-sonnet-5")!! // in ModelPricing.unpriced today
+    private val unpricedCloud = ModelRegistry.byId("gemini-3.5-flash-lite")!! // in ModelPricing.unpriced today
 
     @Test
     fun `on-device is always NoCharge regardless of token counts`() {
@@ -27,7 +27,7 @@ class CostEstimatorTest {
     fun `null token counts on a cloud model are Unknown naming the provider`() {
         val estimate = CostEstimator.estimate(unpricedCloud, UsageSnapshot(inputTokens = null, outputTokens = null))
         assertIs<CostEstimate.Unknown>(estimate)
-        assertTrue(estimate.reason.contains("Anthropic"))
+        assertTrue(estimate.reason.contains("Google"))
     }
 
     @Test

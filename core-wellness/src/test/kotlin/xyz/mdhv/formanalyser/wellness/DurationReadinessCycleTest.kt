@@ -32,7 +32,7 @@ class ReadinessTest {
     }
 
     @Test fun aHigherSectionSetsTheLevel() {
-        val r = Readiness.assess(ReadinessInput(acwr = 1.6, energy = 1))
+        val r = Readiness.assess(ReadinessInput(acwr = 1.6, energy = 1, sleep = 4))
         assertEquals(ReadinessLevel.REST_ADVISED, r.level)
         assertEquals(listOf("Very low energy", "Training 60% above your usual"), r.reasons)
     }
@@ -50,10 +50,45 @@ class ReadinessTest {
         assertFalse(r.reasons.any { it.contains("bereavement") || it.contains("exam") })
     }
 
-    @Test fun missingInputsNeverFire() {
-        val r = Readiness.assess(ReadinessInput())
-        assertEquals(ReadinessLevel.READY, r.level)
-        assertEquals(listOf("Ready to train"), r.reasons)
+    @Test fun noAnswersIsNeverReady() {
+        assertEquals(
+            ReadinessResult(ReadinessLevel.NO_DATA, listOf("Energy and sleep not answered")),
+            Readiness.assess(ReadinessInput()),
+        )
+        assertEquals(ReadinessLevel.NO_DATA, Readiness.assess(ReadinessInput(energy = 5)).level)
+        assertEquals(listOf("No recent check-in"), Readiness.assess(ReadinessInput(latestCheckinAgeHours = 40.0)).reasons)
+        assertEquals(ReadinessLevel.READY, Readiness.assess(ReadinessInput(energy = 4, sleep = 4)).level)
+    }
+
+    @Test fun aWarningStillCountsWithoutACheckin() {
+        val r = Readiness.assess(ReadinessInput(acwr = 1.6, latestCheckinAgeHours = 40.0))
+        assertEquals(ReadinessLevel.CAUTION, r.level)
+        assertEquals("No recent check-in", r.reasons.last())
+    }
+
+    private val hour = 3_600_000L
+
+    @Test fun anEmptyCheckinNeverHidesAnAnsweredOne() {
+        val before = CheckinAnswers(100 * hour, energy = 1, sleep = 2, soreRegions = setOf("a", "b", "c"))
+        val after = CheckinAnswers(102 * hour)
+        val e = CheckinEvidence.from(listOf(before, after), 103 * hour)
+        assertEquals(CheckinEvidence(1, 2, setOf("a", "b", "c"), 100 * hour, 100 * hour), e)
+    }
+
+    @Test fun theNewestAnswerToEachQuestionCounts() {
+        val morning = CheckinAnswers(100 * hour, energy = 1, sleep = 4, soreRegions = setOf("a"))
+        val noon = CheckinAnswers(104 * hour, energy = 3)
+        val e = CheckinEvidence.from(listOf(noon, morning), 105 * hour)
+        assertEquals(CheckinEvidence(3, 4, setOf("a"), 104 * hour, 100 * hour), e)
+        // A later check-in with energy and sleep filled in and nothing sore does clear the soreness.
+        val evening = CheckinAnswers(106 * hour, energy = 4, sleep = 4)
+        assertTrue(CheckinEvidence.from(listOf(noon, evening, morning), 107 * hour).soreRegions.isEmpty())
+    }
+
+    @Test fun oldAnswersStopCounting() {
+        val old = CheckinAnswers(0, energy = 5, sleep = 5)
+        assertEquals(CheckinEvidence(), CheckinEvidence.from(listOf(old), 37 * hour))
+        assertEquals(5, CheckinEvidence.from(listOf(old), 36 * hour).energy)
     }
 
     @Test fun hiatusIsQuiet() {
@@ -68,13 +103,39 @@ class ReadinessTest {
         // severity 2 ACTIVE → CAUTION
         val sev2 = Readiness.assess(ReadinessInput(activeInjuries = listOf(InjurySummary(listOf("erector_l"), 2))))
         assertEquals(ReadinessLevel.CAUTION, sev2.level)
-        // severity 1 fires nothing
-        assertEquals(
-            ReadinessLevel.READY,
-            Readiness.assess(ReadinessInput(activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1)))).level,
-        )
-        // additive default keeps old call sites compiling + behaving
-        assertEquals(ReadinessLevel.READY, Readiness.assess(ReadinessInput()).level)
+        // A mild one, or one still healing, is named and keeps the answer from being "ready".
+        val rested = ReadinessInput(energy = 4, sleep = 4)
+        val mild = Readiness.assess(rested.copy(activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1))))
+        assertEquals(ReadinessLevel.CAUTION, mild.level)
+        val healing = Readiness.assess(rested.copy(recoveringInjuries = listOf(InjurySummary(listOf("knee_r"), 3))))
+        assertEquals(ReadinessLevel.CAUTION, healing.level)
+        assertTrue(healing.reasons.single().contains("knee_r"))
+    }
+
+    @Test fun yesterdaysEnergyAndSleepDoNotSpeakForToday() {
+        val hour = 3_600_000L
+        val now = 1_000 * hour
+        val yesterday = CheckinAnswers(now - 24 * hour, energy = 4, sleep = 4, soreRegions = setOf("hand_l"))
+        val evidence = CheckinEvidence.from(listOf(yesterday), now, dayStartMs = now - 8 * hour)
+        assertEquals(null, evidence.energy)
+        assertEquals(null, evidence.sleep)
+        assertEquals(setOf("hand_l"), evidence.soreRegions)
+        val result = Readiness.assess(ReadinessInput(latestCheckinAgeHours = 24.0))
+        assertEquals(ReadinessResult(ReadinessLevel.NO_DATA, listOf("No check-in yet today")), result)
+    }
+
+    @Test fun recentPainKeepsItFromSayingReady() {
+        val rested = ReadinessInput(energy = 4, sleep = 4)
+        val strong = Readiness.assess(rested.copy(recentPain = mapOf("rotator_cuff_r" to 10)))
+        assertEquals(ReadinessLevel.REST_ADVISED, strong.level)
+        assertTrue(strong.reasons.single().contains("rotator_cuff_r"))
+        assertEquals(ReadinessLevel.CAUTION, Readiness.assess(rested.copy(recentPain = mapOf("rotator_cuff_r" to 2))).level)
+    }
+
+    @Test fun readyOnlyClaimsWhatWasAnswered() {
+        val sore = Readiness.assess(ReadinessInput(energy = 4, sleep = 4, sorenessRegionCount = 2))
+        assertEquals(ReadinessLevel.READY, sore.level)
+        assertTrue(sore.reasons.single().contains("a little soreness"))
     }
 }
 
@@ -85,6 +146,12 @@ class CycleEstimatorTest {
         // 3 starts = 2 intervals < 3 → null
         val starts = listOf(start, start.plusDays(28), start.plusDays(56))
         assertEquals(null, CycleEstimator.estimate(starts, start.plusDays(60)))
+    }
+
+    @Test fun noPhaseLongAfterTheLastStart() {
+        val starts = (0..4).map { start.plusDays(it * 28L) }
+        assertEquals(CyclePhase.LUTEAL, CycleEstimator.estimate(starts, starts.last().plusDays(40))!!.phase)
+        assertEquals(null, CycleEstimator.estimate(starts, starts.last().plusDays(60)))
     }
 
     @Test fun medianMadAndBuckets() {

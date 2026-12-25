@@ -12,17 +12,19 @@ import xyz.mdhv.formanalyser.coach.LlmErrorKind
 import xyz.mdhv.formanalyser.coach.MessageRole
 import xyz.mdhv.formanalyser.coach.Provider
 import xyz.mdhv.formanalyser.coach.StreamSink
+import xyz.mdhv.formanalyser.coach.isCutShort
 
 /**
  * BYOK OpenAI Chat Completions client. [apiKey] is read fresh per call; never logged or persisted.
  *
  * Endpoint: POST https://api.openai.com/v1/chat/completions
  * Headers:  Authorization: Bearer <key>
- * Body:     { model, messages: [{role, content}], max_tokens, temperature }
+ * Body:     { model, messages: [{role, content}], max_completion_tokens, reasoning_effort }
  * Parse:    choices[0].message.content
  */
 class OpenAiClient(
     private val apiKey: () -> String?,
+    private val endpoint: String = ENDPOINT,
 ) : LlmClient {
 
     override fun supports(model: CoachModel): Boolean = model.provider == Provider.OPENAI
@@ -38,18 +40,17 @@ class OpenAiClient(
             model = request.model.id,
             messages = request.messages.map { WireMessage(role = it.role.toWire(), content = it.content) },
             maxTokens = request.maxTokens,
-            temperature = request.temperature,
         )
 
         val outcome = HttpJson.postJson(
-            url = ENDPOINT,
+            url = endpoint,
             headers = mapOf("Authorization" to "Bearer $key"),
             body = HttpJson.json.encodeToString(ChatBody.serializer(), payload),
         )
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, outcome.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(outcome.code), errorMessage(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok -> parseSuccess(request, outcome.body)
@@ -77,6 +78,7 @@ class OpenAiClient(
                 stopReason = choice.finishReason,
                 inputTokens = decoded.usage?.promptTokens,
                 outputTokens = decoded.usage?.completionTokens,
+                truncated = isCutShort(choice.finishReason),
             )
         )
     }
@@ -99,13 +101,12 @@ class OpenAiClient(
             model = request.model.id,
             messages = request.messages.map { WireMessage(role = it.role.toWire(), content = it.content) },
             maxTokens = request.maxTokens,
-            temperature = request.temperature,
             stream = true,
             streamOptions = StreamOptions(includeUsage = true),
         )
 
         return OpenAiCompatStream.run(
-            endpoint = ENDPOINT,
+            endpoint = endpoint,
             headers = mapOf("Authorization" to "Bearer $key"),
             body = HttpJson.json.encodeToString(ChatBody.serializer(), payload),
             fallbackModelId = request.model.id,
@@ -135,13 +136,15 @@ class OpenAiClient(
     private data class ChatBody(
         val model: String,
         val messages: List<WireMessage>,
-        @SerialName("max_tokens") val maxTokens: Int,
-        val temperature: Double,
+        // Reasoning models reject the older max_tokens name.
+        @SerialName("max_completion_tokens") val maxTokens: Int,
         // Defaulted + appended so complete()'s existing construction site compiles unchanged;
         // encodeDefaults=true means it now sends an explicit "stream": false (DeepSeekClient already
         // does this). streamOptions stays null (omitted — explicitNulls=false) outside stream().
         val stream: Boolean = false,
         @SerialName("stream_options") val streamOptions: StreamOptions? = null,
+        // A short answer over a one-page factsheet needs little thinking, and the athlete pays for it.
+        @SerialName("reasoning_effort") val reasoningEffort: String = "low",
     )
 
     @Serializable

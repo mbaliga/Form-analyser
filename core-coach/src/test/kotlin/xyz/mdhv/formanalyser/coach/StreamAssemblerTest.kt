@@ -60,8 +60,8 @@ class StreamAssemblerTest {
 
     @Test
     fun `clean finish with zero deltas is a Failure`() {
-        val a = StreamAssembler("claude-sonnet-5", alwaysContinue())
-        a.started("claude-sonnet-5", 5)
+        val a = StreamAssembler("claude-sonnet-5-6", alwaysContinue())
+        a.started("claude-sonnet-5-6", 5)
         val result = a.finish("stop")
         assertTrue(result is CompletionResult.Failure)
         assertEquals(LlmErrorKind.PROVIDER_ERROR, result.error.kind)

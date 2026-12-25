@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import java.util.Date
+import java.text.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,8 +52,11 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
     var intent by rememberSaveable { mutableStateOf("") }
     var selectedRound by rememberSaveable { mutableStateOf<String?>(null) }
     var pinSetup by rememberSaveable { mutableStateOf(false) }
+    val pinned by contextVm.pinned.collectAsState()
     var advanced by rememberSaveable { mutableStateOf(false) }
     var override by rememberSaveable { mutableStateOf<Handedness?>(null) }
+    val unfinished by vm.unfinished.collectAsState()
+    LaunchedEffect(Unit) { vm.lookForUnfinished() }
     var preGate by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(smart) {
         val d = smart ?: return@LaunchedEffect
@@ -62,6 +67,7 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
             venue = d.venue.orEmpty()
             intent = d.trainingIntent.orEmpty()
             selectedRound = d.roundId
+            pinSetup = pinned
             applied = true
         }
     }
@@ -96,6 +102,16 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             RangeSetupPanel()
+            unfinished?.let { session ->
+                HyleListRow(
+                    "Film more in your last session",
+                    subtitle = "Started ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.startedAtEpochMs))}, ${session.distanceMeters} m",
+                    onClick = {
+                        vm.openSession(session.id)
+                        onStarted()
+                    },
+                )
+            }
             HyleListRow(
                 "Active rig",
                 subtitle = activeRig?.name ?: "No rig — tap to add",
@@ -226,13 +242,13 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
 @Composable
 private fun RangeSetupPanel() {
     Box(
-        Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().heightIn(min = 142.dp).clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(listOf(Color(0xff1b1825), Color(0xff101411), Color(0xff101015)))
             )
             .border(1.dp, Hyle.HairlineStrong, RoundedCornerShape(26.dp)),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * .86f, size.height * .5f)
             listOf(.78f, .58f, .38f, .18f).forEachIndexed { index, fraction ->
                 drawCircle(
@@ -251,11 +267,11 @@ private fun RangeSetupPanel() {
             )
         }
         Column(
-            Modifier.fillMaxHeight().fillMaxWidth(.75f).padding(horizontal = 18.dp, vertical = 16.dp),
+            Modifier.heightIn(min = 142.dp).fillMaxWidth(.75f).padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("RANGE SETUP  /  OLYMPIC RECURVE", color = Hyle.RadiumGreen, style = MaterialTheme.typography.labelSmall)
+                Text("RANGE SETUP", color = Hyle.RadiumGreen, style = MaterialTheme.typography.labelSmall)
                 Text("New session", color = Hyle.OnBackground, style = MaterialTheme.typography.headlineMedium)
             }
             Text("Set your distance, then focus on the shot.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)

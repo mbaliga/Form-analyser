@@ -1,10 +1,16 @@
 package xyz.mdhv.formanalyser.app.sport
 
+import xyz.mdhv.crocodyl.bouldering.Ascent
+import xyz.mdhv.crocodyl.bouldering.BoulderStyle
+import xyz.mdhv.crocodyl.bouldering.ClimbDiscipline
 import xyz.mdhv.crocodyl.bouldering.ClimbStats
+import xyz.mdhv.crocodyl.fencing.BoutFormat
 import xyz.mdhv.crocodyl.fencing.FencingWeapon
 import xyz.mdhv.crocodyl.fencing.TouchAction
+import xyz.mdhv.crocodyl.fencing.TouchZone
 import xyz.mdhv.crocodyl.muaythai.MuayThaiRoundFocus
 import xyz.mdhv.crocodyl.session.BoutRecord
+import xyz.mdhv.crocodyl.session.ClimbRecord
 import xyz.mdhv.crocodyl.session.SessionDocument
 import xyz.mdhv.crocodyl.session.Sport
 
@@ -54,6 +60,38 @@ object SportSummary {
             .filter { it.scorer == by }
             .mapNotNull { TouchAction.fromId(it.action)?.label }
             .groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
+
+    fun zonesHit(bouts: List<BoutRecord>, by: String): List<Pair<String, Int>> =
+        bouts.filter { it.fenced }.flatMap { it.touches }
+            .filter { it.scorer == by }
+            .mapNotNull { TouchZone.fromId(it.zone)?.label }
+            .groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
+
+    /** Who and how it ended, for example "Sam / Won". */
+    fun boutResult(b: BoutRecord): String {
+        if (!b.fenced) return "Refereed"
+        val result = when {
+            b.winner == "me" -> "Won"
+            b.winner == "them" -> "Lost"
+            BoutFormat.fromId(b.format)?.target == null -> "Level"
+            else -> "Stopped early"
+        }
+        return listOfNotNull(b.opponent, result).joinToString(" / ")
+    }
+
+    fun climbResult(c: ClimbRecord): String {
+        val ascent = Ascent.fromId(c.ascent)?.takeIf { it != Ascent.CLEAN }?.label?.lowercase()
+        val result = when (c.result) {
+            "sent" -> "Sent" + (ascent?.let { ", $it" } ?: "")
+            "zone" -> "Zone"
+            else -> "Not sent"
+        }
+        val where = listOfNotNull(
+            ClimbDiscipline.fromId(c.discipline)?.takeIf { it.roped }?.label,
+            BoulderStyle.entries.firstOrNull { it.id == c.wall && it != BoulderStyle.UNKNOWN }?.label,
+        )
+        return (listOf(result, plural(c.attempts, "attempt")) + where).joinToString(" / ")
+    }
 
     /** Numbers stored beside the document for the engine and for exports. */
     fun features(document: SessionDocument): Map<String, Double> = buildMap {

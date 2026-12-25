@@ -2,6 +2,7 @@ package xyz.mdhv.crocodyl.movement
 
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sqrt
 import xyz.mdhv.formanalyser.archery.pose.Geometry
 import xyz.mdhv.formanalyser.archery.pose.Landmark
 import xyz.mdhv.formanalyser.archery.pose.PoseFrame
@@ -139,7 +140,9 @@ object Footwork {
             put("guard_width", guard)
             put("lunges", lunges.size.toDouble())
             if (lunges.isNotEmpty()) {
-                put("lunge_width", lunges.map { width[it.peak] }.average())
+                val reach = lunges.map { width[it.peak] }
+                put("lunge_width", reach.average())
+                spreadPct(reach)?.let { put("lunge_spread_pct", it) }
                 put("recovery_s", lunges.map { seconds(frames[it.peak], frames[it.end]) }.average())
             }
             val facing = facing(frames) ?: return@buildMap
@@ -170,6 +173,13 @@ object Footwork {
     }
 }
 
+/** How far repeats stray from their own average, in percent of it. Null for too few to say. */
+internal fun spreadPct(values: List<Double>): Double? {
+    if (values.size < 3) return null
+    val mean = values.average()
+    return if (mean <= 0) null else 100 * sqrt(values.sumOf { (it - mean) * (it - mean) } / (values.size - 1)) / mean
+}
+
 internal fun torso(f: PoseFrame): Double =
     Geometry.dist(
         mid(f, PoseLandmarks.LEFT_SHOULDER, PoseLandmarks.RIGHT_SHOULDER),
@@ -184,9 +194,14 @@ object Shadowboxing {
         val torso = median(frames.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
         fun shareUp(wrist: Int, shoulder: Int): Double =
             100.0 * frames.count { it[wrist].y <= it[shoulder].y + SLACK * torso } / frames.size
+        // Punches are over in a few frames, so the middle value is where the hand rests between them.
+        fun restsAt(wrist: Int, shoulder: Int): Double =
+            median(frames.map { (it[shoulder].y - it[wrist].y) / torso })!!
         return buildMap {
             put("left_hand_up_pct", shareUp(PoseLandmarks.LEFT_WRIST, PoseLandmarks.LEFT_SHOULDER))
             put("right_hand_up_pct", shareUp(PoseLandmarks.RIGHT_WRIST, PoseLandmarks.RIGHT_SHOULDER))
+            put("left_hand_rest", restsAt(PoseLandmarks.LEFT_WRIST, PoseLandmarks.LEFT_SHOULDER))
+            put("right_hand_rest", restsAt(PoseLandmarks.RIGHT_WRIST, PoseLandmarks.RIGHT_SHOULDER))
             val left = lifts(frames, PoseLandmarks.LEFT_ANKLE, torso)
             val right = lifts(frames, PoseLandmarks.RIGHT_ANKLE, torso)
             if (left != null && right != null) {
@@ -217,8 +232,29 @@ object Climb {
     /** Slower than this, in torso lengths a second, the hips count as still. */
     private const val STILL = .15
 
-    fun metrics(frames: List<PoseFrame>): Map<String, Double> {
-        val torso = median(frames.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
+    /** How far the hips may move near the ground or the top, in torso lengths, and still be there. */
+    private const val NEAR = .25
+
+    /**
+     * The climb itself: from the last moment near the ground to the last one near the highest point.
+     * Someone filming alone also films the walk from the phone, the way down and the walk back. A
+     * traverse gains no height, so there is nothing to tell its ends by and all of it is kept.
+     */
+    private fun climbOnly(frames: List<PoseFrame>, torso: Double): List<PoseFrame> {
+        // Image heights grow downwards.
+        val y = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).y / torso })
+        val top = y.indices.minByOrNull { y[it] } ?: return frames
+        val ground = (0..top).maxOf { y[it] }
+        if (ground - y[top] < 1.0) return frames
+        val start = (0..top).last { y[it] >= ground - NEAR }
+        var end = top
+        while (end + 1 < y.size && y[end + 1] <= y[top] + NEAR) end++
+        return frames.subList(start, end + 1)
+    }
+
+    fun metrics(filmed: List<PoseFrame>): Map<String, Double> {
+        val torso = median(filmed.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
+        val frames = climbOnly(filmed, torso)
         val x = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).x / torso })
         val y = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).y / torso })
 

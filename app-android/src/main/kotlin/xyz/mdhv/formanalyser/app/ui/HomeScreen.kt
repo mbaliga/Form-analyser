@@ -2,22 +2,26 @@ package xyz.mdhv.formanalyser.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import xyz.mdhv.crocodyl.session.Sport
-import xyz.mdhv.formanalyser.app.data.SessionEntity
-import xyz.mdhv.formanalyser.app.data.SportSessionEntity
+import xyz.mdhv.formanalyser.app.SportSessionActivity
 import xyz.mdhv.formanalyser.app.sport.SportSummary
 import xyz.mdhv.formanalyser.app.domain.HomeViewModel
+import xyz.mdhv.formanalyser.app.domain.Practice
 import xyz.mdhv.formanalyser.app.ui.components.CrocodylHero
 import xyz.mdhv.formanalyser.app.ui.components.EquipmentAtelierCard
 import xyz.mdhv.formanalyser.app.ui.components.SportRow
 import xyz.mdhv.formanalyser.app.ui.theme.*
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun HomeScreen(
@@ -25,6 +29,8 @@ fun HomeScreen(
     onStartSession: () -> Unit,
     onScore: () -> Unit,
     onOpenReview: (String) -> Unit,
+    onOpenCard: (String) -> Unit,
+    onAllPractice: () -> Unit,
     onManageRigs: () -> Unit,
     onLog: () -> Unit,
     onCoach: () -> Unit,
@@ -34,18 +40,20 @@ fun HomeScreen(
     val sports = vm.sports.collectAsState().value ?: return
     val running by vm.running.collectAsState()
     val recentSport by vm.recentSport.collectAsState()
+    val recentRounds by vm.recentRounds.collectAsState()
     val athlete by vm.athlete.collectAsState()
     val activeRig by vm.activeRig.collectAsState()
     val recent by vm.recent.collectAsState()
     val readiness by vm.readiness.collectAsState()
     val streak by vm.streak.collectAsState()
+    val openCard by vm.openCard.collectAsState()
     val quiet = readiness?.level == xyz.mdhv.formanalyser.wellness.ReadinessLevel.QUIET
     val readinessLabel =
         when (readiness?.level) {
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.READY -> "Ready to train"
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.CAUTION -> "Something to weigh today"
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.REST_ADVISED -> "Good reasons to go easy"
-            else -> if (quiet) "On pause" else "Check in to calibrate"
+            else -> if (quiet) "On pause" else "Check in to see readiness"
         }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -79,29 +87,26 @@ fun HomeScreen(
             item(sport.id) { SportRow(sport, sport in running) }
         }
         item { HomeSectionLabel("YOUR PRACTICE") }
+        openCard?.let { card ->
+            item("open-card") {
+                HyleListRow(
+                    card.name,
+                    subtitle = if (card.arrows >= card.planned) "Every arrow is in. Finish it to count it  >"
+                        else "${card.arrows} of ${card.planned} arrows  >",
+                    onClick = { onOpenCard(card.id) },
+                )
+            }
+        }
         item {
-            val rows = recent.map { it.startedAtEpochMs to PracticeRow.Filmed(it) } +
-                recentSport.map { it.startedAtEpochMs to PracticeRow.Played(it) }
+            val rows = recent.map { Practice.Filmed(it) } +
+                recentSport.map { Practice.Played(it) } +
+                recentRounds.map { Practice.Scored(it) }
             if (rows.isEmpty()) {
                 Text("Your sessions will show up here.", color = Hyle.OnSurfaceDim)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rows.sortedByDescending { it.first }.take(4).forEach { (_, row) ->
-                        when (row) {
-                            is PracticeRow.Filmed -> HyleListRow(
-                                "Session · ${row.session.distanceMeters} m",
-                                subtitle = "Review session  >",
-                                onClick = { onOpenReview(row.session.id) },
-                            )
-                            is PracticeRow.Played -> HyleListRow(
-                                row.session.summary,
-                                subtitle = listOfNotNull(
-                                    Sport.fromId(row.session.sportId)?.label,
-                                    SportSummary.minutes(row.session.durationSeconds),
-                                ).joinToString(" / "),
-                            )
-                        }
-                    }
+                    rows.sortedByDescending { it.atMs }.take(4).forEach { PracticeRow(it, onOpenReview, onOpenCard) }
+                    TextButton(onClick = onAllPractice) { Text("All practice  >") }
                 }
             }
         }
@@ -125,9 +130,48 @@ fun HomeScreen(
     }
 }
 
-private sealed interface PracticeRow {
-    data class Filmed(val session: SessionEntity) : PracticeRow
-    data class Played(val session: SportSessionEntity) : PracticeRow
+/** One session, round or bout, opening what was recorded where there is something to open. */
+@Composable
+private fun PracticeRow(row: Practice, onOpenReview: (String) -> Unit, onOpenCard: (String) -> Unit, dated: Boolean = false) {
+    val context = LocalContext.current
+    val day = if (dated) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(row.atMs)) else null
+    when (row) {
+        is Practice.Filmed -> HyleListRow(
+            "Session · ${row.session.distanceMeters} m",
+            subtitle = listOfNotNull(day, "Review session  >").joinToString(" / "),
+            onClick = { onOpenReview(row.session.id) },
+        )
+        is Practice.Scored -> HyleListRow(
+            row.round.name,
+            subtitle = listOfNotNull(day, "${row.round.total} points", "${row.round.arrows} arrows").joinToString(" / "),
+            onClick = { onOpenCard(row.round.id) },
+        )
+        is Practice.Played -> HyleListRow(
+            row.session.summary,
+            subtitle = listOfNotNull(
+                day,
+                Sport.fromId(row.session.sportId)?.label,
+                SportSummary.minutes(row.session.durationSeconds),
+            ).joinToString(" / "),
+            onClick = Sport.fromId(row.session.sportId)?.let { sport ->
+                { context.startActivity(SportSessionActivity.intent(context, sport, row.session.id)) }
+            },
+        )
+    }
+}
+
+/** Everything ever recorded, so nothing is out of reach once newer things push it off Home. */
+@Composable
+fun PracticeScreen(vm: HomeViewModel, onOpenReview: (String) -> Unit, onOpenCard: (String) -> Unit) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadPractice() }
+    val rows = vm.practice.collectAsState().value ?: return
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (rows.isEmpty()) item { Text("Your sessions will show up here.", color = Hyle.OnSurfaceDim) }
+        items(rows) { PracticeRow(it, onOpenReview, onOpenCard, dated = true) }
+    }
 }
 
 @Composable

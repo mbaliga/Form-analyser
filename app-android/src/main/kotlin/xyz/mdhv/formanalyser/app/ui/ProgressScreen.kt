@@ -6,7 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,16 +19,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import xyz.mdhv.formanalyser.app.sport.SportSummary
 import xyz.mdhv.formanalyser.app.SportSessionActivity
 import xyz.mdhv.formanalyser.app.domain.ProgressViewModel
 import xyz.mdhv.formanalyser.app.ui.components.TimeTrendLine
+import xyz.mdhv.formanalyser.app.data.GoalEntity
+import xyz.mdhv.formanalyser.app.data.TrainingPlanEntity
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.athlete.*
+import xyz.mdhv.formanalyser.scoring.RoundPack
+import xyz.mdhv.formanalyser.scoring.ScoringKind
 
 @Composable
 fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
@@ -35,10 +43,17 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
     var goalOpen by rememberSaveable { mutableStateOf(false) }
     var planOpen by rememberSaveable { mutableStateOf(false) }
     var interventionOpen by rememberSaveable { mutableStateOf(false) }
+    var editGoal by remember { mutableStateOf<GoalEntity?>(null) }
+    var editPlan by remember { mutableStateOf<TrainingPlanEntity?>(null) }
     if (s.loading) {
         Box(Modifier.fillMaxSize().padding(24.dp)) { CircularProgressIndicator() }
         return
     }
+    // The rounds shot so far, latest first, then the ones the app knows. A match has no total to aim for.
+    val goalRounds = remember(s.scorePoints) {
+        s.scorePoints.sortedByDescending { it.atMs }.map { it.roundId to it.roundName } +
+            RoundPack.builtIns.filter { it.scoringKind != ScoringKind.SET_MATCH }.map { it.id to it.name }
+    }.distinctBy { it.first }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -62,33 +77,27 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 onClick = { context.startActivity(SportSessionActivity.intent(context, p.sport)) },
             )
         }
-        s.scoreTrend?.let { t ->
+        s.scoreSeries?.let { series ->
             item {
-                SectionCard("Score trend") {
-                    // Percent of each round's own maximum, not raw points: a 720 and a 300 in one
-                    // series made "pts/day" partly an artefact of which rounds happened to be shot.
-                    Text("${t.sampleCount} complete rounds · ${signed(t.delta)}% of round max")
+                val totals = series.points.map { it.total }
+                SectionCard("Scores / ${series.roundName}") {
                     Text(
-                        "${signed(t.slopePerDay)}% per day · normalised across rounds",
-                        color = Hyle.OnSurfaceDim,
+                        if (totals.size == 1) "${totals[0]} of ${series.max}"
+                        else "${totals.size} rounds / average ${"%.0f".format(totals.average())} / best ${totals.max()} of ${series.max}",
                     )
-                    TimeTrendLine(
-                        s.scorePoints.takeLast(20).map {
-                            TimedValue(it.atMs, 100.0 * it.total / it.max.coerceAtLeast(1))
-                        },
-                        maxV = 100.0,
-                    )
+                    if (totals.size > 1) {
+                        TimeTrendLine(
+                            series.points.takeLast(20).map { TimedValue(it.atMs, 100.0 * it.total / it.max.coerceAtLeast(1)) },
+                            maxV = 100.0,
+                        )
+                    }
                 }
             }
         }
-        if (s.archer && s.scoreTrend == null) {
+        if (s.archer && s.scoreSeries == null) {
             item {
-                SectionCard("Score trend") {
-                    Text("A complete scored round will establish your first baseline.")
-                    Text(
-                        "Only recorded rounds are shown; no projections are added.",
-                        color = Hyle.OnSurfaceDim,
-                    )
+                SectionCard("Scores") {
+                    Text("Finish a scored round to see it here.")
                 }
             }
         }
@@ -136,7 +145,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                     color = Hyle.OnSurfaceDim,
                 )
             }
-        else items(s.goals, key = { it.entity.id }) { g -> GoalRow(g, vm) }
+        else items(s.goals, key = { it.entity.id }) { g -> GoalRow(g, vm, goalRounds.toMap()) { editGoal = g.entity } }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 HyleSectionHeader("Training plans", modifier = Modifier.weight(1f))
@@ -147,7 +156,8 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
             HyleListRow(
                 p.title,
                 subtitle = "${p.phase} · ${p.focus}" +
-                    (p.weeklyArrowTarget?.let { " · $it arrows/week" } ?: ""),
+                    (p.weeklyArrowTarget?.let { " · ${s.arrowsThisWeek} of $it arrows this week" } ?: ""),
+                onClick = { editPlan = p },
             )
         }
         if (s.archer) item {
@@ -183,6 +193,9 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
             HyleListRow(
                 i.title,
                 subtitle = i.kind + (i.note?.let { " · $it" } ?: ""),
+                trailing = {
+                    DeleteWithQuestion(i.title) { vm.deleteIntervention(i.id) }
+                },
             )
         }
         if (s.missingEvidence.isNotEmpty())
@@ -203,19 +216,35 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
     if (goalOpen)
         GoalDialog(
             onDismiss = { goalOpen = false },
-            onSave = { m, t, v, u, d, a ->
+            shoots = s.archer,
+            rounds = goalRounds,
+            onSave = { m, t, v, u, d, a, round ->
                 goalOpen = false
-                vm.saveGoal(m, t, v, u, d, a)
+                vm.saveGoal(m, t, v, u, d, a, scopeKey = round)
             },
         )
-    if (planOpen)
+    editGoal?.let { goal ->
+        EditGoalDialog(goal, onDismiss = { editGoal = null }) { title, target, unit ->
+            editGoal = null
+            vm.editGoal(goal, title, target, unit)
+        }
+    }
+    if (planOpen || editPlan != null) {
+        val existing = editPlan
+        val close = {
+            planOpen = false
+            editPlan = null
+        }
         PlanDialog(
-            onDismiss = { planOpen = false },
-            onSave = { t, p, f, w, i, r ->
-                planOpen = false
-                vm.savePlan(t, p, f, w, i, r)
+            existing,
+            onDismiss = close,
+            onEnd = existing?.let { plan -> { close(); vm.endPlan(plan.id) } },
+            onSave = { t, p, f, w, r ->
+                close()
+                vm.savePlan(existing, t, p, f, w, r)
             },
         )
+    }
     if (interventionOpen)
         InterventionDialog(
             onDismiss = { interventionOpen = false },
@@ -303,64 +332,141 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel) {
+private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds: Map<String, String>, onEdit: () -> Unit) {
     val p = g.progress
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(g.entity.title)
                 Text(
-                    if (p.achieved) "Achieved"
+                    if (g.entity.state == GoalState.PAUSED.name) "Paused"
+                    else if (p.achieved) "Achieved"
                     else
                         p.currentValue?.let { "${"%.1f".format(it)} / ${g.entity.targetValue}" }
                             ?: "No evidence"
                 )
             }
-            p.progressFraction?.let {
+            p.progressFraction?.takeIf { g.entity.state != GoalState.PAUSED.name }?.let {
                 LinearProgressIndicator(
                     progress = { it.toFloat() },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             Text(
-                "${g.entity.metric.replace('_',' ')} · ${g.entity.aggregation}",
+                GoalMetric.valueOf(g.entity.metric).label +
+                    if (!g.entity.metric.isPerRound()) "" else " · " + (g.entity.scopeKey?.let { rounds[it] ?: it } ?: "any round"),
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (g.entity.state == GoalState.ACTIVE.name)
-                TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.PAUSED) }) {
-                    Text("Pause")
+            Row {
+                when (g.entity.state) {
+                    GoalState.ACTIVE.name ->
+                        TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.PAUSED) }) { Text("Pause") }
+                    GoalState.PAUSED.name ->
+                        TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.ACTIVE) }) { Text("Resume") }
                 }
+                TextButton(onClick = onEdit) { Text("Edit") }
+                DeleteWithQuestion("this goal", "Your training stays.") { vm.setGoalState(g.entity.id, GoalState.ARCHIVED) }
+            }
         }
     }
 }
 
+private val GoalMetric.label get() = when (this) {
+    GoalMetric.ROUND_TOTAL -> "Round score"
+    GoalMetric.ARROW_AVERAGE -> "Average arrow"
+    GoalMetric.VOLUME_ARROWS -> "Arrows shot"
+    GoalMetric.FORM_STABILITY -> "Steady form"
+    GoalMetric.TRAINING_SESSIONS -> "Training sessions"
+    GoalMetric.PHYSIO_ADHERENCE -> "Physio done"
+}
+
+private val GoalMetric.unit get() = when (this) {
+    GoalMetric.ROUND_TOTAL, GoalMetric.ARROW_AVERAGE, GoalMetric.FORM_STABILITY -> "pts"
+    GoalMetric.VOLUME_ARROWS -> "arrows"
+    GoalMetric.TRAINING_SESSIONS -> "sessions"
+    GoalMetric.PHYSIO_ADHERENCE -> "%"
+}
+
+/** Scores of different rounds do not compare, so a goal on one names it. */
+private fun String.isPerRound() = this == GoalMetric.ROUND_TOTAL.name || this == GoalMetric.ARROW_AVERAGE.name
+
 private fun signed(v: Double) = (if (v >= 0) "+" else "") + "%.1f".format(v)
 
 @Composable
+private fun EditGoalDialog(goal: GoalEntity, onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) {
+    var title by rememberSaveable { mutableStateOf(goal.title) }
+    var target by rememberSaveable { mutableStateOf(goal.targetValue.toString().removeSuffix(".0")) }
+    var unit by rememberSaveable { mutableStateOf(goal.unit) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit goal") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Goal") })
+                OutlinedTextField(
+                    target,
+                    { target = it.replace(',', '.') },
+                    label = { Text("Target") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(unit, { unit = it }, label = { Text("Unit") })
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { target.toDoubleOrNull()?.let { onSave(title, it, unit) } },
+                enabled = target.toDoubleOrNull() != null,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun GoalDialog(
+    shoots: Boolean,
+    rounds: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSave: (GoalMetric, String, Double, String, GoalDirection, GoalAggregation) -> Unit,
+    onSave: (GoalMetric, String, Double, String, GoalDirection, GoalAggregation, String?) -> Unit,
 ) {
-    var metric by rememberSaveable { mutableStateOf(GoalMetric.ROUND_TOTAL) }
+    var round by rememberSaveable { mutableStateOf(rounds.firstOrNull()?.first) }
+    val metrics = GoalMetric.entries.filter { shoots || it == GoalMetric.TRAINING_SESSIONS || it == GoalMetric.PHYSIO_ADHERENCE }
+    var metric by rememberSaveable { mutableStateOf(metrics.first()) }
     var title by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf("pts") }
+    var unit by rememberSaveable { mutableStateOf(metrics.first().unit) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New goal") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text("Metric")
-                GoalMetric.entries.forEach { m ->
+                metrics.forEach { m ->
                     FilterChip(
                         metric == m,
-                        { metric = m },
-                        label = { Text(m.name.replace('_', ' ')) },
+                        { metric = m; unit = m.unit },
+                        label = { Text(m.label) },
                     )
                 }
+                if (metric.name.isPerRound()) {
+                    Text("Round")
+                    rounds.forEach { (id, name) ->
+                        FilterChip(round == id, { round = id }, label = { Text(name) })
+                    }
+                }
                 OutlinedTextField(title, { title = it }, label = { Text("Goal") })
-                OutlinedTextField(target, { target = it }, label = { Text("Target") })
+                OutlinedTextField(
+                    target,
+                    { target = it.replace(',', '.') },
+                    label = { Text("Target") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
                 OutlinedTextField(unit, { unit = it }, label = { Text("Unit") })
             }
         },
@@ -379,6 +485,7 @@ private fun GoalDialog(
                             GoalMetric.ROUND_TOTAL -> GoalAggregation.MAX
                             else -> GoalAggregation.LATEST
                         },
+                        round.takeIf { metric.name.isPerRound() },
                     )
                 },
                 enabled = target.toDoubleOrNull() != null,
@@ -392,19 +499,21 @@ private fun GoalDialog(
 
 @Composable
 private fun PlanDialog(
+    existing: TrainingPlanEntity?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Int?, String, String?) -> Unit,
+    onEnd: (() -> Unit)?,
+    onSave: (String, String, String, Int?, String?) -> Unit,
 ) {
-    var t by rememberSaveable { mutableStateOf("") }
-    var p by rememberSaveable { mutableStateOf("BUILD") }
-    var f by rememberSaveable { mutableStateOf("") }
-    var w by rememberSaveable { mutableStateOf("") }
-    var r by rememberSaveable { mutableStateOf("") }
+    var t by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
+    var p by rememberSaveable { mutableStateOf(existing?.phase ?: "BUILD") }
+    var f by rememberSaveable { mutableStateOf(existing?.focus.orEmpty()) }
+    var w by rememberSaveable { mutableStateOf(existing?.weeklyArrowTarget?.toString().orEmpty()) }
+    var r by rememberSaveable { mutableStateOf(existing?.recoveryNotes.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Training plan") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(t, { t = it }, label = { Text("Title") })
                 OutlinedTextField(p, { p = it }, label = { Text("Phase") })
                 OutlinedTextField(f, { f = it }, label = { Text("Focus") })
@@ -417,9 +526,14 @@ private fun PlanDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(t, p, f, w.toIntOrNull(), "MIXED", r) }) { Text("Save") }
+            Button(onClick = { onSave(t, p, f, w.toIntOrNull(), r) }) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            Row {
+                onEnd?.let { TextButton(onClick = it) { Text("End plan", color = Hyle.Danger) } }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 
@@ -432,7 +546,7 @@ private fun InterventionDialog(onDismiss: () -> Unit, onSave: (String, String, S
         onDismissRequest = onDismiss,
         title = { Text("Record change") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(k, { k = it }, label = { Text("Kind") })
                 OutlinedTextField(t, { t = it }, label = { Text("Title") })
                 OutlinedTextField(n, { n = it }, label = { Text("Note") })

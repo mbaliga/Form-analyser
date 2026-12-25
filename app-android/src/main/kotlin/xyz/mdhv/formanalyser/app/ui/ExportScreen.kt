@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import xyz.mdhv.formanalyser.app.domain.ExportViewModel
+import xyz.mdhv.formanalyser.app.domain.ExportViewModel.HealthGroup
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
@@ -91,36 +92,31 @@ fun ExportScreen(vm: ExportViewModel) {
             color = Hyle.OnSurfaceDim,
         )
 
-        HyleSectionHeader("Tier")
+        HyleSectionHeader("What to include")
         HyleSegmented(
             options = listOf(ExportTier.SHAREABLE_ONLY, ExportTier.FULL),
             selected = tier,
-            label = { if (it == ExportTier.SHAREABLE_ONLY) "Shareable only" else "Full" },
+            label = { if (it == ExportTier.SHAREABLE_ONLY) "Training only" else "With health data" },
             modifier = Modifier.fillMaxWidth(),
         ) {
             vm.setTier(it)
         }
         Text(
-            if (tier == ExportTier.SHAREABLE_ONLY) "Freely shareable performance data only."
-            else "Shareable data plus any medical items you explicitly grant below.",
+            if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, goals, plans and your bow, with the notes on them. Your check-ins, injuries, physio and medication stay here."
+            else "Your training, plus what you switch on below. For a new phone, switch on everything. Mood, life events, cycle and videos stay on this one.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )
 
-        if (vm.medicalTables.isNotEmpty()) {
-            HyleSectionHeader("Medical grants")
-            val enabled = tier == ExportTier.FULL
-            vm.medicalTables.forEach { table ->
+        if (tier == ExportTier.FULL) {
+            HealthGroup.entries.forEach { group ->
                 HyleListRow(
-                    title = prettyTable(table),
-                    subtitle =
-                        if (enabled) "Include this medical table in the export"
-                        else "Switch to the Full tier to grant",
+                    title = groupTitle(group),
+                    subtitle = groupDetail(group),
                     trailing = {
                         Switch(
-                            checked = table in grants,
-                            onCheckedChange = { vm.toggleMedicalGrant(table) },
-                            enabled = enabled,
+                            checked = grants.containsAll(group.tables),
+                            onCheckedChange = { vm.setGrant(group, it) },
                             colors = SwitchDefaults.colors(checkedTrackColor = Hyle.Accent),
                         )
                     },
@@ -206,7 +202,8 @@ fun ExportScreen(vm: ExportViewModel) {
             Text("Share…")
         }
         Text(
-            "Sharing sends exactly what the two lists above describe — nothing more.",
+            "Sharing sends exactly what the two lists above describe, nothing more. Sport sessions carry your notes, " +
+                "the names of your climbs and any opponent's name you typed.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -266,15 +263,24 @@ fun ExportScreen(vm: ExportViewModel) {
                         color = Hyle.AlienCyan,
                     )
                     Text(trustExplanation(preview.trustState), color = Hyle.OnSurfaceDim)
+                    if (preview.otherProfile) {
+                        Text(
+                            "This file was made with a different profile, for example on your last phone. If it is yours, " +
+                                "its history joins what is on this phone. Don't add someone else's: it would count as your training.",
+                            color = Hyle.OnBackground,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (preview.trustState) {
-                            ExchangeTrustState.KEY_CHANGED ->
+                        when {
+                            preview.trustState == ExchangeTrustState.KEY_CHANGED ->
                                 Button(onClick = vm::armKeyReplacement, enabled = !busy) { Text("Review new key") }
-                            ExchangeTrustState.REPLACEMENT_ARMED ->
-                                Button(onClick = vm::importInspected, enabled = !busy) { Text("Replace key & import") }
-                            ExchangeTrustState.FIRST_CONTACT ->
-                                Button(onClick = vm::importInspected, enabled = !busy) { Text("Trust & import") }
-                            else -> Button(onClick = vm::importInspected, enabled = !busy) { Text("Import missing rows") }
+                            preview.otherProfile ->
+                                Button(onClick = { vm.importInspected(asMine = true) }, enabled = !busy) { Text("It's mine, add it") }
+                            preview.trustState == ExchangeTrustState.REPLACEMENT_ARMED ->
+                                Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Replace key & import") }
+                            preview.trustState == ExchangeTrustState.FIRST_CONTACT ->
+                                Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Trust & import") }
+                            else -> Button(onClick = { vm.importInspected() }, enabled = !busy) { Text("Import missing rows") }
                         }
                         OutlinedButton(onClick = vm::cancelImport, enabled = !busy) { Text("Cancel") }
                     }
@@ -355,11 +361,27 @@ private fun ProvenanceRow(
     }
 }
 
+private fun groupTitle(group: HealthGroup): String =
+    when (group) {
+        HealthGroup.CHECKINS -> "Check-ins"
+        HealthGroup.BODY -> "Injuries, pain and physio"
+        HealthGroup.MEDICATION -> "Medication"
+        HealthGroup.DOCUMENTS -> "Documents"
+    }
+
+private fun groupDetail(group: HealthGroup): String =
+    when (group) {
+        HealthGroup.CHECKINS -> "Energy, sleep, soreness and effort, with your notes"
+        HealthGroup.BODY -> "With your notes"
+        HealthGroup.MEDICATION -> "Names, doses and days"
+        HealthGroup.DOCUMENTS -> "The photos and PDFs themselves. Anyone with the file can open them"
+    }
+
 private fun reasonText(reason: WithheldReason): String =
     when (reason) {
         WithheldReason.PRIVATE_ALWAYS_EXCLUDED -> "private — never leaves this device"
-        WithheldReason.MEDICAL_NEEDS_GRANT -> "medical — grant it above to include"
-        WithheldReason.NOT_IN_TIER -> "not included in this tier"
+        WithheldReason.MEDICAL_NEEDS_GRANT -> "health — switch it on above to include"
+        WithheldReason.NOT_IN_TIER -> "health — not in a training-only export"
         WithheldReason.UNKNOWN_TABLE -> "unrecognised table"
     }
 

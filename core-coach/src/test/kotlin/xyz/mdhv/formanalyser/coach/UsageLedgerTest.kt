@@ -9,10 +9,10 @@ class UsageLedgerTest {
     @Test
     fun `record folds usage into a running total keyed by model id`() {
         val ledger = UsageLedger(sinceEpochMs = 1000)
-            .record("claude-sonnet-5", UsageSnapshot(inputTokens = 100, outputTokens = 50))
-            .record("claude-sonnet-5", UsageSnapshot(inputTokens = 200, outputTokens = 25))
+            .record("claude-sonnet-5-6", UsageSnapshot(inputTokens = 100, outputTokens = 50))
+            .record("claude-sonnet-5-6", UsageSnapshot(inputTokens = 200, outputTokens = 25))
 
-        val totals = ledger.byModelId.getValue("claude-sonnet-5")
+        val totals = ledger.byModelId.getValue("claude-sonnet-5-6")
         assertEquals(2, totals.asks)
         assertEquals(300, totals.inputTokens)
         assertEquals(75, totals.outputTokens)
@@ -21,21 +21,21 @@ class UsageLedgerTest {
     @Test
     fun `different models accumulate independently`() {
         val ledger = UsageLedger(sinceEpochMs = 0)
-            .record("claude-sonnet-5", UsageSnapshot(10, 10))
-            .record("gpt-5", UsageSnapshot(20, 20))
+            .record("claude-sonnet-5-6", UsageSnapshot(10, 10))
+            .record("gpt-6-luna", UsageSnapshot(20, 20))
 
-        assertEquals(1, ledger.byModelId.getValue("claude-sonnet-5").asks)
-        assertEquals(1, ledger.byModelId.getValue("gpt-5").asks)
+        assertEquals(1, ledger.byModelId.getValue("claude-sonnet-5-6").asks)
+        assertEquals(1, ledger.byModelId.getValue("gpt-6-luna").asks)
         assertEquals(2, ledger.byModelId.size)
     }
 
     @Test
     fun `an ask with unknown token counts increments asks without corrupting token totals`() {
         val ledger = UsageLedger(sinceEpochMs = 0)
-            .record("claude-sonnet-5", UsageSnapshot(inputTokens = 100, outputTokens = 40))
-            .record("claude-sonnet-5", UsageSnapshot(inputTokens = null, outputTokens = null))
+            .record("claude-sonnet-5-6", UsageSnapshot(inputTokens = 100, outputTokens = 40))
+            .record("claude-sonnet-5-6", UsageSnapshot(inputTokens = null, outputTokens = null))
 
-        val totals = ledger.byModelId.getValue("claude-sonnet-5")
+        val totals = ledger.byModelId.getValue("claude-sonnet-5-6")
         assertEquals(2, totals.asks, "the unknown-usage ask still counts")
         assertEquals(100, totals.inputTokens, "unknown tokens must not add a fabricated amount")
         assertEquals(40, totals.outputTokens)
@@ -43,7 +43,7 @@ class UsageLedgerTest {
 
     @Test
     fun `startingNow resets sinceEpochMs and discards prior totals`() {
-        val old = UsageLedger(sinceEpochMs = 1000).record("claude-sonnet-5", UsageSnapshot(10, 10))
+        val old = UsageLedger(sinceEpochMs = 1000).record("claude-sonnet-5-6", UsageSnapshot(10, 10))
         val fresh = UsageLedger.startingNow(nowEpochMs = 5000)
         assertEquals(5000, fresh.sinceEpochMs)
         assertTrue(fresh.byModelId.isEmpty())
@@ -53,16 +53,25 @@ class UsageLedgerTest {
 
     @Test
     fun `aggregate reports unpriced asks rather than silently omitting them`() {
-        // claude-sonnet-5 is in ModelPricing.unpriced today (no citable rate) -- its tokens must show
+        // gemini-3.5-flash-lite is in ModelPricing.unpriced today (no citable rate) -- its tokens must show
         // up as unpricedAsks, never vanish from the total.
         val ledger = UsageLedger(sinceEpochMs = 0)
-            .record("claude-sonnet-5", UsageSnapshot(100, 50))
-            .record("claude-sonnet-5", UsageSnapshot(100, 50))
-            .record("claude-sonnet-5", UsageSnapshot(100, 50))
+            .record("gemini-3.5-flash-lite", UsageSnapshot(100, 50))
+            .record("gemini-3.5-flash-lite", UsageSnapshot(100, 50))
+            .record("gemini-3.5-flash-lite", UsageSnapshot(100, 50))
 
         val aggregate = ledger.aggregate()
         assertEquals(3, aggregate.unpricedAsks)
         assertEquals(0.0, aggregate.knownUsd, 1e-9)
+    }
+
+    @Test
+    fun `aggregate adds up what a priced model cost`() {
+        val aggregate = UsageLedger(sinceEpochMs = 0)
+            .record("claude-sonnet-5-6", UsageSnapshot(1_000_000, 100_000))
+            .aggregate()
+        assertEquals(0, aggregate.unpricedAsks)
+        assertEquals(3.0, aggregate.knownUsd, 1e-9)
     }
 
     @Test

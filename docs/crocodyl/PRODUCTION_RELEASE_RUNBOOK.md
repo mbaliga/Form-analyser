@@ -14,6 +14,11 @@ python3 tools/shared/verify_shared_checkout.py /path/to/Shared-Libraries-asoc
 
 Production builds remain self-contained and do not silently consume an unpinned shared checkout.
 
+The steps only the owner can do, with the exact commands, are in
+[`OWNER_RELEASE_STEPS.md`](OWNER_RELEASE_STEPS.md). The `release-candidate` workflow builds the
+variant that ships on every pull request, runs the preflight and the on-device tests on it (Android 8
+and 16), and keeps an APK signed with the public test key for trying on a phone.
+
 ## Before triggering CI
 
 Dependency changes are also checked on pull requests by the pinned Dependency Review workflow.
@@ -121,7 +126,7 @@ into `AllowedAPKSigningKeys` in the F-Droid recipe (quoted, lowercase, no colons
 channels and strategy but stays `unresolved` until the owner records the approval reference and the
 verification evidence.
 
-**Version source.** `app-android/version.properties` holds `versionCode` and `versionName`, because
+**Version source.** (Set to `0.7.0` since 2026-12-23, ready for the release commit.) `app-android/version.properties` holds `versionCode` and `versionName`, because
 F-Droid builds the tag without the workflow's `-PcrocodylVersionName/-PcrocodylVersionCode`
 overrides. Between releases it carries a `-dev` name. The release commit sets it to the release,
 for example `versionName=0.7.0` and `versionCode=700`, and the release is tagged `v<versionName>`

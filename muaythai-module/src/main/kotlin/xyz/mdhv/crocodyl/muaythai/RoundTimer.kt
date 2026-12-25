@@ -120,7 +120,7 @@ data class RoundTimer(
                 else -> 0
             }
             if (workS < MIN_ROUND_S) null
-            else RoundRecord(focus(r).id, workS, if (r < moment.round) plan.restS else 0, techniques(r).map { it.id })
+            else RoundRecord(focus(r).id, workS, if (r < moment.round) plan.restS else 0, techniques(r).map { it.id }, plan.workS)
         }
     }
 

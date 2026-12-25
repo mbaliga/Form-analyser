@@ -40,12 +40,12 @@ class ModelRegistryTest {
 
     @Test
     fun `expected current-generation entries are present`() {
-        val opus = ModelRegistry.byId("claude-opus-4-8")
+        val opus = ModelRegistry.byId("claude-opus-5-5")
         assertNotNull(opus)
         assertEquals(Provider.ANTHROPIC, opus.provider)
         assertEquals(ModelKind.CLOUD, opus.kind)
 
-        for (id in listOf("claude-sonnet-5", "claude-haiku-4-5", "claude-fable-5")) {
+        for (id in listOf("claude-sonnet-5-6", "claude-haiku-5-5")) {
             assertEquals(Provider.ANTHROPIC, ModelRegistry.byId(id)?.provider, "missing $id")
         }
         assertTrue(ModelRegistry.byProvider(Provider.OPENAI).size >= 2)

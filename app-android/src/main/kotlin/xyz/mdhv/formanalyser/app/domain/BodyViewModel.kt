@@ -49,6 +49,10 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         MutableStateFlow<Map<String, List<PhysioExerciseEntity>>>(emptyMap())
     val planExercises: StateFlow<Map<String, List<PhysioExerciseEntity>>> = _planExercises
 
+    /** The newest session of each plan, so one saved by mistake can be taken back. */
+    private val _lastPhysio = MutableStateFlow<Map<String, PhysioSessionEntity>>(emptyMap())
+    val lastPhysio: StateFlow<Map<String, PhysioSessionEntity>> = _lastPhysio
+
     private val _documents = MutableStateFlow<List<DocumentEntity>>(emptyList())
     val documents: StateFlow<List<DocumentEntity>> = _documents
 
@@ -88,6 +92,8 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                 val plans = repo.body.allPlans(athlete.id)
                 _plans.value = plans
                 _planExercises.value = plans.associate { it.id to repo.body.exercisesFor(it.id) }
+                _lastPhysio.value =
+                    plans.mapNotNull { p -> repo.body.physioSessionsFor(p.id).firstOrNull()?.let { p.id to it } }.toMap()
                 _documents.value = repo.body.documents(athlete.id)
             }
         }
@@ -158,6 +164,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         mechanism: String,
         status: String,
         notes: String?,
+        since: LocalDate,
     ) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
@@ -166,7 +173,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     InjuryEntity(
                         id = existing?.id ?: UUID.randomUUID().toString(),
                         athleteId = athlete.id,
-                        onset = existing?.onset ?: LocalDate.now().toString(),
+                        onset = since.toString(),
                         regionsJson = JsonLists.encode(regions),
                         severity = severity,
                         mechanism = mechanism,
@@ -194,15 +201,17 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
             withContext(Dispatchers.IO) {
                 val planId = existing?.id ?: UUID.randomUUID().toString()
+                val plan = PhysioPlanEntity(
+                    id = planId,
+                    athleteId = athlete.id,
+                    title = title.ifBlank { "Physio plan" },
+                    targetRegionsJson = JsonLists.encode(regions),
+                    scheduleJson = JsonLists.encode(schedule),
+                    startDate = existing?.startDate ?: LocalDate.now().toString(),
+                )
                 repo.body.upsertPlan(
-                    PhysioPlanEntity(
-                        id = planId,
-                        athleteId = athlete.id,
-                        title = title.ifBlank { "Physio plan" },
-                        targetRegionsJson = JsonLists.encode(regions),
-                        scheduleJson = JsonLists.encode(schedule),
-                        startDate = existing?.startDate ?: LocalDate.now().toString(),
-                    )
+                    if (existing == null) plan
+                    else plan.copy(endDate = existing.endDate, source = existing.source, notes = existing.notes)
                 )
                 repo.body.clearExercises(planId)
                 exercises
@@ -220,6 +229,20 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
             }
+            load()
+        }
+    }
+
+    fun endPlan(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.body.endPlan(id, LocalDate.now().minusDays(1).toString()) }
+            load()
+        }
+    }
+
+    fun deletePhysioSession(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.body.deletePhysioSession(id) }
             load()
         }
     }

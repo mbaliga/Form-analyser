@@ -1,6 +1,7 @@
 package xyz.mdhv.formanalyser.app.domain
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
@@ -8,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xyz.mdhv.crocodyl.engine.fatigue.FatigueTrajectory
@@ -31,8 +33,36 @@ data class PreCheckinData(
     val note: String? = null,
 )
 
-/** Pending post-check-in state after a capture stops (drives the post sheet). */
+/** An end filmed within this time of the start belongs to the same session. */
+private const val SAME_SESSION_MS = 12 * 3_600_000L
+
+/** One recording. An end takes a few minutes. */
+private const val MAX_RECORDING_MS = 20 * 60_000L
+
+/** What the session holds so far, for the closing sheet to confirm or correct. */
 data class PostPending(val durationAutoS: Int, val detectedArrows: Int)
+
+/** One line after each recording: what was kept, or why nothing was. */
+internal fun captureNotice(
+    bodySeen: Boolean,
+    shots: Int,
+    interrupted: Boolean,
+    canRead: Boolean = true,
+    full: Boolean = false,
+): String {
+    val result = when {
+        !canRead -> "This phone can't read your form, so only the video was kept."
+        !bodySeen -> "No body was seen, so nothing was measured."
+        shots == 0 -> "No shots were found."
+        shots == 1 -> "1 shot found."
+        else -> "$shots shots found."
+    }
+    return when {
+        interrupted -> "Recording stopped because the camera left the screen. $result"
+        full -> "Recording stopped at 20 minutes, the longest one end can be. $result"
+        else -> result
+    }
+}
 
 /** A captured shot as the UI sees it: features + outcome + how far it deviates from baseline. */
 data class ShotView(
@@ -48,7 +78,7 @@ data class ShotView(
     val captureMediaId: String?,
 )
 
-data class ActiveCapture(val id: String, val poseStartedAtMs: Long)
+data class ActiveCapture(val id: String)
 
 data class BaselineInfo(val ready: Boolean, val repCount: Long) {
     val needed: Long
@@ -104,12 +134,60 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val captureMedia: StateFlow<List<CaptureMediaEntity>> = _captureMedia
     private val _activeCapture = MutableStateFlow<ActiveCapture?>(null)
     val activeCapture: StateFlow<ActiveCapture?> = _activeCapture
+    /** Whether this session is filmed from the last spot. Null when there is nothing to choose. */
+    private val _sameCameraSpot = MutableStateFlow<Boolean?>(null)
+    val sameCameraSpot: StateFlow<Boolean?> = _sameCameraSpot
+
+    fun setSameCameraSpot(same: Boolean) {
+        if (_sameCameraSpot.value != null) _sameCameraSpot.value = same
+    }
+
+    /** The open session's spot as noted down: true for a new one. Null when there is nothing to put right. */
+    private val _newCameraSpot = MutableStateFlow<Boolean?>(null)
+    val newCameraSpot: StateFlow<Boolean?> = _newCameraSpot
+
+    /** Whether the open session is recent enough for another end to belong to it. */
+    private val _canFilmMore = MutableStateFlow(false)
+    val canFilmMore: StateFlow<Boolean> = _canFilmMore
+
+    /** The last session, while it is recent enough to go on with. */
+    private val _unfinished = MutableStateFlow<SessionEntity?>(null)
+    val unfinished: StateFlow<SessionEntity?> = _unfinished
+
+    /** Counts recordings that ended at the longest length, with the archer still at the shooting line. */
+    private val _stoppedByItself = MutableStateFlow(0)
+    val stoppedByItself: StateFlow<Int> = _stoppedByItself
+
+    fun lookForUnfinished() {
+        viewModelScope.launch {
+            _unfinished.value = withContext(Dispatchers.IO) {
+                repo.currentAthlete()?.let { repo.recentSessions(it.id, 1).firstOrNull() }?.takeIf { it.goesOn() }
+            }
+        }
+    }
+
+    private fun SessionEntity.goesOn() = System.currentTimeMillis() - startedAtEpochMs in 0..SAME_SESSION_MS
+
+    fun correctCameraSpot(new: Boolean) {
+        val sid = currentSessionId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.sessionById(sid)?.let { repo.setCameraSpot(it, new) } }
+            refresh()
+        }
+    }
+
+    private val _captureNotice = MutableStateFlow<String?>(null)
+    val captureNotice: StateFlow<String?> = _captureNotice
+    /** When each capture's first measured frame arrived, which is what its shot times count from. */
+    private val poseStarts = mutableMapOf<String, Long>()
+    private var spotNoted = true
     private var currentSessionId: String? = null
     private var currentHandednessOverride: Handedness? = null
 
     init {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                repo.deleteUnlistedClips(java.io.File(app.filesDir, "captures"))
                 val days = prefs.rawVideoRetentionDays.first()
                 if (days > 0) {
                     repo.purgeCaptureMediaOlderThan(
@@ -123,14 +201,26 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 }
             _athleteName.value = a.displayName
             _athleteHandedness.value = Handedness.fromStorage(a.handedness)
+            aimLiveAngle(_athleteHandedness.value)
             _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
         }
+    }
+
+    /** Reads the live angle from the arm that saved shots of this session use. */
+    private fun aimLiveAngle(athlete: Handedness) {
+        recorder.handedness =
+            when (EffectiveHandedness.resolve(athlete, currentHandednessOverride)) {
+                Handedness.RH -> xyz.mdhv.formanalyser.archery.pose.Handedness.RIGHT
+                Handedness.LH -> xyz.mdhv.formanalyser.archery.pose.Handedness.LEFT
+            }
     }
 
     fun refreshActiveRig() {
         viewModelScope.launch {
             val a = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
             _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
+            // It may have been changed in Settings since this screen was last open.
+            _athleteHandedness.value = Handedness.fromStorage(a.handedness)
         }
     }
 
@@ -154,6 +244,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         _sessionStarting.value = true
         _sessionStartError.value = null
         _sessionStartWarning.value = null
+        _captureNotice.value = null
         viewModelScope.launch {
             var createdSessionId: String? = null
             var createdSessionStartedAt: Long? = null
@@ -168,6 +259,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         }
                 val rig = withContext(Dispatchers.IO) { repo.activeRig(athlete.id) }
                 _activeRig.value = rig
+                aimLiveAngle(Handedness.fromStorage(athlete.handedness))
                 val poundage =
                     rig?.let { Tuning.effectivePoundage(it, athlete.drawLengthMm)?.lbs } ?: 0.0
                 val sid = UUID.randomUUID().toString()
@@ -208,6 +300,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 currentSessionId = sid
+                // A new spot unless told otherwise: a wrong "same" would show as changed form.
+                _sameCameraSpot.value =
+                    if (withContext(Dispatchers.IO) { repo.hasCameraSpot() }) false else null
+                spotNoted = false
                 createdSessionId = sid
                 createdSessionStartedAt = startedAtMs
                 createdSessionRigId = rig?.id
@@ -254,12 +350,29 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /** Reopen an existing session (e.g. from Home's recent list) into Review. */
     fun openSession(sessionId: String) {
         currentSessionId = sessionId
+        spotNoted = true
+        _sameCameraSpot.value = null
         currentHandednessOverride = null
         _sessionStarting.value = false
         _sessionStartError.value = null
         _sessionStartWarning.value = null
         _sessionActive.value = true
-        viewModelScope.launch { refresh() }
+        _captureNotice.value = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                // Filming more into this session has to use the hand it was started with.
+                currentHandednessOverride =
+                    repo.sessionById(sessionId)?.handednessOverride?.let(Handedness::fromStorage)
+                repo.currentAthlete()?.let { aimLiveAngle(Handedness.fromStorage(it.handedness)) }
+                // Left before anything was filmed: where the camera stands is still to be said.
+                val nothingFilmed = repo.sessionById(sessionId)?.durationS == null && repo.shotCount(sessionId) == 0
+                if (nothingFilmed && currentSessionId == sessionId) {
+                    spotNoted = false
+                    _sameCameraSpot.value = if (repo.hasCameraSpot()) false else null
+                }
+            }
+            refresh()
+        }
     }
 
     private val _deletionPreview = MutableStateFlow<String?>(null)
@@ -299,20 +412,59 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startRecording() {
-        if (!recorder.isAvailable || _isRecording.value) return
-        _activeCapture.value = ActiveCapture(UUID.randomUUID().toString(), System.currentTimeMillis())
+    /** [keepsVideo] lets a phone without the pose library film too: there is then a video, and no shots. */
+    private var recordingSinceMs = 0L
+
+    fun startRecording(keepsVideo: Boolean = false) {
+        if (!(recorder.isAvailable || keepsVideo) || _isRecording.value) return
+        _activeCapture.value = ActiveCapture(UUID.randomUUID().toString())
+        _captureNotice.value = null
+        noteCameraSpot()
         recorder.start()
+        recordingSinceMs = SystemClock.elapsedRealtime()
         _isRecording.value = true
+        // Left running, it would fill the phone's memory and lose everything in it.
+        val capture = _activeCapture.value?.id
+        viewModelScope.launch {
+            delay(MAX_RECORDING_MS)
+            if (_isRecording.value && _activeCapture.value?.id == capture) stopRecordingAndAnalyze(full = true)
+        }
     }
 
-    /** Stop capture, segment the window into shots, persist them, and refresh the analysis. */
-    fun stopRecordingAndAnalyze() {
+    /** The first recording settles where the camera is for the whole session. */
+    private fun noteCameraSpot() {
+        val sid = currentSessionId ?: return
+        if (spotNoted) return
+        spotNoted = true
+        val same = _sameCameraSpot.value == true
+        _sameCameraSpot.value = null
+        if (!same) viewModelScope.launch(Dispatchers.IO) { repo.sessionById(sid)?.let { repo.startCameraSpot(it) } }
+    }
+
+    /**
+     * Stop capture, segment the window into shots, persist them, and refresh the analysis. The end's
+     * time is added to the session, which stays open for the next end until [askHowItWent].
+     * [interrupted] is for a recording that the athlete didn't stop themselves.
+     */
+    fun stopRecordingAndAnalyze(interrupted: Boolean = false, full: Boolean = false) {
         if (!_isRecording.value) return
         _isRecording.value = false
+        if (full) _stoppedByItself.value++
         val window = recorder.stop()
+        val captureId = _activeCapture.value?.id
+        recorder.firstFrameAtMs?.let { at -> captureId?.let { poseStarts[it] = at } }
         val sid = currentSessionId ?: return
-        if (window == null) return
+        if (window == null) {
+            _captureNotice.value =
+                captureNotice(bodySeen = false, shots = 0, interrupted = interrupted, canRead = recorder.isAvailable, full = full)
+            // Nothing was measured, but the time was still spent. A few seconds is a mistaken tap.
+            val seconds = ((SystemClock.elapsedRealtime() - recordingSinceMs) / 1000).toInt()
+            if (seconds >= 10) viewModelScope.launch {
+                withContext(Dispatchers.IO) { repo.addEnd(sid, seconds, 0) }
+                refresh()
+            }
+            return
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val athlete = repo.currentAthlete() ?: return@withContext
@@ -325,8 +477,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 val normalized = HandednessNormalizer.normalize(window, handed)
                 val analysis = ArcheryAnalyzer.analyzeWithSpans(normalized)
-                val captureId = _activeCapture.value?.id
-                val offset = repo.shotsOnce(sid).size
+                val offset = repo.shotsOnce(sid).maxOfOrNull { it.indexInSession + 1 } ?: 0
                 repo.saveShots(
                     analysis.features.mapIndexed { i, f ->
                         val span = analysis.spans.getOrNull(i)
@@ -344,9 +495,11 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 )
-                // Idle-trimmed auto duration (Phase 2 §A4) → drives the post-check-in sheet.
+                // Idle-trimmed (Phase 2 §A4), and added to the ends filmed before this one.
                 val duration = DurationModel.auto(analysis.spans, analysis.recordingSeconds)
-                _postPending.value = PostPending(duration.seconds.toInt(), repo.shotsOnce(sid).size)
+                repo.addEnd(sid, duration.seconds.toInt(), analysis.features.size)
+                _captureNotice.value =
+                    captureNotice(bodySeen = true, shots = analysis.features.size, interrupted = interrupted, full = full)
             }
             refresh()
         }
@@ -355,13 +508,14 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /** Attach CameraX's finalized file to the active session and preserve both clock origins. */
     fun attachRawVideo(
         captureId: String,
-        poseStartedAtMs: Long,
         path: String,
         videoStartedAtMs: Long,
         durationMs: Long,
         sizeBytes: Long,
     ) {
         val sid = currentSessionId ?: return
+        // With no body seen there are no shots to line up with, so any start will do.
+        val poseStartedAtMs = poseStarts.remove(captureId) ?: videoStartedAtMs
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 repo.saveCaptureMedia(
@@ -392,6 +546,18 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Open the closing sheet, filled in with every end filmed so far. */
+    fun askHowItWent() {
+        val sid = currentSessionId ?: return
+        if (_isRecording.value) return
+        viewModelScope.launch {
+            _postPending.value = withContext(Dispatchers.IO) {
+                val session = repo.sessionById(sid)
+                PostPending(session?.durationS ?: 0, session?.arrowsActual ?: repo.shotCount(sid))
+            }
+        }
+    }
+
     /** Save the post-check-in and close out the session row (duration + arrow reconciliation). */
     fun savePostCheckin(rpe: Double?, feel: Int?, durationOverrideS: Int?, arrowsActual: Int?) {
         val sid = currentSessionId ?: return
@@ -400,50 +566,53 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 val a = repo.currentAthlete() ?: return@withContext
                 val cid = UUID.randomUUID().toString()
+                // Closed before: what isn't answered again stays, and the new answers replace the old ones.
+                val session = repo.sessionById(sid)
+                val before = session?.postCheckinId?.let { repo.wellness.checkinById(it) }?.takeIf { it.deletedAt == null }
                 repo.wellness.insertCheckin(
                     CheckinEntity(
                         cid,
                         a.id,
-                        System.currentTimeMillis(),
+                        // Said days later, it is still about that day.
+                        before?.ts ?: System.currentTimeMillis().let { now ->
+                            session?.takeIf { now - it.startedAtEpochMs > 12 * 3_600_000L }
+                                ?.let { it.startedAtEpochMs + (it.durationS ?: 0) * 1000L } ?: now
+                        },
                         "POST",
                         false,
-                        rpe = rpe,
-                        feel = feel,
+                        rpe = rpe ?: before?.rpe,
+                        feel = feel ?: before?.feel,
                     )
                 )
-                val auto = pending?.durationAutoS
                 repo.finishSession(
                     sid,
                     cid,
-                    auto,
-                    durationOverrideS ?: auto,
+                    durationOverrideS ?: pending?.durationAutoS,
                     arrowsActual ?: pending?.detectedArrows,
                 )
+                before?.let { repo.wellness.retractCheckin(it.id, System.currentTimeMillis()) }
             }
             _postPending.value = null
         }
     }
 
-    /** Skip the post sheet: still persist auto duration + detected arrows, no checkin row. */
+    /** Skip the closing sheet. Each end was already added when it was filmed. */
     fun skipPostCheckin() {
-        val sid = currentSessionId ?: return
-        val p =
-            _postPending.value
-                ?: run {
-                    _postPending.value = null
-                    return
-                }
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                repo.finishSession(sid, null, p.durationAutoS, p.durationAutoS, p.detectedArrows)
-            }
-            _postPending.value = null
-        }
+        _postPending.value = null
     }
 
     fun setScore(shotId: String, score: Double?) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.setScore(shotId, score) }
+            refresh()
+        }
+    }
+
+    /** What was read as a shot and wasn't leaves the session's figures. */
+    fun removeShot(shotId: String) {
+        val sid = currentSessionId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.removeShot(sid, shotId) }
             refresh()
         }
     }
@@ -462,8 +631,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 val a = repo.currentAthlete() ?: return@withContext null
                 val entities = repo.shotsOnce(sid)
+                val session = repo.sessionById(sid)
                 val baselineFeatures =
-                    repo.baselineShots(a.id).map {
+                    session?.let { repo.baselineShots(it) }.orEmpty().map {
                         ArcheryAnalyzer.featuresFromJson(it.featuresJson)
                     }
                 val model = ArcheryAnalyzer.buildBaseline(baselineFeatures)
@@ -477,7 +647,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                             f,
                             e.score,
                             dev?.stability,
-                            dev?.topDeviation?.key,
+                            if (dev == null) null else ArcheryAnalyzer.standout(model, f),
                             e.isBaseline,
                             e.drawStartS,
                             e.releaseS,
@@ -489,12 +659,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     BaselineInfo(model.isReady(), model.repCount),
                     ArcheryAnalyzer.fatigue(views.sortedBy { it.index }.map { it.features }),
                     ArcheryAnalyzer.correlations(repo.scoredReps(a.id)),
+                    session?.goesOn() == true,
+                    session?.takeIf { entities.isNotEmpty() }?.let { repo.startsCameraSpot(it) },
                 )
             } ?: return
         _shots.value = c.shots
         _baseline.value = c.baseline
         _fatigue.value = c.fatigue
         _correlations.value = c.correlations
+        _canFilmMore.value = c.canFilmMore
+        _newCameraSpot.value = c.newCameraSpot
         _captureMedia.value = currentSessionId?.let { withContext(Dispatchers.IO) { repo.captureMedia(it) } }.orEmpty()
     }
 
@@ -503,6 +677,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val baseline: BaselineInfo,
         val fatigue: FatigueTrajectory?,
         val correlations: List<FeatureScoreRelation>,
+        val canFilmMore: Boolean,
+        val newCameraSpot: Boolean?,
     )
 
     override fun onCleared() {

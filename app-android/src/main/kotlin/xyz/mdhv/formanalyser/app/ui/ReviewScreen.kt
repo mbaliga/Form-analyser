@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import xyz.mdhv.formanalyser.app.sport.Choices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.VideoView
 import java.io.File
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import xyz.mdhv.crocodyl.engine.sport.FeatureScoreRelation
 import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.domain.ShotView
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.components.Scatter
 import xyz.mdhv.formanalyser.app.ui.components.TrendLine
 import xyz.mdhv.formanalyser.app.ui.components.featureLabel
@@ -45,23 +51,42 @@ import xyz.mdhv.formanalyser.app.ui.components.ImprovementAreas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
 
+private class ReplayRequest(val ms: Long)
+
+/** Where the player is in the list: after the title, the baseline line, the caution, correcting and what to work on. */
+private const val PLAYER_ITEM = 5
+
 @Composable
-fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
+fun ReviewScreen(vm: SessionViewModel, onFilmMore: () -> Unit, onDeleted: () -> Unit) {
+    val canFilmMore by vm.canFilmMore.collectAsState()
+    val newSpot by vm.newCameraSpot.collectAsState()
     val shots by vm.shots.collectAsState()
     val baseline by vm.baseline.collectAsState()
     val fatigue by vm.fatigue.collectAsState()
     val correlations by vm.correlations.collectAsState()
     val preview by vm.deletionPreview.collectAsState()
     val media by vm.captureMedia.collectAsState()
+    val postPending by vm.postPending.collectAsState()
+    postPending?.let { pending ->
+        PostCheckinSheet(pending, onSave = vm::savePostCheckin, onSkip = vm::skipPostCheckin)
+    }
     var player by remember { mutableStateOf<VideoView?>(null) }
     var selectedMediaId by remember { mutableStateOf<String?>(null) }
-    var seekRequestMs by remember { mutableStateOf<Long?>(null) }
+    // A new object each time, so pressing Replay on the same shot again replays it again.
+    var replay by remember { mutableStateOf<ReplayRequest?>(null) }
+    val list = rememberLazyListState()
     val selectedMedia = media.firstOrNull { it.id == selectedMediaId } ?: media.firstOrNull()
-    LaunchedEffect(seekRequestMs) {
-        seekRequestMs?.let { ms -> player?.seekTo(ms.toInt().coerceAtLeast(0)); player?.start() }
+    LaunchedEffect(replay) {
+        val request = replay ?: return@LaunchedEffect
+        // The player sits above the shots and only exists while it is on screen.
+        list.animateScrollToItem(PLAYER_ITEM)
+        val view = snapshotFlow { player }.filterNotNull().first()
+        view.seekTo(request.ms.toInt().coerceAtLeast(0))
+        view.start()
     }
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -75,17 +100,46 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
         item {
             val msg =
                 if (baseline.ready) "Baseline ready (${baseline.repCount} shots)"
-                else "Building baseline — mark ${baseline.needed} more good shot(s)"
-            Text(msg, color = if (baseline.ready) Hyle.RadiumGreen else Hyle.OnSurfaceDim)
+                else if (baseline.needed == 1L) "Mark one more good shot for a baseline"
+                else "Mark ${baseline.needed} more good shots for a baseline"
+            Label(
+                msg,
+                "Angles come from one camera beside you, so they are estimates: good for spotting a change, not for " +
+                    "measuring a joint. The baseline only uses shots filmed from this camera spot.",
+            )
+            newSpot?.let { new ->
+                Label("Camera spot for this session", "Shots are only compared with a baseline filmed from the same spot, height and distance.")
+                Choices(listOf(true, false), new, { if (it) "New" else "Same as before" }, onSelect = vm::correctCameraSpot)
+            }
+        }
+
+        item {
+            if (canFilmMore) TextButton(onClick = onFilmMore) { Text("Film another end  >") }
+            TextButton(onClick = vm::askHowItWent) { Text("Correct time, arrows and effort  >") }
+        }
+
+        item {
+            Text(
+                "Finding shots in a film is new and still being tested, so some can be missed or counted twice.",
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         item { ImprovementAreas(shots) }
 
         selectedMedia?.takeIf { File(it.path).exists() }?.let { capture ->
             item {
-                SectionCard("Phase-aligned replay") {
+                SectionCard("Replay") {
                     AndroidView(
-                        factory = { context -> VideoView(context).also { player = it } },
+                        factory = { context ->
+                            VideoView(context).also { view ->
+                                view.contentDescription = "Video of this end. Tap to play or pause."
+                                view.setOnClickListener { if (view.isPlaying) view.pause() else view.start() }
+                                player = view
+                            }
+                        },
+                        onRelease = { player = null },
                         update = { view ->
                             if (view.tag != capture.path) {
                                 view.tag = capture.path
@@ -98,7 +152,7 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                         "${capture.durationMs / 1000}s · ${capture.sizeBytes / (1024 * 1024).coerceAtLeast(1)} MB · private on this device",
                         color = Hyle.OnSurfaceDim,
                     )
-                    TextButton(onClick = { vm.deleteRawVideo(capture.id) }) { Text("Delete raw video", color = Hyle.Danger) }
+                    DeleteWithQuestion("this video", label = "Delete raw video") { vm.deleteRawVideo(capture.id) }
                 }
             }
         }
@@ -139,8 +193,19 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
 
         if (correlations.isNotEmpty()) {
             item {
-                SectionCard("Signal → score") {
-                    correlations.take(5).forEach { CorrelationRow(it) }
+                SectionCard("What goes with your scores") {
+                    val links = correlations.filter { it.isTrustworthy() }
+                    if (links.isEmpty()) {
+                        Text("Nothing stands out from chance yet.", color = Hyle.OnSurfaceDim)
+                    } else {
+                        links.take(3).forEach { CorrelationRow(it) }
+                    }
+                    Label(
+                        "How this is worked out",
+                        "Shots are compared with others from the same session. A link is only shown after 20 scored " +
+                            "shots, and when luck would produce one this strong less than once in a hundred times. " +
+                            "It says two things move together, not that one causes the other.",
+                    )
                 }
             }
         }
@@ -154,11 +219,12 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                 shot = shot,
                 onScore = { vm.setScore(shot.id, it) },
                 onBaseline = { vm.toggleBaseline(shot.id, it) },
+                onNotAShot = { vm.removeShot(shot.id) },
                 onReplay = media.firstOrNull { it.id == shot.captureMediaId }?.let { capture ->
                     {
                         selectedMediaId = capture.id
                         val relative = ((shot.drawStartS ?: shot.releaseS ?: 0.0) * 1000).toLong()
-                        seekRequestMs = relative + capture.poseStartedAtMs - capture.videoStartedAtMs
+                        replay = ReplayRequest(relative + capture.poseStartedAtMs - capture.videoStartedAtMs)
                     }
                 },
             )
@@ -203,10 +269,10 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun CorrelationRow(r: FeatureScoreRelation) {
-    val trust = if (r.isTrustworthy()) "" else "  (thin data)"
+    val direction = if (r.r > 0) "higher" else "lower"
     Text(
-        "${featureLabel(r.feature)}: ${fmt(r.pointsPerUnit, 2)} pts/unit · r=${fmt(r.r, 2)} · n=${r.n}$trust",
-        color = if (r.isTrustworthy()) Hyle.OnBackground else Hyle.OnSurfaceDim,
+        "${featureLabel(r.feature)}: a larger reading goes with $direction scores / ${r.n} shots",
+        color = Hyle.OnBackground,
     )
 }
 
@@ -215,6 +281,7 @@ private fun ShotCard(
     shot: ShotView,
     onScore: (Double?) -> Unit,
     onBaseline: (Boolean) -> Unit,
+    onNotAShot: () -> Unit,
     onReplay: (() -> Unit)?,
 ) {
     var scoreText by
@@ -232,13 +299,13 @@ private fun ShotCard(
                     color = Hyle.OnBackground,
                     style = MaterialTheme.typography.titleLarge,
                 )
-                shot.stability?.let { Text("stability ${it.toInt()}", color = Hyle.RadiumGreen) }
+                shot.stability?.let { Text("${it.toInt()} / 100 like your baseline", color = Hyle.RadiumGreen) }
             }
             Text(
                 "bow arm ${fmt(shot.features[FormFeatureExtractor.BOW_ARM_ANGLE], 0)}° · " +
                     "draw elbow ${fmt(shot.features[FormFeatureExtractor.DRAW_ELBOW_ANGLE], 0)}° · " +
-                    "spine ${fmt(shot.features[FormFeatureExtractor.SPINE_LEAN], 1)}° · " +
-                    "shoulders ${fmt(shot.features[FormFeatureExtractor.SHOULDER_TILT], 1)}°",
+                    "spine ${fmt(shot.features[FormFeatureExtractor.SPINE_LEAN], 0)}° · " +
+                    "shoulders ${fmt(shot.features[FormFeatureExtractor.SHOULDER_TILT], 0)}°",
                 color = Hyle.OnSurfaceDim,
             )
             shot.topDeviationFeature?.let {
@@ -259,9 +326,11 @@ private fun ShotCard(
                         val cleaned = raw.filter { it.isDigit() }.take(2)
                         scoreText = cleaned
                         val v = cleaned.toIntOrNull()
-                        onScore(if (v != null && v in 0..10) v.toDouble() else null)
+                        // A number that can't be a score changes nothing.
+                        if (v == null || v <= 10) onScore(v?.toDouble())
                     },
                     label = { Text("Score 0–10") },
+                    isError = (scoreText.toIntOrNull() ?: 0) > 10,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.width(140.dp),
                 )
@@ -270,6 +339,7 @@ private fun ShotCard(
                     Switch(checked = shot.isBaseline, onCheckedChange = onBaseline)
                 }
             }
+            DeleteWithQuestion("shot ${shot.index + 1}", "Its angles and score go too.", label = "Not a shot", onDelete = onNotAShot)
         }
     }
 }

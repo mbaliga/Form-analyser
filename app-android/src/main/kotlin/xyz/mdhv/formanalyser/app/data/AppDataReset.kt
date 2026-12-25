@@ -7,6 +7,7 @@ import java.security.KeyStore
 import kotlinx.coroutines.CancellationException
 import xyz.mdhv.formanalyser.app.ai.AiSettings
 import xyz.mdhv.formanalyser.app.exchange.AndroidKeyProvider
+import xyz.mdhv.formanalyser.app.exchange.ExchangeTrustStore
 
 /**
  * Erases every app-owned athlete-data store for the explicit Settings → Data → Wipe flow.
@@ -21,6 +22,7 @@ internal object AppDataReset {
             "crocodyl_byok_prefs",
             "crocodyl_vault_prefs",
             "crocodyl_db_recovery",
+            ExchangeTrustStore.PREFS_NAME,
         )
     private val keystoreAliases =
         setOf(
@@ -54,8 +56,8 @@ internal object AppDataReset {
             }
         }
         attempt("raw capture video") {
-            // Session videos are app-private but live under the external-files Movies root when it
-            // exists (see CaptureScreen); a wipe that skipped them would leave identifiable footage.
+            // Session videos. Builds before this one kept them under the external-files Movies root;
+            // a wipe that skipped it would leave identifiable footage.
             listOfNotNull(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES), app.filesDir).forEach { root ->
                 val directory = File(root, "captures")
                 check(directory.deleteRecursively() && !directory.exists()) {

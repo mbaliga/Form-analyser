@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,18 +16,23 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import xyz.mdhv.formanalyser.app.domain.PostPending
 import xyz.mdhv.formanalyser.app.domain.PreCheckinData
 import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
+import xyz.mdhv.formanalyser.app.ui.theme.HyleFiveScale
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 import xyz.mdhv.formanalyser.body.BodyFace
@@ -46,6 +52,17 @@ private fun chipLabel(c: SorenessChip): String =
         SorenessChip.CORE -> "Core"
         SorenessChip.LEGS -> "Legs"
     }
+
+/**
+ * Android 8 and 8.1 give focus to the first thing that takes it when a dialog opens. Here that would be a
+ * text field, and the keyboard would cover the sheet's buttons. The sheet itself takes it instead.
+ */
+@Composable
+private fun Modifier.takesFocusFirst(): Modifier {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(first) { first.requestFocus() }
+    return focusRequester(first).focusable()
+}
 
 /** Pre-check-in gate (≤15 s by construction): three dials, soreness, note, Start or Skip. */
 @Composable
@@ -72,33 +89,21 @@ fun PreCheckinSheet(
         title = { Text("Quick check-in") },
         text = {
             Column(
-                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                Modifier.takesFocusFirst().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DialRow("Energy", energy) { energy = it }
-                DialRow("Sleep", sleep) { sleep = it }
-                DialRow("Motivation", motivation) { motivation = it }
+                HyleFiveScale("Energy", energy, "Very low", "Very high") { energy = it }
+                HyleFiveScale("Sleep", sleep, "Very poor", "Very good") { sleep = it }
+                HyleFiveScale("Motivation", motivation, "Very low", "Very high") { motivation = it }
                 Text("Sore anywhere?", color = Hyle.OnSurfaceDim)
                 if (useChips) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        // two rows of chips via simple wrap: split the list
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SorenessChip.entries.chunked(3).forEach { rowChips ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    rowChips.forEach { c ->
-                                        FilterChip(
-                                            selected = c in chips,
-                                            onClick = {
-                                                chips = if (c in chips) chips - c else chips + c
-                                            },
-                                            label = { Text(chipLabel(c)) },
-                                        )
-                                    }
-                                }
-                            }
+                    HyleChipFlow {
+                        SorenessChip.entries.forEach { c ->
+                            FilterChip(
+                                selected = c in chips,
+                                onClick = { chips = if (c in chips) chips - c else chips + c },
+                                label = { Text(chipLabel(c)) },
+                            )
                         }
                     }
                 } else {
@@ -149,16 +154,6 @@ fun PreCheckinSheet(
     )
 }
 
-@Composable
-private fun DialRow(label: String, value: Int?, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Hyle.OnSurfaceDim)
-        HyleSegmented(listOf(1, 2, 3, 4, 5), value ?: 0, { if (it == 0) "·" else "$it" }) {
-            if (it != 0) onSelect(it)
-        }
-    }
-}
-
 private val CR10 =
     mapOf(
         0 to "Rest",
@@ -180,9 +175,8 @@ fun PostCheckinSheet(
 ) {
     var rpe by rememberSaveable { mutableStateOf<Int?>(null) }
     var feel by rememberSaveable { mutableStateOf<Int?>(null) }
-    var durationMin by rememberSaveable {
-        mutableStateOf(((pending.durationAutoS + 30) / 60).toString())
-    }
+    val filmedMin = ((pending.durationAutoS + 30) / 60).toString()
+    var durationMin by rememberSaveable { mutableStateOf(filmedMin) }
     var arrows by rememberSaveable { mutableStateOf(pending.detectedArrows.toString()) }
 
     AlertDialog(
@@ -190,7 +184,7 @@ fun PostCheckinSheet(
         title = { Text("How did it go?") },
         text = {
             Column(
-                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                Modifier.takesFocusFirst().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Effort (RPE)", color = Hyle.OnSurfaceDim)
@@ -199,18 +193,18 @@ fun PostCheckinSheet(
                     rpe?.let { CR10[it] ?: "$it" } ?: "Borg CR10 · 0 rest → 10 maximal",
                     color = Hyle.OnSurfaceDim,
                 )
-                DialRow("Feel", feel) { feel = it }
+                HyleFiveScale("Feel", feel, "Very bad", "Very good") { feel = it }
                 OutlinedTextField(
                     value = durationMin,
                     onValueChange = { durationMin = it.filter(Char::isDigit) },
-                    label = { Text("Duration (min) · auto ${(pending.durationAutoS + 30) / 60}") },
+                    label = { Text("Minutes, all ends") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = arrows,
                     onValueChange = { arrows = it.filter(Char::isDigit) },
-                    label = { Text("Arrows · detected ${pending.detectedArrows}") },
+                    label = { Text("Arrows, all ends") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -222,7 +216,8 @@ fun PostCheckinSheet(
                     onSave(
                         rpe?.toDouble(),
                         feel,
-                        durationMin.toIntOrNull()?.times(60),
+                        // Left alone, the filmed seconds stand instead of being rounded to a minute.
+                        durationMin.toIntOrNull()?.takeIf { durationMin != filmedMin }?.times(60),
                         arrows.toIntOrNull(),
                     )
                 }

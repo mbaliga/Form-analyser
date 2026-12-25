@@ -102,7 +102,7 @@ class ArcNavigationDockTest {
     fun landscapePhoneShowsRail() {
         showDock()
         composeRule.onNodeWithTag("nav-rail").assertExists()
-        composeRule.onNodeWithTag("nav-context-recurve").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav-context").assertDoesNotExist()
         composeRule.onNodeWithTag("nav-tab-calendar").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(listOf("calendar"), selections)
     }
@@ -111,7 +111,7 @@ class ArcNavigationDockTest {
     @Config(qualifiers = "w1600dp-h1000dp")
     fun wideWindowCapsStage() {
         showDock()
-        val stage = composeRule.onNodeWithTag("nav-context-recurve").getUnclippedBoundsInRoot()
+        val stage = composeRule.onNodeWithTag("nav-context").getUnclippedBoundsInRoot()
         assertTrue("stage is ${stage.height} tall, expected at most 166.dp", stage.height <= 166.dp)
         assertTrue("stage is ${stage.width} wide, expected at most 441.dp", stage.width <= 441.dp)
     }
@@ -145,7 +145,7 @@ class ArcNavigationDockTest {
     fun scrubOnAWideWindowStillMapsTheFingerToTheSeatBeneathIt() {
         showDock()
         // The stage is 440 dp wide in a 1580 dp slot: the gesture must be measured against the stage.
-        composeRule.onNodeWithTag("nav-context-recurve").performTouchInput {
+        composeRule.onNodeWithTag("nav-context").performTouchInput {
             fun at(stageX: Float, stageY: Float) = Offset(width * stageX / 400f, height * stageY / 150f)
             down(at(46.8f, 107.4f))
             moveTo(at(200f, 100f))

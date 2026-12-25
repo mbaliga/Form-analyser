@@ -13,10 +13,17 @@ interface WellnessDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSoreness(rows: List<SorenessEntity>)
 
+    /** The newest check-in that answered energy, sleep or soreness, which an after-session one never does. */
     @Query(
-        "SELECT * FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL ORDER BY ts DESC LIMIT 1"
+        "SELECT ts FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL AND skipped = 0 AND " +
+            "(energy IS NOT NULL OR sleep IS NOT NULL OR id IN (SELECT checkinId FROM soreness)) ORDER BY ts DESC LIMIT 1"
     )
-    suspend fun latestCheckin(athleteId: String): CheckinEntity?
+    suspend fun latestAnsweredAt(athleteId: String): Long?
+
+    @Query(
+        "SELECT note FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL AND note IS NOT NULL ORDER BY ts DESC LIMIT 1"
+    )
+    suspend fun latestNote(athleteId: String): String?
 
     @Query(
         "SELECT * FROM checkin WHERE athleteId = :athleteId AND ts >= :fromTs AND deletedAt IS NULL ORDER BY ts ASC"
@@ -73,6 +80,22 @@ interface WellnessDao {
     @Query("SELECT * FROM life_event WHERE endDate IS NULL OR endDate >= :today")
     suspend fun activeLifeEvents(today: String): List<LifeEventEntity>
 
+    @Query("UPDATE life_event SET endDate = :endDate WHERE id = :id")
+    suspend fun endLifeEvent(id: String, endDate: String)
+
+    // Nothing else points at these rows and no trend is built on them, so taking one back removes it.
+    @Query("DELETE FROM life_event WHERE id = :id") suspend fun deleteLifeEvent(id: String)
+
+    @Query("DELETE FROM mood_entry WHERE id = :id") suspend fun deleteMood(id: String)
+
+    @Query("DELETE FROM cycle_entry WHERE id = :id") suspend fun deleteCycle(id: String)
+
+    @Query("DELETE FROM medication_entry WHERE id = :id") suspend fun deleteMedication(id: String)
+
+    @Query("DELETE FROM rest_day WHERE date = :date") suspend fun deleteRestDay(date: String)
+
+    @Query("DELETE FROM event WHERE id = :id") suspend fun deleteEvent(id: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertCycle(c: CycleEntity)
 
     @Query("SELECT * FROM cycle_entry ORDER BY startDate ASC")
@@ -85,12 +108,18 @@ interface WellnessDao {
     @Query("SELECT * FROM medication_entry ORDER BY ts DESC")
     suspend fun allMedications(): List<MedicationEntity>
 
-    @Query("SELECT DISTINCT name FROM medication_entry ORDER BY name")
-    suspend fun medicationNames(): List<String>
+    /** What was actually taken since [fromTs]. An old or skipped dose is not a current medication. */
+    @Query("SELECT DISTINCT name FROM medication_entry WHERE taken = 1 AND ts >= :fromTs ORDER BY name")
+    suspend fun medicationNames(fromTs: Long): List<String>
 
     // --- events ---
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertEvent(e: EventEntity)
 
-    @Query("SELECT * FROM event ORDER BY ts DESC LIMIT :limit")
+    /** When the camera was put somewhere new, oldest first; see [Repository.baselineShots]. */
+    @Query("SELECT ts FROM event WHERE icon = 'camera_spot' ORDER BY ts")
+    suspend fun cameraSpots(): List<Long>
+
+    /** What the calendar shows, so without the camera notes. */
+    @Query("SELECT * FROM event WHERE icon IS NOT 'camera_spot' ORDER BY ts DESC LIMIT :limit")
     suspend fun recentEvents(limit: Int): List<EventEntity>
 }

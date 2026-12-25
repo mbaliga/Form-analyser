@@ -14,18 +14,19 @@ import xyz.mdhv.formanalyser.coach.Provider
 import xyz.mdhv.formanalyser.coach.StreamAssembler
 import xyz.mdhv.formanalyser.coach.StreamDirective
 import xyz.mdhv.formanalyser.coach.StreamSink
-import java.net.URLEncoder
+import xyz.mdhv.formanalyser.coach.isCutShort
 
 /**
  * BYOK Google Gemini (generateContent) client. [apiKey] is read fresh per call; never logged or
- * persisted. The key travels as the `key` query parameter per the Gemini REST contract.
+ * persisted. The key travels in the `x-goog-api-key` header, never in the URL, so it stays out of logs.
  *
- * Endpoint: POST https://generativelanguage.googleapis.com/v1beta/models/{id}:generateContent?key=<key>
+ * Endpoint: POST https://generativelanguage.googleapis.com/v1beta/models/{id}:generateContent
  * Body:     { systemInstruction?, contents: [{role, parts: [{text}]}], generationConfig }
  * Parse:    candidates[0].content.parts[0].text
  */
 class GoogleClient(
     private val apiKey: () -> String?,
+    private val base: String = BASE,
 ) : LlmClient {
 
     override fun supports(model: CoachModel): Boolean = model.provider == Provider.GOOGLE
@@ -51,22 +52,20 @@ class GoogleClient(
             contents = contents,
             generationConfig = GenerationConfig(
                 maxOutputTokens = request.maxTokens,
-                temperature = request.temperature,
             ),
         )
 
-        val url = "$BASE${request.model.id}:generateContent?key=" +
-            URLEncoder.encode(key, Charsets.UTF_8.name())
+        val url = "$base${request.model.id}:generateContent"
 
         val outcome = HttpJson.postJson(
             url = url,
-            headers = emptyMap(),
+            headers = mapOf("x-goog-api-key" to key),
             body = HttpJson.json.encodeToString(GenerateBody.serializer(), payload),
         )
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, outcome.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(outcome.code), errorMessage(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok -> parseSuccess(request, outcome.body)
@@ -100,6 +99,7 @@ class GoogleClient(
                 stopReason = candidate.finishReason,
                 inputTokens = decoded.usageMetadata?.promptTokenCount,
                 outputTokens = decoded.usageMetadata?.totalOutputTokens(),
+                truncated = isCutShort(candidate.finishReason),
             )
         )
     }
@@ -107,7 +107,7 @@ class GoogleClient(
     override fun supportsStreaming(model: CoachModel): Boolean = supports(model)
 
     /**
-     * Streams `POST …/{id}:streamGenerateContent?alt=sse&key=…`. `alt=sse` is **mandatory** — without
+     * Streams `POST …/{id}:streamGenerateContent?alt=sse`. `alt=sse` is **mandatory** — without
      * it Gemini instead streams one top-level JSON *array* (`[{...}, {...}, ...]`), which is not a
      * sequence of Server-Sent Events and would not decode as one here.
      *
@@ -144,12 +144,10 @@ class GoogleClient(
             contents = contents,
             generationConfig = GenerationConfig(
                 maxOutputTokens = request.maxTokens,
-                temperature = request.temperature,
             ),
         )
 
-        val url = "$BASE${request.model.id}:streamGenerateContent?alt=sse&key=" +
-            URLEncoder.encode(key, Charsets.UTF_8.name())
+        val url = "$base${request.model.id}:streamGenerateContent?alt=sse"
 
         val assembler = StreamAssembler(request.model.id, sink)
         var startedDispatched = false
@@ -158,7 +156,7 @@ class GoogleClient(
 
         val outcome = HttpJson.postSse(
             url = url,
-            headers = emptyMap(),
+            headers = mapOf("x-goog-api-key" to key),
             body = HttpJson.json.encodeToString(GenerateBody.serializer(), payload),
         ) { event ->
             val decoded = runCatching {
@@ -192,7 +190,7 @@ class GoogleClient(
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                fail(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error")
+                fail(LlmErrorKind.NETWORK, outcome.reason)
             is HttpJson.HttpOutcome.HttpError ->
                 fail(HttpJson.errorKindFor(outcome.code), errorMessage(outcome.code, outcome.body))
             is HttpJson.HttpOutcome.Ok -> {
@@ -242,8 +240,12 @@ class GoogleClient(
     @Serializable
     private data class GenerationConfig(
         val maxOutputTokens: Int? = null,
-        val temperature: Double? = null,
+        val thinkingConfig: ThinkingConfig = ThinkingConfig(),
     )
+
+    /** A short answer over a one-page factsheet needs little thinking, and the athlete pays for it. */
+    @Serializable
+    private data class ThinkingConfig(val thinkingLevel: String = "low")
 
     @Serializable
     private data class GenerateResponse(

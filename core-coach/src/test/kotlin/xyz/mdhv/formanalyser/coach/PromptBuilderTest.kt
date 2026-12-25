@@ -24,7 +24,8 @@ class PromptBuilderTest {
         assertFalse(whole.contains("SECRET-MOOD-CONTENT"))
         assertFalse(whole.contains("SECRET-CYCLE"))
         assertFalse(whole.contains("SECRET-MED"))
-        assertTrue(whole.contains("Readiness: READY"))
+        assertFalse(whole.contains("Readiness: READY"))
+        assertTrue(whole.contains("ACWR: 1.10"))
     }
 
     @Test

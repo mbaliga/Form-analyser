@@ -173,6 +173,44 @@ class BoutTest {
     }
 
     @Test
+    fun `a pool bout stopped early has no winner`() {
+        val s = foil().phrases(LEFT, LEFT, RIGHT).finish(60_000).end()
+        assertEquals(BoutPhase.FINISHED, s.phase)
+        assertNull(s.winner)
+    }
+
+    @Test
+    fun `a bout finished after time ran out keeps its winner`() {
+        val led = foil().phrases(LEFT, LEFT, RIGHT).allez(100_000).finish(400_000).end()
+        assertEquals(BoutPhase.FINISHED to LEFT, led.phase to led.winner)
+        // Level at time, with no lots drawn: nobody won.
+        assertNull(foil().allez(0).finish(200_000).end().winner)
+        // The minute of priority ran out.
+        val priority = foil().allez(0).endPeriod(180_000).priority(RIGHT, 181_000).allez(182_000).finish(250_000).end()
+        assertEquals(RIGHT, priority.winner)
+        // The first of three periods ran out, so there was more to fence.
+        assertNull(foil(BoutFormat.ELIMINATION).phrases(LEFT).allez(100_000).finish(400_000).end().winner)
+    }
+
+    @Test
+    fun `a red card before lots are drawn decides the bout`() {
+        val level = foil().allez(0).endPeriod(180_000)
+        assertEquals(BoutPhase.NEEDS_PRIORITY, level.end().phase)
+        val s = level.card(LEFT, Card.RED, 181_000).end()
+        assertEquals(BoutPhase.FINISHED to RIGHT, s.phase to s.winner)
+        assertEquals(BoutPhase.NEEDS_PRIORITY, level.card(LEFT, Card.YELLOW, 181_000).end().phase)
+    }
+
+    @Test
+    fun `a double at the last touch says it did not count`() {
+        val level = epee().phrases(LEFT, RIGHT, LEFT, RIGHT, LEFT, RIGHT, LEFT, RIGHT)
+        val both = level.allez(200_000).double(201_000)
+        assertEquals(4 to 4, both.end().left to both.end().right)
+        assertTrue(both.end().doubleIgnored)
+        assertFalse(both.allez(202_000).end().doubleIgnored)
+    }
+
+    @Test
     fun `the record is written from the fencer's side`() {
         val b = epee().phrases(RIGHT, LEFT).describeLastTouch(TouchAction.RIPOSTE, TouchZone.HAND)
         val r = b.finish(60_000).toRecord("b1", RIGHT, "  Priya  ", 60_000)

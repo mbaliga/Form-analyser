@@ -75,6 +75,8 @@ data class BoutState(
     val doubles: Int = 0,
     val touches: List<BoutEvent> = emptyList(),
     val winner: FencerSide? = null,
+    /** Both hit when either hit would have decided the bout, so neither counted. */
+    val doubleIgnored: Boolean = false,
 ) {
     fun score(side: FencerSide): Int = if (side == FencerSide.LEFT) left else right
     fun cards(side: FencerSide): List<Card> = if (side == FencerSide.LEFT) leftCards else rightCards
@@ -173,7 +175,7 @@ data class Bout(
         return when (e.type) {
             BoutEventType.ALLEZ -> {
                 val base = if (s.phase == BoutPhase.REST) s.copy(period = s.period + 1, restSinceMs = null) else s
-                base.copy(phase = BoutPhase.FENCING, watch = base.watch.start(e.atMs), phraseOpen = true)
+                base.copy(phase = BoutPhase.FENCING, watch = base.watch.start(e.atMs), phraseOpen = true, doubleIgnored = false)
             }
             BoutEventType.HALT -> stopped.copy(phase = BoutPhase.HALTED)
             BoutEventType.NO_TOUCH -> stopped.copy(phase = BoutPhase.HALTED, phraseOpen = false)
@@ -185,7 +187,7 @@ data class Bout(
                 val halted = stopped.copy(phase = BoutPhase.HALTED, phraseOpen = false)
                 // A double that would decide the bout is not counted (t.38.1.b, t.38.2.b).
                 val deciding = s.decider || (format.target?.let { s.left == it - 1 && s.right == it - 1 } ?: false)
-                if (deciding) halted
+                if (deciding) halted.copy(doubleIgnored = true)
                 else settle(
                     halted.copy(left = s.left + 1, right = s.right + 1, doubles = s.doubles + 1, touches = s.touches + e)
                 )
@@ -221,7 +223,16 @@ data class Bout(
                 }
             }
             BoutEventType.PRIORITY -> s.copy(phase = BoutPhase.READY, decider = true, priority = e.side)
-            BoutEventType.FINISH -> finished(stopped, leader(s))
+            BoutEventType.FINISH -> finished(
+                stopped,
+                when {
+                    // Time was already up, so the score stands even if nobody pressed "End of time".
+                    s.periodOver && s.decider -> s.priority
+                    s.periodOver && s.period >= format.periods -> leader(s)
+                    // Stopping a pool or elimination bout early leaves it without a winner.
+                    else -> if (format.target == null) leader(s) else null
+                },
+            )
         }
     }
 
@@ -233,7 +244,8 @@ data class Bout(
         val target = format.target
         val top = maxOf(s.left, s.right)
         return when {
-            s.decider && s.left != s.right -> finished(s, leader(s))
+            // The second case is a red card given after time, while lots were still to be drawn.
+            (s.decider || s.phase == BoutPhase.NEEDS_PRIORITY) && s.left != s.right -> finished(s, leader(s))
             target != null && top >= target -> finished(s, leader(s))
             weapon == FencingWeapon.SABRE && format == BoutFormat.ELIMINATION &&
                 s.period == 1 && top >= BoutFormat.SABRE_BREAK && s.phase == BoutPhase.HALTED ->

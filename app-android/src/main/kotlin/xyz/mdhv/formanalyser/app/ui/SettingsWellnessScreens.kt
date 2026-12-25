@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -28,6 +27,7 @@ import kotlinx.coroutines.launch
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleDayChips
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import java.text.DateFormat
@@ -44,20 +44,12 @@ fun SettingsStreakScreen(vm: WellnessViewModel) {
     val openHiatus by vm.openHiatus.collectAsState()
     val planned = plannedCsv.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Streak & rest", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         HyleSectionHeader("Planned rest days")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU").forEach { d ->
-                FilterChip(
-                    selected = d in planned,
-                    onClick = {
-                        val next = if (d in planned) planned - d else planned + d
-                        scope.launch { prefs.setPlannedRestDays(next.joinToString(",")) }
-                    },
-                    label = { Text(d) },
-                )
-            }
+        HyleDayChips(planned) { d ->
+            val next = if (d in planned) planned - d else planned + d
+            scope.launch { prefs.setPlannedRestDays(next.joinToString(",")) }
         }
         Text("A planned rest day preserves your streak when you log any check-in.", color = Hyle.OnSurfaceDim)
 
@@ -105,7 +97,10 @@ fun SettingsCycleScreen(vm: WellnessViewModel) {
                     subtitle = "cycle ≈ ${"%.0f".format(est.cycleLengthDays)} d ± ${"%.0f".format(est.uncertaintyDays)}",
                 )
             } else {
-                Text("Needs 3 completed cycles before estimating — ${cycles.size} start(s) logged.", color = Hyle.OnSurfaceDim)
+                Text(
+                    if (cycles.size > 3) "Your last logged start is too long ago for an estimate."
+                    else "Needs 3 completed cycles before estimating. ${cycles.size} logged so far.",
+                    color = Hyle.OnSurfaceDim)
             }
             HyleSectionHeader("History")
             cycles.takeLast(6).reversed().forEach { HyleListRow(title = it.startDate, subtitle = it.flow?.let { f -> "flow $f" }) }
@@ -124,7 +119,7 @@ fun SettingsMedicationScreen(vm: WellnessViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Medication", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
-        Text("Medical-class: shared only per-item, with its own confirmation, never in bulk. Log entries from + Log.", color = Hyle.OnSurfaceDim)
+        Text("Kept on this phone. It leaves only when you switch it on: with your health data in an export, or with health facts for the coach. Log entries from + Log.", color = Hyle.OnSurfaceDim)
         if (meds.isEmpty()) Text("Nothing logged.", color = Hyle.OnSurfaceDim)
         meds.forEach { m ->
             HyleListRow(

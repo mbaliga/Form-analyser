@@ -5,6 +5,17 @@ _Last reviewed: 2026-10-11 · current branch: **main** · latest QA artifact: `0
 This is the single source of truth for **what Crocodyl is**, **what's built**, and **what's left**.
 It complements `CROCODYL_BUILD_NOTES.md` (the engineering log) with the product-level picture.
 
+## Launch build (December 2026)
+
+The launch build covers archery, fencing, Muay Thai and climbing. The three newer sports save sessions,
+bouts, rounds and climbs, count in load, streak, calendar, Home and Progress, and have a camera review
+of the parts a phone can measure. The offline coach reads every sport; the online coach asks for
+agreement before it sends anything and lets an answer be reported. Six home-screen widgets and the new
+icon are in. What was checked and what wasn't: [`LAUNCH_AUDIT_2026-12.md`](docs/crocodyl/LAUNCH_AUDIT_2026-12.md),
+[`DEVICE_CHECKS.md`](docs/crocodyl/DEVICE_CHECKS.md). What the owner has to do:
+[`OWNER_RELEASE_STEPS.md`](docs/crocodyl/OWNER_RELEASE_STEPS.md). Sections below that describe the
+newer sports as journals are older.
+
 ## Sport expansion — Fencing, Muay Thai and Bouldering
 
 The near-term follow-on is underway in [`docs/crocodyl/FENCING_AND_ECOSYSTEM_ROADMAP.md`](docs/crocodyl/FENCING_AND_ECOSYSTEM_ROADMAP.md): Sabre, Foil and Epee, a live manual two-fencer referee console for **Prêt**, **Allez**, **Halte** and point calls, visible equipment metadata before live capture, a provenance-aware directory, and a shared local-session contract for Bocal/Crocodyl beta builds. The sport module and Android entry points are present; the Fencing activity now has a gradient piste hero (the licensed photograph was removed in October 2026, decision 11 of `docs/crocodyl/DECISIONS-2026-10.md`) and manual referee command deck (API-35 screenshots are linked from the cinematic refresh doc). Referee vision, web ingestion, advanced-search adoption, Nooz news adapters and production local transport are not live yet.
@@ -280,6 +291,28 @@ PR #11 (`feat/immersive-visuals`, merged into `main` on 2026-10-22) contains the
   binding, and two-step quarantine/replacement when a known athlete's signing key changes; and
 - durable raw-video/session links, per-shot draw/release timestamps, phase-aligned replay from each
   shot card, and explicit raw-video deletion from Review.
+
+### 3.7 Home-screen widgets (2026-11-04, compiled and unit-tested only)
+
+Six Android App Widgets that any launcher can host: Last scorecard, This week (arrows against the
+active plan's weekly target), Next physio day, Readiness (shape + word), Active rig and Start
+training. Each has small, medium and large layouts, reads the local Room database directly, and is
+redrawn by push (Room invalidation while a widget is placed, plus one inexact midnight alarm); no
+network, no new permission, no new dependency. Measurements only: no coaching text, no streak,
+nothing from the `MEDICAL`/`PRIVATE` classes, physio plan names and readiness reasons withheld.
+On widgets, provenance is a shape plus the word `native` (it overrides §1's colour-only rule there,
+per the widget strategy D-BD, PROPOSED, v1.1 §2 rule 6 and §6, in the owner's `personal-tracker`
+repository). Each layout declares the height it needs at the current font scale, a fit test
+measures every layout against that need at 1x, 1.3x and 2x, and a widget too short for its small
+layout shows one compact line. Taps go through a non-exported, windowless `WidgetTapActivity` that
+navigates only when the main screen is on top, so a tap never finishes a Fencing bout, a journal
+entry or a document photo in progress. The readiness level still reacts to injuries and life
+events, as in the app (owner decision recorded in the doc). The providers are exported behind
+`BIND_APPWIDGET`, and `verify_manifest_contract.py` now allows exactly that shape. The Progress
+volume rule moved, unchanged, into `domain/TrainingVolume` so the widget and Progress share it. The
+privacy policy and Play Console sheet have a short widgets entry awaiting owner review. Not yet
+seen on a device or launcher; the owner-verify list and every rule are in
+[`docs/widgets.md`](docs/widgets.md).
 
 ---
 

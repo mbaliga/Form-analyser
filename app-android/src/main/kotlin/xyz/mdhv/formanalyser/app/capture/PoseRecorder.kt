@@ -11,6 +11,7 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
 import xyz.mdhv.formanalyser.archery.pose.ArmLandmarks
 import xyz.mdhv.formanalyser.archery.pose.Geometry
 import xyz.mdhv.formanalyser.archery.pose.Handedness
@@ -28,16 +29,30 @@ import xyz.mdhv.formanalyser.archery.pose.UprightProjection
  * Uses RunningMode.IMAGE with a synchronous detect() per analysed frame (simpler than the
  * live-stream callback dance, and the analysis executor is already off the main thread).
  *
- * Requires the model asset at assets/[MODEL_ASSET] (see app-android/README.md) — a binary not
- * checked into git.
+ * Reads the model bundled at assets/[MODEL_ASSET]. The library behind it exists for 64-bit ARM only, so
+ * [isAvailable] is false on other phones, and they can film without being measured.
  */
 class PoseRecorder(
     context: Context,
-    private val handedness: Handedness = Handedness.RIGHT,
 ) {
-    private val arms = ArmLandmarks(handedness)
+    /** Which hand draws. Set for each session, so the live angle reads the arm holding the bow. */
+    @Volatile
+    var handedness: Handedness = Handedness.RIGHT
+        set(value) {
+            field = value
+            arms = ArmLandmarks(value)
+        }
 
-    private val landmarker: PoseLandmarker? = runCatching {
+    @Volatile
+    private var arms = ArmLandmarks(handedness)
+
+    /** When the first frame of the current or last recording reached the app, or null if none did. */
+    @Volatile
+    var firstFrameAtMs: Long? = null
+        private set
+
+    // Read from the camera screen on: people who never film should not wait for it at every start.
+    private val opened = lazy { runCatching {
         PoseLandmarker.createFromOptions(
             context,
             PoseLandmarker.PoseLandmarkerOptions.builder()
@@ -48,7 +63,8 @@ class PoseRecorder(
         )
     }.onFailure { error ->
         Log.e(TAG, "Unable to initialize the bundled pose model", error)
-    }.getOrNull()
+    }.getOrNull() }
+    private val landmarker: PoseLandmarker? by opened
 
     val isAvailable: Boolean get() = landmarker != null
 
@@ -66,6 +82,7 @@ class PoseRecorder(
     val liveBowArmAngle: StateFlow<Double?> = _liveBowArmAngle
 
     fun start() {
+        firstFrameAtMs = null
         frameBuffer.start()
     }
 
@@ -74,6 +91,7 @@ class PoseRecorder(
         // Capture this before inference: a frame already in flight when Start is pressed must not
         // be attributed to the new recording window when its slower inference completes.
         val frameGeneration = frameBuffer.generationForFrame()
+        val arrivedAtMs = System.currentTimeMillis()
         val lm = landmarker
         if (lm == null) { image.close(); return }
         var bitmap: Bitmap? = null
@@ -99,10 +117,10 @@ class PoseRecorder(
             val frame = poses[0].toPoseFrame(image.imageInfo.timestamp, upright)
             _liveTracking.value = true
             _liveFrame.value = frame
-            _liveBowArmAngle.value = Geometry.angleDeg(
-                frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist],
-            )
-            frameBuffer.appendIfCurrent(frameGeneration, frame)
+            _liveBowArmAngle.value = liveBowArmAngle(frame, arms)
+            if (frameBuffer.appendIfCurrent(frameGeneration, frame) && firstFrameAtMs == null) {
+                firstFrameAtMs = arrivedAtMs
+            }
         } catch (_: Throwable) {
             _liveTracking.value = false
         } finally {
@@ -118,12 +136,15 @@ class PoseRecorder(
     fun stop(): PoseSequence? {
         val snapshot = frameBuffer.stop()
         if (snapshot.size < 2) return null
-        val durationSec = (snapshot.last().tNanos - snapshot.first().tNanos) / 1e9
-        val fps = if (durationSec > 0) (snapshot.size - 1) / durationSec else 30.0
+        // The usual gap between frames. An average would count time out of view as slow filming.
+        val gap = snapshot.zipWithNext { a, b -> b.tNanos - a.tNanos }.sorted().let { it[it.size / 2] }
+        val fps = if (gap > 0) 1e9 / gap else 30.0
         return PoseSequence(snapshot, fps)
     }
 
-    fun close() = landmarker?.close()
+    fun close() {
+        if (opened.isInitialized()) landmarker?.close()
+    }
 
     private fun com.google.mediapipe.tasks.components.containers.NormalizedLandmark.toLandmark(): Landmark =
         Landmark(x().toDouble(), y().toDouble(), z().toDouble(), visibility().orElse(1.0f).toDouble())
@@ -144,5 +165,12 @@ class PoseRecorder(
     companion object {
         private const val TAG = "CrocodylPose"
         const val MODEL_ASSET = "pose_landmarker_lite.task"
+
+        /** Null when part of the arm is hidden, as it is for a saved shot, rather than a guess. */
+        internal fun liveBowArmAngle(frame: PoseFrame, arms: ArmLandmarks): Double? {
+            val joints = listOf(frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist])
+            if (joints.any { it.visibility < FormFeatureExtractor.MIN_VISIBILITY }) return null
+            return Geometry.angleDeg(joints[0], joints[1], joints[2])
+        }
     }
 }

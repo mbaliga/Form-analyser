@@ -37,6 +37,8 @@ object CycleEstimator {
 
         val latestStart = starts.last()
         val dayInCycle = (ChronoUnit.DAYS.between(latestStart, today) + 1).toInt().coerceAtLeast(1)
+        // Far past the usual length a start was probably missed, and a phase would be made up.
+        if (dayInCycle > cycleLen * K.CYCLE_LAPSED) return null
 
         val ovulatory = cycleLen - K.LUTEAL_OFFSET_DAYS
         val phase = when {

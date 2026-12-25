@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,8 +13,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +37,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.Instant
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel
+import xyz.mdhv.formanalyser.app.domain.WellnessViewModel.EntryKind
+import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
+import xyz.mdhv.formanalyser.app.ui.theme.HyleFiveScale
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
+import xyz.mdhv.formanalyser.body.BodyFace
 
 private enum class LogType(val label: String, val privateClass: Boolean = false) {
     CHECKIN("Wellness check-in"),
@@ -53,6 +69,9 @@ private enum class LogType(val label: String, val privateClass: Boolean = false)
 fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     var picked by rememberSaveable { mutableStateOf<LogType?>(null) }
+    // Going back to the types keeps what was typed, for when the form is opened again.
+    val forms = rememberSaveableStateHolder()
+    BackHandler(enabled = picked != null) { picked = null }
     val hiatusOffer by vm.hiatusOfferFor.collectAsState()
     val recent by vm.recentCheckins.collectAsState()
 
@@ -93,15 +112,15 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                                     .joinToString(" · ")
                                     .ifEmpty { null },
                         trailing = {
-                            TextButton(onClick = { vm.deleteCheckin(c.id) }) {
-                                Text("Delete", color = Hyle.Danger)
-                            }
+                            DeleteWithQuestion("this check-in", "Settings, Data can bring it back.") { vm.deleteCheckin(c.id) }
                         },
                     )
                 }
             }
         } else {
-            when (picked) {
+            val open = picked
+            forms.SaveableStateProvider(open?.name.orEmpty()) {
+            when (open) {
                 LogType.CHECKIN -> CheckinForm(vm, onDone)
                 LogType.REST -> RestForm(vm, onDone)
                 LogType.MOOD -> MoodForm(vm, onDone)
@@ -114,6 +133,8 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                 LogType.EVENT -> EventForm(vm, onDone)
                 null -> {}
             }
+            }
+            LoggedEntries(vm, open)
             TextButton(onClick = { picked = null }) { Text("Back to types") }
         }
     }
@@ -154,14 +175,87 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
     }
 }
 
+/** Asks for a day. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Dial15(label: String, value: Int?, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Hyle.OnSurfaceDim)
-        HyleSegmented(listOf(1, 2, 3, 4, 5), value ?: 0, { if (it == 0) "·" else "$it" }) {
-            if (it != 0) onSelect(it)
-        }
+internal fun DayDialog(day: LocalDate, last: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
+    // The picker counts days in UTC, whatever the phone's time zone.
+    val picker = rememberDatePickerState(
+        day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    picker.selectedDateMillis?.let { onDay(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    onClose()
+                }
+            ) { Text("Choose") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    ) {
+        DatePicker(picker)
     }
+}
+
+/** One stray tap may not take what was logged. */
+@Composable
+internal fun DeleteWithQuestion(what: String, after: String = "It can't be brought back.", label: String = "Delete", onDelete: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) { Text(label, color = Hyle.Danger) }
+    if (asking) DeleteQuestion(what, after, { asking = false }, onDelete)
+}
+
+@Composable
+internal fun DeleteQuestion(what: String, after: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Delete $what?") },
+        text = { Text(after) },
+        confirmButton = {
+            TextButton(onClick = { onClose(); onDelete() }) { Text("Delete", color = Hyle.Danger) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Keep it") } },
+    )
+}
+
+/** What was logged before under this type, so a mistake or something that is over can go. */
+@Composable
+private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
+    val kind =
+        when (type) {
+            LogType.REST -> EntryKind.REST
+            LogType.MOOD -> EntryKind.MOOD
+            LogType.LIFE -> EntryKind.LIFE
+            LogType.CYCLE -> EntryKind.CYCLE
+            LogType.MEDICATION -> EntryKind.MEDICATION
+            LogType.EVENT -> EntryKind.EVENT
+            LogType.CHECKIN, null -> return
+        }
+    val entries by vm.entries.collectAsState()
+    val mine = entries.filter { it.kind == kind }
+    if (mine.isEmpty()) return
+    var all by rememberSaveable(kind) { mutableStateOf(false) }
+    HyleSectionHeader("Logged before")
+    // What is still going on comes first, however long ago it began.
+    mine.sortedByDescending { it.ongoing }.take(if (all) mine.size else 8).forEach { e ->
+        HyleListRow(
+            title = e.title,
+            subtitle = e.detail,
+            trailing = {
+                Row {
+                    if (e.ongoing) TextButton(onClick = { vm.endLifeEvent(e.id) }) { Text("It's over") }
+                    DeleteWithQuestion(e.title) { vm.deleteEntry(e) }
+                }
+            },
+        )
+    }
+    if (!all && mine.size > 8) TextButton(onClick = { all = true }) { Text("Show all ${mine.size}") }
 }
 
 @Composable
@@ -170,9 +264,20 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var sleep by rememberSaveable { mutableStateOf<Int?>(null) }
     var motivation by rememberSaveable { mutableStateOf<Int?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
-    Dial15("Energy", energy) { energy = it }
-    Dial15("Sleep", sleep) { sleep = it }
-    Dial15("Motivation", motivation) { motivation = it }
+    var face by rememberSaveable { mutableStateOf(BodyFace.FRONT) }
+    var sore by rememberSaveable { mutableStateOf(listOf<String>()) }
+    HyleFiveScale("Energy", energy, "Very low", "Very high") { energy = it }
+    HyleFiveScale("Sleep", sleep, "Very poor", "Very good") { sleep = it }
+    HyleFiveScale("Motivation", motivation, "Very low", "Very high") { motivation = it }
+    Text("Anything sore? Tap where", color = Hyle.OnSurfaceDim)
+    HyleSegmented(
+        listOf(BodyFace.FRONT, BodyFace.BACK),
+        face,
+        { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+    ) {
+        face = it
+    }
+    BodyAtlasCanvas(face = face, selected = sore.toSet(), onTap = { id -> sore = if (id in sore) sore - id else sore + id })
     OutlinedTextField(
         note,
         { note = it.take(200) },
@@ -181,9 +286,10 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     )
     Button(
         onClick = {
-            vm.logStandaloneCheckin(energy, sleep, motivation, emptyList(), note.ifBlank { null })
+            vm.logStandaloneCheckin(energy, sleep, motivation, sore, note.ifBlank { null })
             onDone()
         },
+        enabled = energy != null || sleep != null || motivation != null || sore.isNotEmpty() || note.isNotBlank(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text("Save")
@@ -233,10 +339,10 @@ private fun RestForm(vm: WellnessViewModel, onDone: () -> Unit) {
 @Composable
 private fun MoodForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var mood by rememberSaveable { mutableStateOf<Int?>(null) }
-    var tags by remember { mutableStateOf(setOf<String>()) }
+    var tags by rememberSaveable { mutableStateOf(setOf<String>()) }
     var note by rememberSaveable { mutableStateOf("") }
-    Dial15("Mood", mood) { mood = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    HyleFiveScale("Mood", mood, "Very low", "Very good") { mood = it }
+    HyleChipFlow {
         listOf("stressed", "anxious", "flat", "okay", "great").forEach { t ->
             FilterChip(
                 selected = t in tags,
@@ -274,15 +380,13 @@ private fun LifeEventForm(vm: WellnessViewModel, onSaved: (Int) -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
     var ongoing by rememberSaveable { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        categories.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { c ->
-                    FilterChip(
-                        selected = category == c,
-                        onClick = { category = c },
-                        label = { Text(c.lowercase()) },
-                    )
-                }
+        HyleChipFlow {
+            categories.forEach { c ->
+                FilterChip(
+                    selected = category == c,
+                    onClick = { category = c },
+                    label = { Text(c.lowercase()) },
+                )
             }
         }
     }
@@ -371,19 +475,31 @@ private fun MedicationForm(vm: WellnessViewModel, onDone: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         title,
         { title = it.take(80) },
-        label = { Text("What happened? (e.g. new string)") },
+        label = { Text("What is it? A competition, a trip, a new string") },
         modifier = Modifier.fillMaxWidth(),
     )
+    TextButton(onClick = { choosing = true }) {
+        val date = LocalDate.parse(day)
+        Text(
+            (if (date == LocalDate.now()) "Today" else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))) + "  >"
+        )
+    }
+    if (choosing) {
+        DayDialog(LocalDate.parse(day), onClose = { choosing = false }) { day = it.toString() }
+    }
     Button(
         onClick = {
             if (title.isNotBlank()) {
-                vm.logEvent(title, emptyList())
+                vm.logEvent(title, LocalDate.parse(day))
                 onDone()
             }
         },

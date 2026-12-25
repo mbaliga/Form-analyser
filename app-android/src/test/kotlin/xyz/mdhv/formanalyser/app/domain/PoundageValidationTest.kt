@@ -21,6 +21,7 @@ class PoundageValidationTest {
         assertTrue(PoundageValidation.isValidInput("  "))
         assertTrue(PoundageValidation.isValidInput("24.5"))
         assertFalse(PoundageValidation.isValidInput("0"))
+        assertFalse("38,5 typed without its comma", PoundageValidation.isValidInput("385"))
         assertFalse(PoundageValidation.isValidInput("-2"))
         assertFalse(PoundageValidation.isValidInput("."))
         assertFalse(PoundageValidation.isValidInput("not a number"))

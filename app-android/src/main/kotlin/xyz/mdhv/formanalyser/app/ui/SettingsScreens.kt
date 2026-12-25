@@ -97,7 +97,7 @@ fun SettingsWellnessScreen(prefsOwner: SettingsViewModel) {
     val prefs = remember { xyz.mdhv.formanalyser.app.data.AppPrefs(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val chips by prefs.sorenessChips.collectAsState(initial = false)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Wellness & check-ins",
             style = MaterialTheme.typography.headlineMedium,
@@ -123,7 +123,7 @@ fun SettingsWellnessScreen(prefsOwner: SettingsViewModel) {
 }
 
 @Composable
-fun SettingsProfileScreen(vm: RigsViewModel) {
+fun SettingsProfileScreen(vm: RigsViewModel, onLeave: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     val athlete by vm.athlete.collectAsState()
     val a = athlete
@@ -137,6 +137,11 @@ fun SettingsProfileScreen(vm: RigsViewModel) {
     var handed by rememberSaveable(a.id) { mutableStateOf(Handedness.fromStorage(a.handedness)) }
     var drawSet by rememberSaveable(a.id) { mutableStateOf(a.drawLengthMm != null) }
     var drawMm by rememberSaveable(a.id) { mutableIntStateOf(a.drawLengthMm ?: 700) }
+    val drawLength = if (drawSet) drawMm else null
+    val changed = name.trim().ifBlank { a.displayName } != a.displayName || club.trim() != a.club.orEmpty() ||
+        handed != Handedness.fromStorage(a.handedness) || drawLength != a.drawLengthMm
+    var saved by rememberSaveable { mutableStateOf(false) }
+    rememberDiscardGuard(dirty = changed, onLeave = onLeave)
 
     Column(
         Modifier.col().verticalScroll(rememberScrollState()),
@@ -173,10 +178,14 @@ fun SettingsProfileScreen(vm: RigsViewModel) {
         }
         if (drawSet) HyleStepper(drawMm, { drawMm = it }, 500..900, step = 5, suffix = " mm")
         Button(
-            onClick = { vm.updateProfile(name, club, handed, if (drawSet) drawMm else null) },
+            onClick = {
+                vm.updateProfile(name, club, handed, drawLength)
+                saved = true
+            },
+            enabled = changed,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Save")
+            Text(if (saved && !changed) "Saved" else "Save")
         }
     }
 }
@@ -187,7 +196,7 @@ fun SettingsRigsScreen(vm: RigsViewModel, onEdit: (String?) -> Unit) {
     val rigs by vm.rigs.collectAsState()
     var note by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Rigs", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         note?.let { Text(it, color = Hyle.Danger) }
         rigs.forEach { rig ->
@@ -220,22 +229,31 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
     var marked by
         rememberSaveable(existing?.id) {
             mutableStateOf(
-                t.markedLbs?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-                    ?: ""
+                t.markedLbs.plain()
             )
         }
     var otf by
         rememberSaveable(existing?.id) {
             mutableStateOf(
-                t.otfLbs?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-                    ?: ""
+                t.otfLbs.plain()
             )
         }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     // Phase 4: the full tuning spec (advanced fields). Basics stay the source of truth in the
     // fields
     // above and are re-stamped onto this value at save time; here we only carry the advanced setup.
-    var adv by remember(existing?.id) { mutableStateOf(Tuning.parseFull(existing?.tuningJson)) }
+    // Kept as text, so turning the phone keeps what was typed.
+    val savedJson = remember(existing?.id) { Tuning.encodeFull(Tuning.parseFull(existing?.tuningJson)) }
+    var advJson by rememberSaveable(existing?.id) { mutableStateOf(savedJson) }
+    val adv = remember(advJson) { Tuning.parseFull(advJson) }
+    val shown = listOf(name, bow.name, riser, marked, otf, advJson)
+    val first = remember(existing?.id) {
+        listOf(
+            existing?.name ?: "My bow", BowType.fromStorage(existing?.bowType).name, (t.riserLengthIn ?: 25.0).toInt(),
+            t.markedLbs.plain(), t.otfLbs.plain(), savedJson,
+        )
+    }
+    val leave = rememberDiscardGuard(dirty = shown != first && (rigId == null || existing != null), onLeave = onDone)
 
     Column(
         Modifier.col().verticalScroll(rememberScrollState()),
@@ -265,20 +283,22 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         }
         OutlinedTextField(
             marked,
-            { marked = it.filter { c -> c.isDigit() || c == '.' } },
+            { marked = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
             label = {
                 Text(if (bow == BowType.COMPOUND) "Peak weight (lbs)" else "Marked poundage (lbs)")
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             otf,
-            { otf = it.filter { c -> c.isDigit() || c == '.' } },
+            { otf = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
             label = { Text("On-the-fingers (lbs, measured)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
+
+        SightMarks(adv.sightMarks) { advJson = Tuning.encodeFull(adv.copy(sightMarks = it)) }
 
         // Phase 4 advanced tuning (collapsible). Live effective poundage (measured OTF, else
         // marked)
@@ -292,11 +312,12 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
                     if (bow == BowType.COMPOUND) null else riser.toDouble(),
                     bow,
                 ),
-            onChange = { adv = it },
+            // The editor starts from the marks it was opened with; the ones above are newer.
+            onChange = { advJson = Tuning.encodeFull(it.copy(sightMarks = adv.sightMarks)) },
         )
 
         val poundageValid = PoundageValidation.isValidInput(marked) && PoundageValidation.isValidInput(otf)
-        if (!poundageValid) Text("Poundage must be greater than 0 lbs, or left blank.", color = Hyle.Danger)
+        if (!poundageValid) Text("Poundage must be between 1 and 120 lbs, or left blank.", color = Hyle.Danger)
         note?.let { Text(it, color = Hyle.Danger) }
         Button(
             onClick = {
@@ -317,14 +338,17 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         ) {
             Text("Save")
         }
+        TextButton(onClick = leave, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         if (existing != null) {
-            OutlinedButton(
-                onClick = {
+            var deleting by rememberSaveable { mutableStateOf(false) }
+            if (deleting) DeleteQuestion(existing.name, "Settings, Data can bring it back. Rounds shot with it keep their weight.", { deleting = false }) {
                     vm.delete(existing) { ok ->
                         if (ok) onDone()
                         else note = "Can't delete the active or last rig — activate another first."
                     }
-                },
+            }
+            OutlinedButton(
+                onClick = { deleting = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Delete rig")
@@ -333,11 +357,61 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
     }
 }
 
+private fun Double?.plain(): String = this?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }.orEmpty()
+
+/** The sight setting for each distance, kept with the bow it belongs to. */
+@Composable
+private fun SightMarks(marks: Map<Int, String>, onChange: (Map<Int, String>) -> Unit) {
+    var distance by rememberSaveable { mutableStateOf("") }
+    var mark by rememberSaveable { mutableStateOf("") }
+    HyleSectionHeader("Sight marks")
+    marks.toSortedMap().forEach { (metres, value) ->
+        HyleListRow(
+            title = "$metres m  /  $value",
+            trailing = { TextButton(onClick = { onChange(marks - metres) }) { Text("Remove", color = Hyle.Danger) } },
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            distance,
+            { distance = it.filter(Char::isDigit).take(3) },
+            label = { Text("Metres") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            mark,
+            { mark = it.take(12) },
+            label = { Text("Mark") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    val metres = distance.toIntOrNull()?.takeIf { it > 0 }
+    TextButton(
+        onClick = {
+            onChange(marks + (metres!! to mark.trim()))
+            distance = ""
+            mark = ""
+        },
+        enabled = metres != null && mark.isNotBlank(),
+    ) {
+        Text(if (metres in marks) "Replace mark" else "Add mark")
+    }
+}
+
 @Composable
 fun SettingsCaptureScreen(vm: SettingsViewModel) {
     val keep by vm.keepRawVideo.collectAsState(initial = false)
     val retention by vm.rawVideoRetentionDays.collectAsState(initial = 0)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val clips by vm.clips.collectAsState()
+    LaunchedEffect(Unit) { vm.loadClips() }
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Capture", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         Row(
             Modifier.fillMaxWidth(),
@@ -359,10 +433,21 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
             modifier = Modifier.fillMaxWidth(),
         ) { vm.setRawVideoRetentionDays(it) }
         Text(
-            if (retention == 0) "Clips stay private on this device until you delete them from Review."
+            if (retention == 0) "Clips stay private on this device until you delete them, here or from Review."
             else "Expired clips are removed the next time Crocodyl opens its training workspace.",
             color = Hyle.OnSurfaceDim,
         )
+        if (clips.isNotEmpty()) HyleSectionHeader("Kept videos")
+        clips.forEach { clip ->
+            HyleListRow(
+                title = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(clip.videoStartedAtMs)),
+                subtitle = "${clip.durationMs / 1000} s / ${(clip.sizeBytes / (1024 * 1024)).coerceAtLeast(1)} MB",
+                trailing = {
+                    DeleteWithQuestion("this video") { vm.deleteClip(clip) }
+                },
+            )
+        }
     }
 }
 
@@ -372,7 +457,7 @@ fun SettingsAppearanceScreen(vm: SettingsViewModel) {
     val reduce by vm.reduceMotion.collectAsState(initial = false)
     val haptic by vm.hapticStrength.collectAsState(initial = "MED")
     val glow by vm.glowIntensity.collectAsState(initial = 100)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Appearance",
             style = MaterialTheme.typography.headlineMedium,
@@ -453,8 +538,8 @@ fun SettingsDataScreen(vm: SettingsViewModel, onWiped: () -> Unit, onExport: () 
         Text("Data", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         vaultInfo?.let { Text(it, color = Hyle.OnSurfaceDim) }
         HyleListRow(
-            title = "Export data (.crocbak)",
-            subtitle = "Choose exactly what leaves this device",
+            title = "Export or import",
+            subtitle = "Choose exactly what leaves this device, or bring a file in",
             onClick = onExport,
         )
         // The way back. Deleting a session or a scorecard retracts it rather than erasing it, and
@@ -572,14 +657,14 @@ internal const val THIRD_PARTY_NOTICES_ASSET = "licenses/THIRD_PARTY_NOTICES.md"
 
 @Composable
 fun SettingsAboutScreen(onLicences: () -> Unit) {
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("About", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         Text("Crocodyl ${BuildConfig.VERSION_NAME}", color = Hyle.OnBackground)
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
-                "analytics or tracking. Nothing leaves it unless you send it: the optional cloud AI " +
-                "coach contacts the provider you choose, with your own key, only when you ask it to, " +
-                "and an export goes only where you save or share it.",
+                "analytics or tracking. Nothing leaves it unless you send it: a question to an " +
+                "online AI model goes to the provider you choose, with your own key, and an export goes " +
+                "only where you save or share it.",
             color = Hyle.OnSurfaceDim,
         )
         Text(

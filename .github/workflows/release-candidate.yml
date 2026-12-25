@@ -1,0 +1,178 @@
+# Builds the variant that ships (shrunk, optimised, not debuggable) on every pull request, runs the
+# on-device tests against it, and keeps an APK that can be installed on a phone.
+#
+# It is signed with the test key committed in app-android/debug.keystore, so it installs over earlier
+# test builds and can never be a release: release.yml refuses that key. The bundle for Play is built
+# and checked here too, but not kept, because uploading one signed with a public key would make that
+# key the upload key.
+name: release-candidate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "engine/**"
+      - "archery-module/**"
+      - "fencing-module/**"
+      - "muaythai-module/**"
+      - "bouldering-module/**"
+      - "core-*/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "app-android/**"
+      - "tools/release/**"
+      - "*.gradle.kts"
+      - ".github/workflows/release-candidate.yml"
+
+permissions:
+  contents: read
+
+env:
+  CROCODYL_RELEASE_STORE_FILE: app-android/debug.keystore
+  CROCODYL_RELEASE_STORE_PASSWORD: android
+  CROCODYL_RELEASE_KEY_ALIAS: androiddebugkey
+  CROCODYL_RELEASE_KEY_PASSWORD: android
+  ANDROID_USER_HOME: /home/runner/.android
+  # avdmanager (cmdline-tools 16) and emulator 37.x disagree on the default AVD directory.
+  ANDROID_AVD_HOME: /home/runner/.android/avd
+
+jobs:
+  build:
+    # Pinned: the emulator lanes broke when ubuntu-latest began migrating to Ubuntu 26.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Build the release APK and bundle
+        run: |
+          ./gradlew :app-android:assembleRelease :app-android:bundleRelease -PwithAndroid --no-daemon --console=plain 2>&1 | tee build.log
+          exit "${PIPESTATUS[0]}"
+      - name: Annotate a build failure
+        if: failure()
+        run: |
+          { grep -E '^e: |^ERROR|Missing class|What went wrong' -A6 build.log || tail -n 40 build.log; } | cut -c1-400 | head -n 40 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\n' | sed 's/^/::error title=Release build::/'
+          echo
+      - name: Run the release preflight
+        env:
+          EXPECTED_CERT_SHA256: 36f33a33f9415fbe4f31556a3dde9bc010d03c502bb3dfe6b2bfaf0cbafdaebc
+        run: |
+          EXPECTED_VERSION_CODE="$(sed -n 's/^versionCode=//p' app-android/version.properties)"
+          EXPECTED_VERSION_NAME="$(sed -n 's/^versionName=//p' app-android/version.properties)"
+          export EXPECTED_VERSION_CODE EXPECTED_VERSION_NAME
+          mkdir -p candidate
+          cp app-android/build/outputs/apk/release/app-android-release.apk "candidate/crocodyl-${EXPECTED_VERSION_NAME}-test.apk"
+          bash tools/release/verify_android_release.sh \
+            app-android/build/outputs/apk/release/app-android-release.apk \
+            app-android/build/outputs/bundle/release/app-android-release.aab
+          ls -l candidate app-android/build/outputs/bundle/release >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the installable APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crocodyl-release-candidate
+          path: candidate/*.apk
+          if-no-files-found: error
+      - name: Keep the mapping, to read crash reports from this APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crocodyl-release-candidate-mapping
+          path: app-android/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
+  on-device:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Android the app installs on, and the newest.
+          - api-level: 26
+            target: google_apis
+          - api-level: 36
+            target: google_apis
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: crocodyl-release-candidate
+          path: candidate
+      - name: Prepare the emulator host
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          mkdir -p /home/runner/.android/avd app-android/build/diagnostics
+      - name: Build the smoke tests before the emulator starts
+        # Tried up to three times, because a package server that is busy for a moment is not a failed build.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :app-android:assembleRelease :app-android:assembleReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon --console=plain && exit 0
+            sleep 30
+          done
+          exit 1
+      - name: Open the candidate, then run the smoke tests against the release build
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          avd-name: candidate-${{ matrix.api-level }}
+          force-avd-creation: true
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          ram-size: 4096M
+          cores: 2
+          script: |
+            bash tools/release/ci_settle_device.sh
+            adb logcat -G 8M || true
+            bash tools/release/ci_launch_release.sh candidate/*.apk
+            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true --no-daemon --console=plain > app-android/build/diagnostics/connected-release.log 2>&1 || { tail -n 80 app-android/build/diagnostics/connected-release.log; adb logcat -d -v raw -s CrocodylShot; exit 1; }
+            ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.formanalyser.app.ProductionSmokeTest#aFilmedEndSavesAVideoThatPlaysAlsoWhenInterrupted -Pandroid.testInstrumentationRunnerArguments.filming=true --no-daemon --console=plain > app-android/build/diagnostics/connected-filming.log 2>&1 || { tail -n 80 app-android/build/diagnostics/connected-filming.log; adb logcat -d -v raw -s CrocodylShot; exit 1; }
+            if adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a; then ./gradlew :app-android:connectedReleaseAndroidTest -PwithAndroid -PcrocodylInstrumentRelease=true -PcrocodylInstallAbi=arm64-v8a -Pandroid.testInstrumentationRunnerArguments.arm=true -Pandroid.testInstrumentationRunnerArguments.class=xyz.mdhv.formanalyser.app.ProductionSmokeTest#aFilmedEndSavesAVideoThatPlaysAlsoWhenInterrupted -Pandroid.testInstrumentationRunnerArguments.filming=true --no-daemon --console=plain > app-android/build/diagnostics/connected-filming-arm.log 2>&1 || { tail -n 80 app-android/build/diagnostics/connected-filming-arm.log; adb logcat -d -v raw -s CrocodylShot; exit 1; }; else echo "::notice title=Pose model::This emulator can't run ARM code, so the pose model was not started here."; fi
+      - name: Annotate failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          reports = glob.glob("app-android/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          for report in reports:
+              for case in ET.parse(report).getroot().iter("testcase"):
+                  bad = case.find("failure")
+                  if bad is not None:
+                      text = (bad.text or "").strip().splitlines()[:6]
+                      print(f"::error title=FAILED {case.get('name')}::" + "%0A".join(t[:600] for t in text))
+          PY
+          log=app-android/build/diagnostics/connected-release.log
+          [ -f "$log" ] || log=/tmp/crocodyl-launch.log
+          [ -f "$log" ] && { grep -v '^> Task' "$log" | grep -E 'What went wrong|FATAL|Exception|Missing|FAILED|INSTALL' -A4 | cut -c1-400 | head -n 40 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\n' | sed 's/^/::error title=log::/'; echo; } || true
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crocodyl-release-candidate-tests-${{ matrix.api-level }}
+          path: |
+            app-android/build/outputs/androidTest-results/connected/**
+            app-android/build/reports/androidTests/connected/**
+            app-android/build/diagnostics/**
+          if-no-files-found: warn

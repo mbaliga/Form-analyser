@@ -27,13 +27,20 @@ object RoundPack {
 
     val WA_RECURVE_18M_60 = RoundDefinition(
         id = "wa.recurve.18m.60.v1",
-        name = "WA Recurve Indoor 18 m · 60 arrows",
+        name = "WA Recurve Indoor 18 m · 60 arrows · triple face",
         distanceMeters = 18,
         targetFaceCm = 40,
         arrowsPerEnd = 3,
         endCount = 20,
         scoringKind = ScoringKind.QUALIFICATION,
         faceLayout = FaceLayout.VERTICAL_TRIPLE,
+    )
+
+    /** The same round on the full 40 cm face, which clubs often use and which scores down to the 1. */
+    val WA_RECURVE_18M_60_FULL = WA_RECURVE_18M_60.copy(
+        id = "wa.recurve.18m.60.full.v1",
+        name = "WA Recurve Indoor 18 m · 60 arrows · full face",
+        faceLayout = FaceLayout.SINGLE,
     )
 
     /** Individual Recurve match: up to five three-arrow sets; first athlete to six set points wins. */
@@ -51,6 +58,7 @@ object RoundPack {
     val builtIns: List<RoundDefinition> = listOf(
         WA_RECURVE_70M_72,
         WA_RECURVE_60M_72,
+        WA_RECURVE_18M_60_FULL,
         WA_RECURVE_18M_60,
         WA_RECURVE_70M_MATCH,
     )

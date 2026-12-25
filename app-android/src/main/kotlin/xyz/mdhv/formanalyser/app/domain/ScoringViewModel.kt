@@ -86,7 +86,12 @@ data class ScoringUiState(
     val linkableFormSessions: List<SessionEntity> = emptyList(),
     /** Non-null while the delete confirmation is open, holding what it will say. */
     val deletionPreview: ScoringRepository.DeletionPreview? = null,
+    /** A filmed session that may hold the same arrows, asked about once when the card is finished. */
+    val sameSession: SessionEntity? = null,
 )
+
+/** Enough for years of rounds, and still a bounded read. */
+private const val ALL_CARDS = 2_000
 
 class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = ScoringRepository(app)
@@ -100,11 +105,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     private val _endScan = MutableStateFlow<EndScanUiState?>(null)
     val endScan: StateFlow<EndScanUiState?> = _endScan.asStateFlow()
 
-    fun load() {
+    /** Opens the card still being shot, or [cardId] when one was chosen from the practice list. */
+    fun load(cardId: String? = null) {
         if (!_state.value.loading && _state.value.snapshot != null) return
         viewModelScope.launch {
             try {
-                val (a, r) = withContext(Dispatchers.IO) { repo.resumeActive() to repo.recent(10) }
+                val (a, r) = withContext(Dispatchers.IO) {
+                    (cardId?.let { repo.snapshot(it) } ?: repo.resumeActive()) to repo.recent(ALL_CARDS)
+                }
                 _state.update {
                     it.copy(snapshot = a, recent = r, loading = false, error = null)
                 }
@@ -120,6 +128,12 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     fun quickStart() = action {
         val s = repo.quickStart()
         return@action { copy(snapshot = s, completionMessage = null) }
+    }
+
+    /** Back to the list. The card stays as it is. */
+    fun closeCard() = action {
+        val cards = repo.recent(ALL_CARDS)
+        return@action { copy(snapshot = null, recent = cards, completionMessage = null) }
     }
 
     fun openScorecard(id: String) = action {
@@ -278,10 +292,11 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun confirmEndScanCandidate(cid: String) {
+    /** [token] is a keypad value that replaces a wrong reading. */
+    fun confirmEndScanCandidate(cid: String, token: String? = null) {
         val s = _state.value.snapshot ?: return
         action {
-            val n = repo.confirmEndScanCandidate(cid, s.session.id, s.card.currentEndIndex)
+            val n = repo.confirmEndScanCandidate(cid, s.session.id, s.card.currentEndIndex, token?.let(ScoreInput::parse))
             val c = repo.endScanCandidates(s.session.id, n.card.currentEndIndex)
             return@action { copy(snapshot = n, endScanCandidates = c) }
         }
@@ -524,6 +539,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun replaceArrow(arrowId: String, token: String) {
+        val id = _state.value.snapshot?.session?.id ?: return
+        action {
+            val s = repo.replaceArrow(id, arrowId, ScoreInput.parse(token))
+            return@action { copy(snapshot = s) }
+        }
+    }
+
     fun setOpponentEndTotal(e: Int, t: Int) {
         val id = _state.value.snapshot?.session?.id ?: return
         action {
@@ -569,7 +592,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         val id = _state.value.snapshot?.session?.id ?: return
         action {
             repo.deleteScorecard(id)
-            val recent = repo.recent(10)
+            val recent = repo.recent(ALL_CARDS)
             return@action {
                 copy(
                     snapshot = null,
@@ -619,6 +642,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun reopen() {
+        val id = _state.value.snapshot?.session?.id ?: return
+        action {
+            val s = repo.reopen(id)
+            return@action { copy(snapshot = s, completionMessage = null) }
+        }
+    }
+
     fun finish() {
         val cur = _state.value.snapshot ?: return
         action {
@@ -637,8 +668,16 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                     c.isComplete() -> "Round finished · ${c.total}"
                     else -> "Practice saved · ${c.total}"
                 }
-            return@action { copy(snapshot = f, completionMessage = msg) }
+            val same = repo.likelySameSession(cur.session.id)
+            return@action { copy(snapshot = f, completionMessage = msg, sameSession = same) }
         }
+    }
+
+    /** The athlete's answer to [ScoringUiState.sameSession]. */
+    fun answerSameSession(same: Boolean) {
+        val session = _state.value.sameSession ?: return
+        _state.update { it.copy(sameSession = null) }
+        if (same) setLinkedFormSession(session.id)
     }
 
     fun clearError() {

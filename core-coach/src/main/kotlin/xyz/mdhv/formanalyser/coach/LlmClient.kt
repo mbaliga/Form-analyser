@@ -7,14 +7,18 @@ enum class MessageRole { SYSTEM, USER, ASSISTANT }
 data class ChatMessage(val role: MessageRole, val content: String)
 
 /**
- * A provider-agnostic completion request. Carries the chosen [CoachModel] so the Android adapter
+ * A provider-agnostic completion request. It has no temperature: the current Claude, GPT and Gemini
+ * models reject one or advise against it. Carries the chosen [CoachModel] so the Android adapter
  * knows which provider/endpoint to route to and whether a BYOK key is required.
  */
 data class CompletionRequest(
     val model: CoachModel,
     val messages: List<ChatMessage>,
-    val maxTokens: Int = 1024,
-    val temperature: Double = 0.2,
+    /**
+     * The cap on what the provider may write, the model's own thinking included. Current models think
+     * before they answer, so a small cap can end the call before any answer text exists.
+     */
+    val maxTokens: Int = 8_192,
 )
 
 /** A successful completion payload. */

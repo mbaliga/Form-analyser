@@ -54,7 +54,13 @@ class EquipmentAtelierActivity : ComponentActivity() {
                             TextButton(onClick = { finish() }) { Text("Back") }
                             Text("Equipment studio", style = MaterialTheme.typography.titleMedium)
                         }
-                        AndroidView(
+                        // A phone can have its web viewer switched off or removed, and then making one crashes.
+                        if (WebView.getCurrentWebViewPackage() == null) {
+                            Text(
+                                "The studio needs Android System WebView, which is off or missing on this phone.",
+                                Modifier.padding(24.dp),
+                            )
+                        } else AndroidView(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             factory = { context ->
                                 WebView(context).apply {

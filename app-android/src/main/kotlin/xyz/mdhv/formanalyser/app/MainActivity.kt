@@ -74,6 +74,8 @@ private object Routes {
     const val CAPTURE = "capture"
     const val REVIEW = "review"
     const val SCORE = "score"
+    const val SCORE_CARD = "score_card"
+    const val PRACTICE = "practice"
     const val PROGRESS = "progress"
     const val BODY = "body"
     const val CALENDAR = "calendar"
@@ -108,8 +110,11 @@ class MainActivity : ComponentActivity() {
         // These directories contain only transient plaintext/staging bytes. Wipe them before any
         // screen is rendered, including after a process death during document viewing/capture.
         Vault.wipeViewCache(applicationContext)
-        runCatching { File(applicationContext.cacheDir, "camera").deleteRecursively() }
+        // Not when Android rebuilds the screen while the camera is still open: its photo is on the way here.
+        if (savedInstanceState == null) runCatching { File(applicationContext.cacheDir, "camera").deleteRecursively() }
         SafExportPublisher.clearOrphanedStaging(applicationContext.cacheDir)
+        // A home-screen widget tap names where to go; a recreated activity must not re-navigate.
+        if (savedInstanceState == null) xyz.mdhv.formanalyser.app.widget.WidgetLaunch.accept(intent)
         setContent {
             val prefs = remember { AppPrefs(this@MainActivity) }
             val storedTheme by prefs.themeMode.collectAsState(initial = ThemeMode.SYSTEM.name)
@@ -119,6 +124,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** A widget tap while this screen is on top (WidgetTapActivity forwards it with SINGLE_TOP). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        xyz.mdhv.formanalyser.app.widget.WidgetLaunch.accept(intent)
     }
 }
 
@@ -165,6 +177,11 @@ private fun AppRoot() {
         DatabaseState.Ready -> {
             val p = remember { AppPrefs(c) }
             val onboarded by p.onboarded.collectAsState(initial = null as Boolean?)
+            // Home-screen widgets follow the profile: before onboarding, or after a full wipe, they
+            // redraw to their first-run state instead of keeping data that no longer exists.
+            LaunchedEffect(onboarded) {
+                if (onboarded == false) xyz.mdhv.formanalyser.app.widget.WidgetRefresh.onAppReady(c)
+            }
             DbRecoveryNotice()
             when (onboarded) {
                 null -> Box(Modifier.fillMaxSize())
@@ -198,7 +215,7 @@ private fun DatabaseLoadingScreen() {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
-                "CROCODYL  /  RECURVE",
+                "CROCODYL",
                 color = Hyle.RadiumGreen,
                 style = MaterialTheme.typography.labelMedium,
                 letterSpacing = 2.sp,
@@ -346,6 +363,21 @@ private fun MainShell() {
     val back by nav.currentBackStackEntryAsState()
     val route = back?.destination?.route
     val onTab = route in Routes.TABS
+    // Home-screen widgets: the app is past its database gate, so keep them current from here, and
+    // land a widget tap once the navigation graph exists.
+    LaunchedEffect(Unit) { xyz.mdhv.formanalyser.app.widget.WidgetRefresh.onAppReady(c) }
+    val widgetDestination by xyz.mdhv.formanalyser.app.widget.WidgetLaunch.pending.collectAsState()
+    LaunchedEffect(widgetDestination, route != null) {
+        if (widgetDestination == null || route == null) return@LaunchedEffect
+        val destination = xyz.mdhv.formanalyser.app.widget.WidgetLaunch.take() ?: return@LaunchedEffect
+        // Never pull the athlete out of a running capture; the app simply comes to the front.
+        if (route == Routes.CAPTURE) return@LaunchedEffect
+        val target = widgetRoute(destination)
+        when {
+            target in Routes.TABS -> navigateTab(nav, target)
+            target != route -> nav.navigate(target) { launchSingleTop = true }
+        }
+    }
     var quick by remember { mutableStateOf(false) }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     Scaffold(
@@ -377,20 +409,29 @@ private fun MainShell() {
         // inside this NavHost, and on targetSdk 35 the window no longer resizes for the keyboard,
         // so without it the field being typed into can sit underneath the IME with no way to
         // scroll it into view. Applied after the Scaffold's own padding so the two stack.
+        val openReview: (String) -> Unit = { id ->
+            sessionVm.openSession(id)
+            nav.navigate(Routes.REVIEW)
+        }
+        val openCard: (String) -> Unit = { id -> nav.navigate("${Routes.SCORE_CARD}/$id") }
         NavHost(nav, Routes.HOME, Modifier.padding(pad).imePadding()) {
             composable(Routes.HOME) {
                 HomeScreen(
                     homeVm,
                     { nav.navigate(Routes.TRAIN) },
                     { nav.navigate(Routes.SCORE) },
-                    { id ->
-                        sessionVm.openSession(id)
-                        nav.navigate(Routes.REVIEW)
-                    },
+                    openReview,
+                    openCard,
+                    { nav.navigate(Routes.PRACTICE) },
                     { nav.navigate(Routes.S_RIGS) },
                     { nav.navigate(Routes.LOG) },
                     { nav.navigate(Routes.COACH) },
                 )
+            }
+            composable(Routes.PRACTICE) { PracticeScreen(homeVm, openReview, openCard) }
+            composable("${Routes.SCORE_CARD}/{cardId}") {
+                val vm: ScoringViewModel = viewModel()
+                ScoringScreen(vm, it.arguments?.getString("cardId"))
             }
             composable(Routes.PAIRED_SESSION) { PairedSessionScreen(prefs) { nav.popBackStack() } }
             composable(Routes.COACH) {
@@ -415,7 +456,13 @@ private fun MainShell() {
                 )
             }
             // A deleted session has nothing left to review, so the screen cannot stay open on it.
-            composable(Routes.REVIEW) { ReviewScreen(sessionVm) { nav.popBackStack() } }
+            composable(Routes.REVIEW) {
+                ReviewScreen(
+                    sessionVm,
+                    onFilmMore = { if (!nav.popBackStack(Routes.CAPTURE, inclusive = false)) nav.navigate(Routes.CAPTURE) },
+                    onDeleted = { nav.popBackStack() },
+                )
+            }
             composable(Routes.SCORE) {
                 val vm: ScoringViewModel = viewModel()
                 ScoringScreen(vm)
@@ -463,7 +510,7 @@ private fun MainShell() {
             { nav.navigate(Routes.PROGRESS) },
             { nav.navigate(Routes.PROGRESS) },
             { nav.navigate(Routes.LOG) },
-            { nav.navigate(Routes.S_DATA) },
+            { nav.navigate(Routes.S_EXPORT) },
         )
 }
 
@@ -496,9 +543,9 @@ private fun NavGraphBuilder.settingsGraph(
     }
     composable(Routes.S_SPORTS) {
         val context = LocalContext.current
-        SettingsSportsScreen(remember(context) { AppPrefs(context) })
+        SettingsSportsScreen(remember(context) { AppPrefs(context) }, rigs)
     }
-    composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) }
+    composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) { nav.popBackStack() } }
     composable(Routes.S_RIGS) {
         SettingsRigsScreen(rigs) { id -> nav.navigate("${Routes.RIG_EDIT}/${id?:"new"}") }
     }
@@ -517,6 +564,7 @@ private fun NavGraphBuilder.settingsGraph(
         // stayed put and the tree happened to recompose when the onboarding pref flipped. Return
         // the athlete to Home explicitly and clear the stack behind them — after a wipe, every
         // entry above Home refers to records that no longer exist.
+        val context = LocalContext.current
         SettingsDataScreen(
             settings,
             {
@@ -524,6 +572,12 @@ private fun NavGraphBuilder.settingsGraph(
                     popUpTo(Routes.HOME) { inclusive = true }
                     launchSingleTop = true
                 }
+                // Everything still in memory was built on the erased database and keys, so start over.
+                generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                    .filterIsInstance<ComponentActivity>().firstOrNull()?.let {
+                        it.viewModelStore.clear()
+                        it.recreate()
+                    }
             },
             { nav.navigate(Routes.S_EXPORT) },
         )
@@ -589,13 +643,13 @@ private fun BottomBar(
  * Top bar for every non-tab destination: a title and the way out.
  *
  * Deliberately mirrors [TopRow]'s metrics so a push does not feel like a different app — same
- * titleLarge on [Hyle.OnBackground], same dim icon tint, same 12dp top inset. The back arrow is
+ * titleLarge on [Hyle.OnBackground], same dim icon tint, and clear of the status bar. The back arrow is
  * auto-mirrored because the app already takes handedness and RTL seriously elsewhere.
  */
 @Composable
 private fun DetailBar(title: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 12.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 4.dp, end = 8.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
@@ -623,7 +677,8 @@ private fun detailTitle(r: String?): String =
     when (r?.substringBefore("/")) {
         Routes.CAPTURE -> "Capture"
         Routes.REVIEW -> "Review"
-        Routes.SCORE -> "Score"
+        Routes.SCORE, Routes.SCORE_CARD -> "Score"
+        Routes.PRACTICE -> "Practice"
         Routes.LOG -> "Log"
         Routes.COACH -> "Coach"
         Routes.SETTINGS -> "Settings"
@@ -657,6 +712,19 @@ private fun tabTitle(r: String?) =
         Routes.BODY -> "Body"
         Routes.CALENDAR -> "Calendar"
         else -> "Crocodyl"
+    }
+
+/** Where a home-screen widget tap lands (WidgetDestination is validated by name on arrival). */
+private fun widgetRoute(destination: xyz.mdhv.formanalyser.app.widget.WidgetDestination): String =
+    when (destination) {
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.HOME -> Routes.HOME
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.SCORE -> Routes.SCORE
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.TRAIN -> Routes.TRAIN
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.LOG -> Routes.LOG
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.PROGRESS -> Routes.PROGRESS
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.BODY -> Routes.BODY
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.CALENDAR -> Routes.CALENDAR
+        xyz.mdhv.formanalyser.app.widget.WidgetDestination.RIGS -> Routes.S_RIGS
     }
 
 private fun navigateTab(nav: androidx.navigation.NavHostController, dest: String) {

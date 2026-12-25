@@ -4,6 +4,10 @@ package xyz.mdhv.formanalyser.scoring
 object ScoreInput {
     val keypad: List<String> = listOf("X", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "M")
 
+    /** The keys that can be scored on this face: a triple is printed down to the 6. */
+    fun keypad(layout: FaceLayout): List<String> =
+        if (layout == FaceLayout.SINGLE) keypad else keypad.filter { it.toIntOrNull() !in 1..5 }
+
     fun parse(token: String): ArrowScore = when (token.trim().uppercase()) {
         "X" -> ArrowScore.X
         "M", "MISS", "0" -> ArrowScore.MISS

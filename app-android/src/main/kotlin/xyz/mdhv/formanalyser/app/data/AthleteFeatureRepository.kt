@@ -101,6 +101,9 @@ class AthleteFeatureRepository(context: Context) {
         return entity
     }
 
+    suspend fun setupIsPinned(): Boolean =
+        athleteId()?.let { dao.defaults(it) }?.pinnedFieldsCsv.orEmpty().isNotBlank()
+
     suspend fun smartDefaults(): SessionDefaults {
         val athleteId = athleteId() ?: return SessionDefaults()
         val saved = dao.defaults(athleteId)

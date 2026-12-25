@@ -266,13 +266,14 @@ data class Scorecard(
         return copy(opponentEndTotals = opponentEndTotals + (endIndex to total))
     }
 
+    /** Whether a shoot-off decides it, also when one already has: the result can be corrected. */
+    val isTiedAfterAllSets: Boolean
+        get() = copy(shootOffWinner = null).setMatchSummary()
+            ?.let { it.completedSets == round.endCount && it.athleteSetPoints == it.opponentSetPoints } == true
+
     fun withShootOffWinner(winner: SetMatchSummary.Winner): Scorecard {
         require(round.scoringKind == ScoringKind.SET_MATCH)
-        val summary = setMatchSummary() ?: error("Not a set match")
-        require(
-            summary.completedSets == round.endCount &&
-                summary.athleteSetPoints == summary.opponentSetPoints
-        ) {
+        require(isTiedAfterAllSets) {
             "Shoot-off is only valid after a tied five-set match"
         }
         return copy(shootOffWinner = winner)

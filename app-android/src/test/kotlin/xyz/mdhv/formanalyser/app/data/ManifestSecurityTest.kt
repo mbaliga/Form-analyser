@@ -1,6 +1,7 @@
 package xyz.mdhv.formanalyser.app.data
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,8 +27,15 @@ class ManifestSecurityTest {
 
         val backupRules = readXmlResource("backup_rules")
         val extractionRules = readXmlResource("data_extraction_rules")
-        assertTrue(backupRules.contains("""domain="root""""))
-        assertTrue(backupRules.contains("""path="." """.trim()))
+        // "root" does not cover the others: Android copies each of these places on its own.
+        listOf(
+            "root", "file", "database", "sharedpref", "external",
+            "device_root", "device_file", "device_database", "device_sharedpref",
+        ).forEach { domain ->
+            val rule = "<exclude domain=\"$domain\" path=\".\" />"
+            assertEquals("$domain, backup", 1, backupRules.split(rule).size - 1)
+            assertEquals("$domain, cloud and phone to phone", 2, extractionRules.split(rule).size - 1)
+        }
         assertTrue(extractionRules.contains("<cloud-backup>"))
         assertTrue(extractionRules.contains("<device-transfer>"))
         assertTrue(extractionRules.count { it == '<' } >= 5)

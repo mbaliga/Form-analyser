@@ -5,6 +5,10 @@ import androidx.room.withTransaction
 import java.util.UUID
 import xyz.mdhv.formanalyser.scoring.*
 
+/** How long before a card was opened a filmed session can have begun and still be the same shooting. */
+private const val LINK_WINDOW_MS = 2 * 3_600_000L
+private const val LINK_SEARCH = 60
+
 class ScoringRepository internal constructor(private val db: AppDatabase) {
     constructor(context: Context) : this(AppDatabase.get(context.applicationContext))
 
@@ -154,6 +158,32 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             Snapshot(scoring.session(sessionId)!!, next)
         }
 
+    /** Changes one arrow of an open card. The old value stays on record behind the new one. */
+    suspend fun replaceArrow(sessionId: String, arrowId: String, score: ArrowScore): Snapshot =
+        db.withTransaction {
+            val cur = snapshotUnlocked(sessionId)
+            requireActive(cur.session)
+            validateForLayout(score, cur.card.round.faceLayout)
+            val index = cur.card.arrows.indexOfFirst { it.id == arrowId }
+            check(index >= 0) { "That arrow is no longer on the card." }
+            if (cur.card.arrows[index].score == score) return@withTransaction cur
+            val shotAt = scoring.activeArrows(sessionId).first { it.id == arrowId }.createdAt
+            // Where a tap on the target put it no longer fits the score.
+            val fixed = cur.card.arrows[index].copy(
+                id = UUID.randomUUID().toString(),
+                score = score,
+                plot = null,
+                source = ScoreSource.MANUAL_NUMERIC,
+                authority = AuthorityState.HUMAN_CONFIRMED,
+                resolution = ObservationResolution.SHOT_CONFIRMED,
+            )
+            val next = cur.card.copy(arrows = cur.card.arrows.toMutableList().also { it[index] = fixed })
+            scoring.retractArrow(arrowId, System.currentTimeMillis())
+            scoring.upsertArrow(fixed.toEntity(sessionId, shotAt).copy(supersedesArrowId = arrowId))
+            scoring.updateFrom(next, sessionId)
+            Snapshot(scoring.session(sessionId)!!, next)
+        }
+
     suspend fun setOpponentEndTotal(sessionId: String, endIndex: Int, total: Int): Snapshot =
         db.withTransaction {
             val cur = snapshotUnlocked(sessionId)
@@ -246,6 +276,17 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             snapshotUnlocked(sessionId)
         }
 
+    /** Opens a finished scorecard again, exactly as it was, unless another one is being scored. */
+    suspend fun reopen(sessionId: String): Snapshot =
+        db.withTransaction {
+            val s = scoring.session(sessionId) ?: error("Score session not found")
+            check(s.deletedAt == null) { "This scorecard was deleted; restore it from Settings → Data to keep scoring." }
+            val open = scoring.activeForAthlete(s.athleteId)
+            check(open == null || open.id == s.id) { "Finish ${open?.roundName} first. Only one scorecard is open at a time." }
+            scoring.reopen(sessionId, System.currentTimeMillis())
+            snapshotUnlocked(sessionId)
+        }
+
     suspend fun finish(sessionId: String): Pair<Snapshot, Int?> =
         db.withTransaction {
             val cur = snapshotUnlocked(sessionId)
@@ -253,9 +294,34 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             val pb =
                 if (cur.card.round.scoringKind == ScoringKind.SET_MATCH) null
                 else scoring.previousBest(cur.session.athleteId, cur.session.roundId, sessionId)
-            scoring.finish(sessionId, cur.card.isComplete(), System.currentTimeMillis())
+            // The round belongs to the day it was shot, however late it is finished.
+            val shotAt = scoring.activeArrows(sessionId).maxOfOrNull { it.createdAt } ?: System.currentTimeMillis()
+            scoring.finish(sessionId, cur.card.isComplete(), shotAt, System.currentTimeMillis())
             snapshotUnlocked(sessionId) to pb
         }
+
+    /**
+     * The filmed session this card was probably shot in: one that began within two hours before it, or
+     * while it was open. Only ever a question for the athlete; see [setLinkedFormSession].
+     */
+    suspend fun likelySameSession(sessionId: String): SessionEntity? {
+        val card = scoring.session(sessionId) ?: return null
+        if (card.linkedFormSessionId?.let { sessions.byId(it) }?.deletedAt == null && card.linkedFormSessionId != null) return null
+        val taken = scoring.completedForAthlete(card.athleteId).mapNotNullTo(HashSet()) { it.linkedFormSessionId }
+        return linkableFormSessions(LINK_SEARCH)
+            .filter { it.id !in taken && it.startedAtEpochMs in (card.startedAt - LINK_WINDOW_MS)..(card.completedAt ?: card.updatedAt) }
+            .minByOrNull { kotlin.math.abs(it.startedAtEpochMs - card.startedAt) }
+    }
+
+    /** A card that is still open, so Home can say what is left to do with it. */
+    data class OpenCard(val id: String, val name: String, val arrows: Int, val planned: Int)
+
+    suspend fun openCard(): OpenCard? {
+        val a = athletes.firstOrNull() ?: return null
+        val s = scoring.activeForAthlete(a.id) ?: return null
+        val arrows = scoring.activeArrowCount(s.id)
+        return if (arrows == 0) null else OpenCard(s.id, s.roundName, arrows, s.arrowsPerEnd * s.endCount)
+    }
 
     /**
      * One machine proposal, before it is anything at all.
@@ -325,10 +391,12 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
     suspend fun endScanCandidates(sessionId: String, endIndex: Int) =
         features.candidatesForEnd(sessionId, endIndex)
 
+    /** [corrected] is what the arrow really scored, when the photo was read wrongly. Its place is then unknown. */
     suspend fun confirmEndScanCandidate(
         candidateId: String,
         sessionId: String,
         endIndex: Int,
+        corrected: ArrowScore? = null,
     ): Snapshot =
         db.withTransaction {
             val c =
@@ -337,15 +405,16 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             check(c.status == "PROPOSED")
             val cur = snapshotUnlocked(sessionId)
             requireActive(cur.session)
-            validateForLayout(ArrowScore(c.points, c.isX), cur.card.round.faceLayout)
+            val score = corrected ?: ArrowScore(c.points, c.isX)
+            validateForLayout(score, cur.card.round.faceLayout)
             val plot =
-                if (c.plotX != null && c.plotY != null)
+                if (corrected == null && c.plotX != null && c.plotY != null)
                     PlotPoint(c.plotX, c.plotY, c.plotFaceIndex ?: 0)
                 else null
             val next =
                 cur.card.record(
                     UUID.randomUUID().toString(),
-                    ArrowScore(c.points, c.isX),
+                    score,
                     plot,
                     ScoreSource.END_SCAN,
                     AuthorityState.HUMAN_CONFIRMED,
@@ -570,7 +639,17 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             }
         }
 
-    suspend fun restoreScorecard(sessionId: String) = scoring.restoreSession(sessionId)
+    /** Only one card is open at a time, so an unfinished one comes back finished early while another is. */
+    suspend fun restoreScorecard(sessionId: String) =
+        db.withTransaction {
+            val s = scoring.session(sessionId) ?: error("Score session not found: $sessionId")
+            val open = scoring.activeForAthlete(s.athleteId)
+            scoring.restoreSession(sessionId)
+            if (open != null && open.id != s.id && s.status == "ACTIVE") {
+                val shotAt = scoring.activeArrows(sessionId).maxOfOrNull { it.createdAt } ?: s.startedAt
+                scoring.finish(sessionId, false, shotAt, System.currentTimeMillis())
+            }
+        }
 
     suspend fun retractedScorecards(): List<ScoreSessionEntity> {
         val a = athletes.firstOrNull() ?: return emptyList()

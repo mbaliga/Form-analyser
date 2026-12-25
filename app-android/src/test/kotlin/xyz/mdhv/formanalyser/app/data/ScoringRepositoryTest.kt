@@ -119,6 +119,21 @@ class ScoringRepositoryTest {
     }
 
     @Test
+    fun anUnfinishedCardComesBackFinishedWhileAnotherIsOpen() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val first = repository.quickStart()
+            repository.recordNumeric(first.session.id, ArrowScore(9))
+            repository.deleteScorecard(first.session.id)
+            val second = repository.quickStart()
+            repository.restoreScorecard(first.session.id)
+            assertEquals("FINISHED", repository.snapshot(first.session.id).session.status)
+            assertEquals(second.session.id, repository.resumeActive()!!.session.id)
+        }
+    }
+
+    @Test
     fun onlyAnEmptyUntouchedCardUsesThePermanentDiscardPath() = runBlocking {
         withDatabase { database, _ ->
             seedAthlete(database)
@@ -135,6 +150,63 @@ class ScoringRepositoryTest {
             assertThrows(IllegalStateException::class.java) {
                 runBlocking { repository.snapshot(started.session.id) }
             }
+        }
+    }
+
+    @Test
+    fun anEarlierArrowCanBeCorrectedWithoutTouchingTheOthers() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val card = repository.start(RoundPack.customPractice("fix", "Fix", 18, 40, 3, 2)).session.id
+            listOf(10, 1, 8, 7).forEach { repository.recordNumeric(card, ArrowScore(it)) }
+            val wrong = repository.snapshot(card).card.arrows[1].id
+            repository.replaceArrow(card, wrong, ArrowScore(9))
+            val fixed = repository.snapshot(card)
+            assertEquals(listOf(10, 9, 8, 7), fixed.card.arrows.map { it.score.points })
+            assertEquals(34, fixed.session.total)
+            repository.recordNumeric(card, ArrowScore(6))
+            assertEquals(5, repository.snapshot(card).card.arrows.size)
+
+            repository.finish(card)
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { repository.replaceArrow(card, fixed.card.arrows[0].id, ArrowScore(5)) }
+            }
+        }
+    }
+
+    @Test
+    fun aRoundFinishedLateKeepsTheDayItWasShot() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val card = repository.start(RoundPack.customPractice("late", "Late", 18, 40, 1, 1)).session.id
+            repository.recordNumeric(card, ArrowScore(9))
+            assertEquals(1, repository.openCard()?.arrows)
+            val shotAt = database.scoringDao().activeArrows(card).single().createdAt
+            Thread.sleep(20)
+            assertEquals(shotAt, repository.finish(card).first.session.completedAt)
+            assertNull(repository.openCard())
+        }
+    }
+
+    @Test
+    fun aFilmedSessionAroundTheRoundIsOfferedOnceItIsNotTakenOrLinked() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val started = repository.start(RoundPack.customPractice("filmed", "Filmed", 18, 40, 1, 1)).session
+            repository.recordNumeric(started.id, ArrowScore(9))
+            fun filmed(id: String, minutesBefore: Int) =
+                SessionEntity(id, "athlete-test", started.startedAt - minutesBefore * 60_000L, 38.0, 18)
+            database.sessionDao().insert(filmed("yesterday", 24 * 60))
+            repository.finish(started.id)
+            assertNull(repository.likelySameSession(started.id))
+
+            database.sessionDao().insert(filmed("just-before", 10))
+            assertEquals("just-before", repository.likelySameSession(started.id)?.id)
+            repository.setLinkedFormSession(started.id, "just-before")
+            assertNull(repository.likelySameSession(started.id))
         }
     }
 

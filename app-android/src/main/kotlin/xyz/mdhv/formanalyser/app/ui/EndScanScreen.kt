@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.util.concurrent.Executor
 import kotlin.math.PI
 import kotlin.math.cos
@@ -113,9 +115,15 @@ private fun CameraStage(vm: ScoringViewModel, scan: EndScanUiState) {
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var refused by remember { mutableStateOf(false) }
+    // Back from the settings, the answer may have changed.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             granted = it
+            refused = !it
         }
     LaunchedEffect(hasCameraHardware) {
         if (hasCameraHardware && !granted) launcher.launch(Manifest.permission.CAMERA)
@@ -151,6 +159,8 @@ private fun CameraStage(vm: ScoringViewModel, scan: EndScanUiState) {
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
                 Text("Grant camera")
             }
+            // After a second no, Android stops asking and only its settings can undo that.
+            if (refused) TextButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
         }
     }
     Button(
@@ -531,3 +541,10 @@ private fun EndScanCameraPreview(capture: ImageCapture, modifier: Modifier = Mod
         },
     )
 }
+
+internal fun openAppSettings(context: android.content.Context) = context.startActivity(
+    android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", context.packageName, null),
+    )
+)

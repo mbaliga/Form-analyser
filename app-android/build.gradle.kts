@@ -49,6 +49,15 @@ fun versionProperty(name: String): String =
     versionProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
         ?: error("version.properties must define $name")
 
+// Public address for mail about the app; see support.properties. Blank until the owner sets it.
+val supportEmail = Properties().apply {
+    layout.projectDirectory.file("support.properties").asFile.inputStream().use(::load)
+}.getProperty("supportEmail").orEmpty().trim().also { address ->
+    require(address.isEmpty() || Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+").matches(address)) {
+        "support.properties: supportEmail is not an address"
+    }
+}
+
 val configuredVersionCode = providers.gradleProperty("crocodylVersionCode")
     .orElse(versionProperty("versionCode"))
     .map { raw ->
@@ -90,6 +99,7 @@ android {
         targetSdk = 36
         versionCode = configuredVersionCode
         versionName = configuredVersionName
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Reproducible, F-Droid-compatible output: no encrypted dependency-metadata blob (readable only
@@ -135,6 +145,11 @@ android {
                 include = false
             }
         }
+    }
+    // The pose library is built for 64-bit ARM only. An x86 emulator that can also run ARM code gets the
+    // app installed as ARM with this, so the pose model is started before a phone does it.
+    providers.gradleProperty("crocodylInstallAbi").orNull?.let { abi ->
+        installation { installOptions += listOf("--abi", abi) }
     }
     packaging {
         resources {
@@ -279,5 +294,14 @@ val verifyReleaseSigning by tasks.registering {
 if (providers.gradleProperty("crocodylRequireProductionSigning").isPresent) {
     tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
         dependsOn(verifyReleaseSigning)
+    }
+}
+
+// The home-screen widget tests (WidgetSourceTest) inflate the real RemoteViews layouts and read the
+// app's strings, so Robolectric needs the merged Android resources. Appended here rather than in
+// the android block above so the build-file lines the store documents cite stay where they are.
+android {
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }

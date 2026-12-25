@@ -5,7 +5,6 @@ import kotlinx.serialization.Serializable
 import xyz.mdhv.formanalyser.coach.LlmError
 import xyz.mdhv.formanalyser.coach.LlmErrorKind
 import xyz.mdhv.formanalyser.coach.Provider
-import java.net.URLEncoder
 
 /** One model id a provider's own list endpoint reports, with whatever extra it happens to include. */
 data class DiscoveredModel(
@@ -14,17 +13,6 @@ data class DiscoveredModel(
     /** Google-only: the provider's own token limit for this model, when it reports one. */
     val inputTokenLimit: Int? = null,
 )
-
-/** Where a curated [xyz.mdhv.formanalyser.coach.CoachModel] id stands against a [DiscoveryOutcome]. */
-enum class Availability {
-    /** The key can currently reach this id. */
-    AVAILABLE,
-    /** The key's provider account works, but this id isn't in what it listed — could be renamed,
-     *  retired, or region/tier-gated. */
-    NOT_LISTED_BY_PROVIDER,
-    /** The check itself failed (network, bad key, malformed response) — no verdict either way. */
-    UNKNOWN,
-}
 
 /** Result of one [ModelDiscovery.check] call. */
 sealed interface DiscoveryOutcome {
@@ -61,9 +49,7 @@ sealed interface DiscoveryOutcome {
  *    now; 401/403 means it doesn't (mapped the same way [HttpJson.errorKindFor] already maps them for
  *    a real coaching call).
  *
- * Pagination: Anthropic's `/v1/models` paginates (`has_more`/`last_id`); this reads only the first
- * page. For the small, curated set of ids this app actually cares about, the default page size
- * comfortably covers them — full pagination support is left as follow-up rather than added blind.
+ * Pagination: Anthropic and Google page their lists, so each request asks for the largest page.
  *
  * Unverified on a device: authored from each provider's documented models-list endpoint shape, not
  * confirmed against a live response (no Android SDK / socket in this environment).
@@ -75,8 +61,8 @@ object ModelDiscovery {
         val outcome = when (provider) {
             Provider.ANTHROPIC ->
                 HttpJson.getJson(
-                    url = "https://api.anthropic.com/v1/models",
-                    headers = mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01"),
+                    url = "https://api.anthropic.com/v1/models?limit=1000",
+                    headers = mapOf("x-api-key" to apiKey, "anthropic-version" to "2026-10-21"),
                 )
             Provider.OPENAI ->
                 HttpJson.getJson(
@@ -85,9 +71,8 @@ object ModelDiscovery {
                 )
             Provider.GOOGLE ->
                 HttpJson.getJson(
-                    url = "https://generativelanguage.googleapis.com/v1beta/models?key=" +
-                        URLEncoder.encode(apiKey, Charsets.UTF_8.name()),
-                    headers = emptyMap(),
+                    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+                    headers = mapOf("x-goog-api-key" to apiKey),
                 )
             Provider.DEEPSEEK ->
                 HttpJson.getJson(
@@ -100,7 +85,7 @@ object ModelDiscovery {
 
         return when (outcome) {
             is HttpJson.HttpOutcome.Transport ->
-                DiscoveryOutcome.Unavailable(LlmError(LlmErrorKind.NETWORK, outcome.cause.message ?: "Network error"))
+                DiscoveryOutcome.Unavailable(LlmError(LlmErrorKind.NETWORK, outcome.reason))
             is HttpJson.HttpOutcome.HttpError ->
                 DiscoveryOutcome.Unavailable(
                     LlmError(HttpJson.errorKindFor(outcome.code), "HTTP ${outcome.code} checking $provider's models")
@@ -108,14 +93,6 @@ object ModelDiscovery {
             is HttpJson.HttpOutcome.Ok -> parse(provider, outcome.body)
         }
     }
-
-    /** Badge logic shared by every settings row: where does [modelId] stand against [outcome]? */
-    fun availability(outcome: DiscoveryOutcome, modelId: String): Availability =
-        when (outcome) {
-            is DiscoveryOutcome.Unavailable -> Availability.UNKNOWN
-            is DiscoveryOutcome.Listed ->
-                if (modelId in outcome.ids) Availability.AVAILABLE else Availability.NOT_LISTED_BY_PROVIDER
-        }
 
     private fun unsupported(provider: Provider) =
         DiscoveryOutcome.Unavailable(

@@ -8,6 +8,8 @@ import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.wellness.Acwr
 import xyz.mdhv.formanalyser.wellness.AcwrSeries
+import xyz.mdhv.formanalyser.wellness.CheckinAnswers
+import xyz.mdhv.formanalyser.wellness.CheckinEvidence
 import xyz.mdhv.formanalyser.wellness.DailyLoad
 import xyz.mdhv.formanalyser.wellness.DayFacts
 import xyz.mdhv.formanalyser.wellness.InjurySummary
@@ -18,6 +20,7 @@ import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.SessionLoad
 import xyz.mdhv.formanalyser.wellness.StreakEngine
 import xyz.mdhv.formanalyser.wellness.StreakState
+import xyz.mdhv.formanalyser.wellness.WellnessConstants
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,22 +43,39 @@ class WellnessAssembler(private val repo: Repository) {
     private fun epochToDate(ms: Long): LocalDate =
         Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-    suspend fun dailyLoads(athleteId: String): List<DailyLoad> {
-        val sessions = repo.allSessions(athleteId)
+    suspend fun dailyLoads(athleteId: String): List<DailyLoad> = LoadModel.dailyLoads(sessionLoads(athleteId))
+
+    private suspend fun sessionLoads(athleteId: String): List<SessionLoad> {
+        val sessions = repo.trainedSessions(athleteId)
         val practices = repo.allSportSessions(athleteId)
-        val loads = sessions.map { s ->
-            val arrows = s.arrowsActual ?: repo.shotCount(s.id).takeIf { it > 0 }
-            val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }
+        val rounds = repo.scoredRounds(athleteId)
+        val filmedIds = sessions.mapTo(HashSet()) { it.id }
+        val (linked, ownRounds) = rounds.partition { it.linkedSessionId in filmedIds }
+        val linkedArrows = linked.groupBy({ it.linkedSessionId }, { it.arrows }).mapValues { it.value.sum() }
+        val drawLengthMm = repo.currentAthlete()?.drawLengthMm
+        val rigs = repo.rigsOnce(athleteId).associateBy { it.id }
+        return sessions.map { s ->
+            // The same count as Progress; see TrainingVolume.
+            val arrows = maxOf(s.arrowsActual ?: repo.shotCount(s.id), linkedArrows[s.id] ?: 0).takeIf { it > 0 }
+            val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }?.takeIf { it.deletedAt == null }
             SessionLoad(
                 date = epochToDate(s.startedAtEpochMs),
                 arrows = arrows,
-                sessionPoundageLbs = s.drawWeightLbs.takeIf { it > 0.0 },
+                // A bow whose weight was filled in later had it then too.
+                sessionPoundageLbs = s.drawWeightLbs.takeIf { it > 0.0 }
+                    ?: rigs[s.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm, s.startedAtEpochMs)?.lbs },
                 durationMin = s.durationS?.let { it / 60.0 },
                 // Effort for this time is already in the practice it was filmed during.
                 rpe = post?.rpe.takeUnless { coveredByPractice(s.startedAtEpochMs, practices) },
+                effortCountedElsewhere = coveredByPractice(s.startedAtEpochMs, practices),
+            )
+        } + ownRounds.map { r ->
+            SessionLoad(
+                date = epochToDate(r.atMs),
+                arrows = r.arrows,
+                sessionPoundageLbs = rigs[r.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm, r.atMs)?.lbs },
             )
         } + practices.map(::practiceLoad)
-        return LoadModel.dailyLoads(loads)
     }
 
     private fun practiceLoad(p: SportSessionEntity) = SessionLoad(
@@ -65,32 +85,48 @@ class WellnessAssembler(private val repo: Repository) {
         durationMin = p.durationSeconds / 60.0,
         rpe = p.perceivedEffortRpe?.toDouble(),
         usesBow = false,
+        archery = p.sportId == Sport.ARCHERY.id,
     )
 
     suspend fun acwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
-        Acwr.compute(dailyLoads(athleteId), today)
+        Acwr.compute(LoadModel.dailyLoads(LoadModel.arrowSessions(sessionLoads(athleteId))), today)
 
     /** The sRPE secondary lane (Acwr.computeSrpe) over the same daily loads -- see the Load view's
      * sRPE lane. Kept as its own call (rather than folding into [acwr]) so a screen that only
      * wants the shot-load ratio never pays for or depends on the sRPE one. */
     suspend fun srpeAcwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
-        Acwr.computeSrpe(dailyLoads(athleteId), today)
+        Acwr.computeSrpe(LoadModel.dailyLoads(LoadModel.effortSessions(sessionLoads(athleteId))), today)
 
     /**
-     * This week against the weeks before, or null until there is enough history. Arrows shot for
-     * people who mainly shoot; effort times minutes for everyone else, which counts every sport.
+     * This week against the weeks before, or null until there is enough history. The higher of two
+     * measures: arrows shot, and effort times minutes, which counts every sport. A rise in either is
+     * worth knowing, and neither hides the other.
      */
     suspend fun loadRatio(athleteId: String, today: LocalDate = LocalDate.now()): Double? {
-        val loads = dailyLoads(athleteId)
+        val sessions = sessionLoads(athleteId)
+        val arrows = LoadModel.dailyLoads(LoadModel.arrowSessions(sessions))
+        val effort = LoadModel.dailyLoads(LoadModel.effortSessions(sessions))
         fun AcwrSeries.settled() = if (warmupComplete) latest?.acwr else null
-        return Acwr.compute(loads, today).settled() ?: Acwr.computeSrpe(loads, today).settled()
+        return listOfNotNull(Acwr.compute(arrows, today).settled(), Acwr.computeSrpe(effort, today).settled()).maxOrNull()
     }
 
+    /** Every day with training of any kind on it: filmed, timed or scored. */
+    suspend fun trainingDays(athleteId: String): Set<LocalDate> =
+        (repo.trainedSessions(athleteId).map { it.startedAtEpochMs } +
+                repo.allSportSessions(athleteId).map { it.startedAtEpochMs } +
+                repo.scoredRounds(athleteId).map { it.atMs })
+            .mapTo(HashSet(), ::epochToDate)
+
+    /** One point for each archery session, filmed or scored, counted the way Progress counts them. */
+    suspend fun arrowVolume(athleteId: String): List<TrainingVolume.Point> = TrainingVolume.points(
+        repo.trainedSessions(athleteId).map {
+            TrainingVolume.Capture(it.id, it.startedAtEpochMs, it.arrowsActual ?: repo.shotCount(it.id))
+        },
+        repo.scoredRounds(athleteId).map { TrainingVolume.Card(it.atMs, it.linkedSessionId, it.arrows) },
+    )
+
     suspend fun streak(athleteId: String, plannedRestCsv: String, today: LocalDate = LocalDate.now()): StreakState {
-        val sessions = repo.allSessions(athleteId)
-        val sessionDays =
-            (sessions.map { it.startedAtEpochMs } + repo.allSportSessions(athleteId).map { it.startedAtEpochMs })
-                .map(::epochToDate).toSet()
+        val sessionDays = trainingDays(athleteId)
         val restDays = repo.wellness.allRestDays().associateBy { LocalDate.parse(it.date) }
         val checkinDays = repo.wellness.checkinsSince(athleteId, 0L).map { epochToDate(it.ts) }.toSet()
         val hiatuses = repo.wellness.allHiatuses().map {
@@ -128,25 +164,56 @@ class WellnessAssembler(private val repo: Repository) {
         return StreakEngine.evaluate(completed, today = factsFor(today))
     }
 
-    suspend fun readiness(athleteId: String, today: LocalDate = LocalDate.now(), nowMs: Long = System.currentTimeMillis()): ReadinessResult {
-        val hiatus = repo.wellness.openHiatus() != null
-        val acwrVal = loadRatio(athleteId, today)
-        val latest = repo.wellness.latestCheckin(athleteId)
-        val soreness = latest?.let { repo.wellness.sorenessFor(it.id).size } ?: 0
-        val lifeImpact = repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact }
+    /** What the recent check-ins say together, with skipped and after-session ones hiding nothing. */
+    suspend fun checkinEvidence(athleteId: String, nowMs: Long = System.currentTimeMillis()): CheckinEvidence {
+        val from = nowMs - WellnessConstants.STALENESS_H * 3_600_000L
+        val answers = repo.wellness.checkinsSince(athleteId, from).filterNot { it.skipped }.map {
+            CheckinAnswers(it.ts, it.energy, it.sleep, repo.wellness.sorenessFor(it.id).toSet())
+        }
+        return CheckinEvidence.from(answers, nowMs, dayStart(nowMs))
+    }
+
+    private fun dayStart(ms: Long): Long =
+        epochToDate(ms).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /**
+     * [withPrivate] false leaves out what comes from entries that never leave this phone, for a
+     * caller that may send the result on. [ratio] lets a caller that also shows the ratio (the home-screen readiness widget) pass what
+     * [loadRatio] gave it, instead of reading every session's load twice.
+     */
+    suspend fun readiness(
+        athleteId: String,
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+        withPrivate: Boolean = true,
+        ratio: suspend () -> Double? = { loadRatio(athleteId, today) },
+    ): ReadinessResult {
+        // A pause that came from a life event is as private as the event.
+        val hiatus = repo.wellness.openHiatus()?.let { withPrivate || it.lifeEventId == null } ?: false
+        val acwrVal = ratio()
+        val checkin = checkinEvidence(athleteId, nowMs)
+        val lifeImpact = if (withPrivate) repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact } else null
         val injuries = repo.body.activeInjuries(athleteId).map {
             InjurySummary(regions = JsonLists.decode(it.regionsJson), severity = it.severity)
         }
+        val recovering = repo.body.recoveringInjuries(athleteId).map {
+            InjurySummary(regions = JsonLists.decode(it.regionsJson), severity = it.severity)
+        }
+        // The newest rating of each region counts, so logging that it eased clears it.
+        val pain = repo.body.painSince(athleteId, nowMs - WellnessConstants.STALENESS_H * 3_600_000L)
+            .sortedBy { it.ts }.associate { it.regionId to it.intensity }.filterValues { it > 0 }
         return Readiness.assess(
             ReadinessInput(
                 hiatusActive = hiatus,
                 acwr = acwrVal,
-                energy = latest?.energy,
-                sleep = latest?.sleep,
-                sorenessRegionCount = soreness,
+                energy = checkin.energy,
+                sleep = checkin.sleep,
+                sorenessRegionCount = checkin.soreRegions.size,
                 activeLifeEventMaxImpact = lifeImpact,
-                latestCheckinAgeHours = latest?.let { (nowMs - it.ts) / 3_600_000.0 },
+                latestCheckinAgeHours = repo.wellness.latestAnsweredAt(athleteId)?.let { (nowMs - it) / 3_600_000.0 },
                 activeInjuries = injuries,
+                recoveringInjuries = recovering,
+                recentPain = pain,
             ),
         )
     }

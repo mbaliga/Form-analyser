@@ -43,10 +43,16 @@ test -x "$ZIPALIGN"
 python3 tools/release/verify_elf_alignment.py "$APK" "$AAB"
 jarsigner -verify "$AAB"
 
-APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-256 digest:/{print tolower($2); exit}')"
-AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/{gsub(":", "", $2); print tolower($2); exit}')"
-test "$APK_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
-test "$AAB_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
+# The last word of the line: build tools 36 writes "V2 Signer: certificate SHA-256 digest: <hash>",
+# earlier ones "Signer #1 certificate SHA-256 digest: <hash>".
+APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk '/certificate SHA-256 digest:/{print tolower($NF)}' | sort -u)"
+AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/{gsub(":", "", $NF); print tolower($NF)}' | sort -u)"
+for signer in "APK $APK_CERT_SHA256" "AAB $AAB_CERT_SHA256"; do
+  if [ "${signer#* }" != "$EXPECTED_CERT_SHA256" ]; then
+    echo "Unexpected signer: $signer" >&2
+    exit 1
+  fi
+done
 
 MANIFEST="$(mktemp /tmp/crocodyl-release-manifest.XXXXXX)"
 trap 'rm -f "$MANIFEST"' EXIT

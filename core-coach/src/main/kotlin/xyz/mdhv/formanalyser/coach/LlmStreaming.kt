@@ -112,7 +112,7 @@ class StreamAssembler(
             return CompletionResult.Failure(
                 LlmError(
                     LlmErrorKind.PROVIDER_ERROR,
-                    "The stream for $fallbackModelId closed without producing any text",
+                    "The answer came back empty. Try again.",
                 )
             )
         }
@@ -123,7 +123,7 @@ class StreamAssembler(
                 stopReason = if (cancelled) "cancelled" else stopReason,
                 inputTokens = latestInputTokens,
                 outputTokens = latestOutputTokens,
-                truncated = cancelled,
+                truncated = cancelled || isCutShort(stopReason),
             )
         )
     }
@@ -141,3 +141,6 @@ class StreamAssembler(
         return directive
     }
 }
+
+/** Every provider's own word for "the answer hit the token cap", so half an answer is never shown as whole. */
+fun isCutShort(stopReason: String?): Boolean = stopReason in setOf("max_tokens", "length", "MAX_TOKENS")

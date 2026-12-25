@@ -152,6 +152,11 @@ class ScoringModelTest {
         assertEquals(5, resolved.opponentSetPoints)
         assertEquals(SetMatchSummary.Winner.ATHLETE, resolved.winner)
         assertTrue(card.isComplete())
+        // The wrong button is one tap from right.
+        assertEquals(
+            SetMatchSummary.Winner.OPPONENT,
+            card.withShootOffWinner(SetMatchSummary.Winner.OPPONENT).setMatchSummary()?.winner,
+        )
     }
 
     @Test
@@ -162,5 +167,14 @@ class ScoringModelTest {
         card = card.record("2", ArrowScore.TEN)
         assertTrue(personalBest(card, 18).isNewPersonalBest)
         assertFalse(personalBest(card, 20).isNewPersonalBest)
+    }
+
+    @Test
+    fun `the indoor round comes on both faces and each offers the keys it can score`() {
+        assertEquals(FaceLayout.SINGLE, RoundPack.byId("wa.recurve.18m.60.full.v1")!!.faceLayout)
+        assertEquals(FaceLayout.VERTICAL_TRIPLE, RoundPack.byId("wa.recurve.18m.60.v1")!!.faceLayout)
+        assertEquals(ScoreInput.keypad, ScoreInput.keypad(FaceLayout.SINGLE))
+        assertEquals(listOf("X", "10", "9", "8", "7", "6", "M"), ScoreInput.keypad(FaceLayout.VERTICAL_TRIPLE))
+        assertEquals(RoundPack.builtIns.size, RoundPack.builtIns.map { it.name }.distinct().size)
     }
 }

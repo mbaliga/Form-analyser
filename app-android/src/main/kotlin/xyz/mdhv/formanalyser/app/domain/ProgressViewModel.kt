@@ -1,5 +1,9 @@
 package xyz.mdhv.formanalyser.app.domain
 
+import xyz.mdhv.formanalyser.app.widget.WidgetDates
+import java.util.Locale
+import java.time.temporal.WeekFields
+import java.time.ZoneId
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,6 +36,9 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val rigId: String?,
     )
 
+    /** One kind of round over time. Different rounds never share a line: their scores don't compare. */
+    data class ScoreSeries(val roundName: String, val max: Int, val points: List<ScorePoint>)
+
     data class VolumePoint(val atMs: Long, val arrows: Int)
 
     data class FormPoint(val atMs: Long, val stability: Double, val sessionId: String)
@@ -55,9 +62,10 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val scorePoints: List<ScorePoint> = emptyList(),
         val volumePoints: List<VolumePoint> = emptyList(),
         val formPoints: List<FormPoint> = emptyList(),
-        val scoreTrend: TrendSummary? = null,
+        val scoreSeries: ScoreSeries? = null,
         val formTrend: TrendSummary? = null,
         val arrows28d: Int = 0,
+        val arrowsThisWeek: Int = 0,
         val sessions28d: Int = 0,
         /** Bow figures are only worth space when the athlete shoots. */
         val archer: Boolean = true,
@@ -97,7 +105,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val athlete =
             repo.currentAthlete()
                 ?: return UiState(loading = false, missingEvidence = listOf("No athlete profile"))
-        val formSessions = repo.allSessions(athlete.id)
+        val formSessions = repo.trainedSessions(athlete.id)
         val scoreSessions = scoring.recent(250).filter { it.status == "FINISHED" }
         val cumulative = scoreSessions.filter { it.scoringKind != "SET_MATCH" && it.roundComplete }
         val scores =
@@ -124,30 +132,31 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
                     FormPoint(s.startedAtEpochMs, v, s.id)
                 }
                 .sortedBy { it.atMs }
-        // Arrows scored on cards the athlete attached to a capture session, keyed by that session.
-        // A linked pair is one afternoon on the shooting line, so it contributes one volume point —
-        // but the two halves can disagree (the capture stopped early, or only half the ends were
-        // scored), and taking the larger keeps a link from *removing* arrows the athlete shot.
+        // Arrows scored on cards the athlete attached to a capture session fold into that session's
+        // volume point; TrainingVolume holds the rule (shared with the home-screen widget).
         val formIds = formSessions.mapTo(mutableSetOf()) { it.id }
         // A link whose capture session is gone is not a link — the card stands on its own rather
         // than folding its arrows into a session that will never be plotted.
         fun ScoreSessionEntity.absorbedBy() = linkedFormSessionId?.takeIf { it in formIds }
-        val linkedScored =
-            scoreSessions
-                .mapNotNull { s -> s.absorbedBy()?.let { it to s } }
-                .groupBy({ it.first }, { it.second })
-                .mapValues { (_, cards) -> cards.sumOf { scoringArrowCount(it) } }
-        val volume = mutableListOf<VolumePoint>()
-        formSessions.forEach { s ->
-            val captured = s.arrowsActual ?: repo.shotCount(s.id)
-            volume += VolumePoint(s.startedAtEpochMs, maxOf(captured, linkedScored[s.id] ?: 0))
-        }
-        scoreSessions
-            .filter { it.absorbedBy() == null }
-            .forEach { s ->
-                volume += VolumePoint(s.completedAt ?: s.updatedAt, scoringArrowCount(s))
-            }
-        // Filming or scoring during a timed archery practice is the same evening, not a second one.
+        val volume =
+            TrainingVolume.points(
+                    formSessions.map { s ->
+                        TrainingVolume.Capture(
+                            s.id,
+                            s.startedAtEpochMs,
+                            s.arrowsActual ?: repo.shotCount(s.id),
+                        )
+                    },
+                    scoreSessions.map { s ->
+                        TrainingVolume.Card(
+                            s.completedAt ?: s.updatedAt,
+                            s.linkedFormSessionId,
+                            scoringArrowCount(s),
+                        )
+                    },
+                )
+                .map { VolumePoint(it.atMs, it.arrows) }
+        // Filming or scoring during a timed archery practice is the same session, not a second one.
         val archeryTimes = formSessions.map { it.startedAtEpochMs } + scoreSessions.map { it.startedAt }
         val practices = repo.allSportSessions(athlete.id).filterNot { p ->
             p.sportId == Sport.ARCHERY.id &&
@@ -196,29 +205,20 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
             if (archer && form.size < 2) add("Record more form sessions to establish a stability trend")
             if (goals.isEmpty()) add("Add a goal to track a target against your own history")
         }
+        // From the same day as the week on the home screen widget.
+        val thisWeek = WidgetDates.weekStart(LocalDate.now(), WeekFields.of(Locale.getDefault()).firstDayOfWeek)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         return UiState(
             false,
             scores,
             volume.sortedBy { it.atMs },
             form,
-            // Percent of each round's own maximum. Summarising RAW totals fitted one slope across
-            // mixed roundIds, so a stretch of 300-point indoor rounds next to 720-point outdoor
-            // ones moved the headline "pts/day" for reasons that had nothing to do with shooting.
-            // Normalising makes the number comparable, and makes it agree with the chart, which
-            // was already plotting percent.
-            TrendEngine.summarize(
-                scores.map {
-                    MetricObservation(
-                        it.atMs,
-                        100.0 * it.total / it.max.coerceAtLeast(1),
-                        it.roundId + "@" + it.atMs,
-                    )
-                }
-            ),
+            scoreSeries(scores),
             TrendEngine.summarize(
                 form.map { MetricObservation(it.atMs, it.stability, it.sessionId) }
             ),
             volume.filter { it.atMs >= from28 }.sumOf { it.arrows },
+            volume.filter { it.atMs >= thisWeek }.sumOf { it.arrows },
             (formSessions.map { it.id to it.startedAtEpochMs } +
                     scoreSessions
                         .filter { it.absorbedBy() == null }
@@ -337,14 +337,39 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Changes a goal's name and target. What it measures stays, so its progress still fits. */
+    fun editGoal(goal: GoalEntity, title: String, target: Double, unit: String) = mutate {
+        features.saveGoal(
+            existing = goal,
+            metric = GoalMetric.valueOf(goal.metric),
+            title = title,
+            targetValue = target,
+            unit = unit,
+            direction = GoalDirection.valueOf(goal.direction),
+            aggregation = GoalAggregation.valueOf(goal.aggregation),
+            targetAtMs = goal.targetAtMs,
+            baselineValue = goal.baselineValue,
+            scopeKey = goal.scopeKey,
+        )
+        // A new target has to be met again.
+        if (goal.state == GoalState.ACHIEVED.name) features.setGoalState(goal.id, GoalState.ACTIVE)
+    }
+
+    fun deleteIntervention(id: String) = mutate { features.dao.deleteIntervention(id) }
+
+    fun endPlan(id: String) = mutate { features.dao.setPlanState(id, "ARCHIVED", System.currentTimeMillis()) }
+
     fun setGoalState(id: String, s: GoalState) = mutate { features.setGoalState(id, s) }
 
     fun addIntervention(k: String, t: String, n: String?) = mutate {
         features.addIntervention(k, t, n)
     }
 
-    fun savePlan(t: String, p: String, f: String, w: Int?, i: String, r: String?) = mutate {
-        features.upsertPlan(null, t, p, f, LocalDate.now().toString(), null, w, i, r)
+    fun savePlan(existing: TrainingPlanEntity?, t: String, p: String, f: String, w: Int?, r: String?) = mutate {
+        features.upsertPlan(
+            existing, t, p, f,
+            existing?.startDate ?: LocalDate.now().toString(), existing?.endDate, w, existing?.intensity ?: "MIXED", r,
+        )
     }
 
     fun clearError() {
@@ -370,6 +395,13 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** The round shot last, or the last one shot more than once if there is one. */
+        fun scoreSeries(scores: List<ScorePoint>): ScoreSeries? {
+            val rounds = scores.sortedBy { it.atMs }.groupBy { it.roundId }.values.sortedByDescending { it.last().atMs }
+            val shown = rounds.firstOrNull { it.size > 1 } ?: rounds.firstOrNull() ?: return null
+            return ScoreSeries(shown.last().roundName, shown.last().max, shown)
+        }
+
         /**
          * Shot-to-shot consistency across a session, 0–100, averaged over the pose features.
          *

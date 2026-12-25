@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.KeyEvent
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -25,6 +26,7 @@ import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -53,6 +55,7 @@ import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.CheckinEntity
+import xyz.mdhv.formanalyser.app.data.DocumentEntity
 import xyz.mdhv.formanalyser.app.data.InjuryEntity
 import xyz.mdhv.formanalyser.app.data.PainLogEntity
 import xyz.mdhv.formanalyser.app.data.ScoreSessionEntity
@@ -61,6 +64,8 @@ import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.ai.AiSettings
 import xyz.mdhv.formanalyser.app.domain.ExportViewModel
 import xyz.mdhv.formanalyser.app.exchange.AndroidKeyProvider
+import xyz.mdhv.formanalyser.app.vault.Vault
+import xyz.mdhv.formanalyser.exchange.ExportTier
 
 /**
  * Small on-device contract for the release-critical app boundary.
@@ -186,6 +191,8 @@ class ProductionSmokeTest {
                 )
             }
 
+            viewModel.setTier(ExportTier.FULL)
+            ExportViewModel.HealthGroup.entries.forEach { viewModel.setGrant(it, true) }
             viewModel.export(uri)
             val outcome = withTimeout(30_000) { viewModel.outcome.first { it != null }!! }
             assertTrue("Synthetic signed export failed: ${outcome.message}", outcome.ok)
@@ -239,6 +246,88 @@ class ProductionSmokeTest {
             database.close()
             context.deleteDatabase(testDatabaseName)
         }
+    }
+
+    @Test
+    fun aDocumentTravelsWithAnExportAndOpensOnTheOtherSide() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val application = context.applicationContext as android.app.Application
+        val suffix = UUID.randomUUID().toString()
+        val names = listOf("document-from-$suffix.db", "document-to-$suffix.db")
+        val (from, to) = names.map { Room.databaseBuilder(context, AppDatabase::class.java, it).build() }
+        val vault = Vault(context)
+        val id = "document-$suffix"
+        val content = ByteArray(200_000) { (it * 31).toByte() }
+        val destination = File(File(context.cacheDir, "share").apply { mkdirs() }, "document-$suffix.croc")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destination)
+        try {
+            val stored = vault.encrypt(content.inputStream(), id)
+            from.bodyDao().insertDocument(
+                DocumentEntity(id, "athlete-$suffix", 1L, "Scan", "image/jpeg", stored.encPath, stored.sha256, stored.sizeBytes),
+            )
+            val sender = ExportViewModel(application, from)
+            sender.setTier(ExportTier.FULL)
+            sender.setGrant(ExportViewModel.HealthGroup.DOCUMENTS, true)
+            sender.export(uri)
+            val sent = withTimeout(30_000) { sender.outcome.first { it != null }!! }
+            assertTrue(sent.message, sent.ok)
+
+            // The other phone has neither the row nor the file.
+            assertTrue(vault.delete(stored.encPath))
+            val receiver = ExportViewModel(application, to)
+            receiver.inspectImport(uri)
+            withTimeout(30_000) { while (receiver.importPreview.value == null && receiver.importOutcome.value == null) delay(50) }
+            assertNotNull(receiver.importOutcome.value?.message, receiver.importPreview.value)
+            receiver.importInspected()
+            val taken = withTimeout(30_000) { receiver.importOutcome.first { it != null }!! }
+            assertTrue(taken.message, taken.ok)
+
+            val row = to.bodyDao().documentById(id)!!
+            val opened = vault.decryptToView(row.encPath, id, "jpg")
+            assertTrue("The document came back changed", content.contentEquals(opened.readBytes()))
+        } finally {
+            destination.delete()
+            vault.discardOrphan(id)
+            vault.wipeViewCache()
+            listOf(from, to).forEach { it.close() }
+            names.forEach(context::deleteDatabase)
+        }
+    }
+
+    @Test
+    fun coachWorksWithNoModelAndOffersToSetOneUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = AppPrefs(context)
+        val wasOnboarded = prefs.onboarded.first()
+        AiSettings(context).setOnDeviceModelPath(null)
+        prefs.setOnboarded(true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTextEventually(instrumentation, "Find your rhythm.")
+                scrollScreenUntilText(instrumentation, "What your own numbers say", forward = true)
+                clickTextEventually(instrumentation, "Coach")
+                assertTextEventually(instrumentation, "WHAT YOUR DATA SAYS")
+                scrollScreenUntilText(instrumentation, "Set up a model", forward = true)
+                clickTextEventually(instrumentation, "Set up a model")
+                assertTextEventually(instrumentation, "OpenAI")
+            }
+        } finally {
+            prefs.setOnboarded(wasOnboarded)
+        }
+    }
+
+    @Test
+    fun aKeySurvivesTheEncryptedVaultRoundTrip() {
+        val vault = xyz.mdhv.formanalyser.app.ai.KeyVault(ApplicationProvider.getApplicationContext())
+        val provider = xyz.mdhv.formanalyser.coach.Provider.DEEPSEEK
+        vault.setKey(provider, "smoke-key")
+        try {
+            assertEquals("smoke-key", vault.getKey(provider))
+        } finally {
+            vault.clearKey(provider)
+        }
+        assertFalse(vault.hasKey(provider))
     }
 
     @Test
@@ -339,6 +428,16 @@ class ProductionSmokeTest {
                 assertFalse("Settings wipe did not reset onboarding", prefs.onboarded.first())
                 assertEquals("SYSTEM", prefs.themeMode.first())
                 assertFalse(aiSettings.medicalGrantDefault.first())
+
+                // Without closing the app: every screen has to work on the new stores.
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppDatabase.get(context).athleteDao().upsert(AthleteEntity("wipe-ui-again", "Again", 70.0))
+                }
+                prefs.setOnboarded(true)
+                assertTextEventually(instrumentation, "Find your rhythm.")
+                clickBottomTabEventually(instrumentation, "Settings")
+                assertTextEventually(instrumentation, "Settings")
+                scrollScreenUntilText(instrumentation, "Data", forward = true)
             }
         } finally {
             prefs.setOnboarded(wasOnboarded)
@@ -429,7 +528,7 @@ class ProductionSmokeTest {
                 assertTextEventually(instrumentation, "Home")
                 assertTextEventually(instrumentation, "Train")
                 assertTextEventually(instrumentation, "Score")
-                assertTextEventually(instrumentation, "Current sport: Recurve")
+                assertTextEventually(instrumentation, "Crocodyl navigation")
                 assertTextEventually(instrumentation, "Quick add")
                 assertTextEventually(instrumentation, "Settings")
                 assertTextEventually(instrumentation, "Progress")
@@ -484,7 +583,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 assertTextAbsent(instrumentation, "Crocodyl")
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 assertTextEventually(instrumentation, "ACTIVE RIG")
@@ -503,7 +602,7 @@ class ProductionSmokeTest {
                     instrumentation,
                     "Understand what changes performance. No projections, no causal shortcuts.",
                 )
-                assertTextEventually(instrumentation, "A complete scored round will establish your first baseline.")
+                assertTextEventually(instrumentation, "Finish a scored round to see it here.")
 
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Context")
@@ -519,8 +618,9 @@ class ProductionSmokeTest {
                 assertTextEventually(instrumentation, "← prev")
 
                 clickBottomTabEventually(instrumentation, "Home")
-                scrollScreenUntilText(instrumentation, "Find your rhythm.", forward = false)
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                // Home keeps its place, and the label sits above the heading, so scroll to the label.
+                scrollScreenUntilText(instrumentation, "CROCODYL  /  ARCHERY", forward = false)
+                assertTextEventually(instrumentation, "Find your rhythm.")
 
                 scrollScreenUntilText(instrumentation, "Score", forward = false)
                 clickTextEventually(instrumentation, "Score")
@@ -545,7 +645,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Body & recovery")
                 clickTextEventually(instrumentation, "Injuries")
@@ -580,7 +680,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Body & recovery")
                 clickTextEventually(instrumentation, "Physio")
@@ -614,7 +714,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -644,7 +744,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -676,7 +776,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Injuries")
                 scrollScreenUntilText(instrumentation, "Log injury", forward = true)
@@ -708,7 +808,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -750,7 +850,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 waitForAthlete(scoringRepository)
                 val athlete = runBlocking { repository.currentAthlete() }
                 assertNotNull("The main shell did not initialize a training profile", athlete)
@@ -791,7 +891,7 @@ class ProductionSmokeTest {
                         "This device has no camera, so form capture is unavailable here. Scoring, training logs and everything else still work.",
                     )
                 }
-                assertTextEventually(instrumentation, "Film side-on (sagittal)")
+                assertTextEventually(instrumentation, "Film side-on")
             }
 
             val deadline = SystemClock.uptimeMillis() + 8_000
@@ -869,6 +969,115 @@ class ProductionSmokeTest {
         }
     }
 
+    /** Runs on its own (`filming=true`), because it has to allow the camera for good. */
+    @Test
+    fun aFilmedEndSavesAVideoThatPlaysAlsoWhenInterrupted() {
+        assumeTrue(
+            "Runs on its own, because it has to allow the camera",
+            InstrumentationRegistry.getArguments().getString("filming") == "true",
+        )
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}")
+        ).use { it.readBytes() }
+        val prefs = AppPrefs(context)
+        runBlocking {
+            prefs.setOnboarded(true)
+            prefs.setKeepRawVideo(true)
+        }
+        val repository = Repository(context)
+        fun videos() = runBlocking {
+            repository.currentAthlete()?.let { repository.allSessions(it.id) }.orEmpty()
+                .flatMap { repository.captureMedia(it.id) }
+        }
+        fun awaitVideos(count: Int) {
+            val deadline = SystemClock.uptimeMillis() + 30_000
+            while (videos().size < count && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200)
+            if (videos().size != count) throw failedStep(instrumentation, "Expected $count saved videos, found ${videos().size}")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun <T : View> find(match: (View) -> T?): T? {
+                var found: T? = null
+                scenario.onActivity { activity ->
+                    fun walk(view: View) {
+                        if (found == null) found = match(view)
+                        if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+                    }
+                    walk(activity.window.decorView)
+                }
+                return found
+            }
+            assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
+            clickBottomTabEventually(instrumentation, "Train")
+            clickTextEventually(instrumentation, "WA Recurve 70 m · 72 arrows")
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Quick check-in")
+            clickTextEventually(instrumentation, "Skip")
+            assertTextEventually(instrumentation, "Film side-on")
+            SystemClock.sleep(5_000) // the camera opens
+            // The pose library is built for 64-bit ARM only. CI also runs this with the app installed as
+            // ARM, and there the bundled model has to start.
+            val canRead = System.getProperty("os.arch").orEmpty().let { it == "aarch64" || it.startsWith("arm64") }
+            if (InstrumentationRegistry.getArguments().getString("arm") == "true") {
+                assertTrue("The app was meant to run as ARM, but runs as ${System.getProperty("os.arch")}", canRead)
+            }
+            scrollScreenUntilText(
+                instrumentation,
+                if (canRead) "No archer detected — frame the full body, side-on."
+                else "This phone can't read your form. It can still keep the video.",
+                forward = true,
+            )
+            scrollScreenUntilText(instrumentation, "Start recording", forward = true)
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Stop & analyze end")
+            assertNotNull("The screen must stay on while filming", find { it.takeIf { v -> v.keepScreenOn } })
+            SystemClock.sleep(6_000)
+            clickTextEventually(instrumentation, "Stop & analyze end")
+            awaitVideos(1)
+            assertTrue("The clip is empty", File(videos().single().path).length() > 0)
+            assertTrue("The clip is ${videos().single().durationMs} ms", videos().single().durationMs > 2_000)
+
+            scrollScreenUntilText(instrumentation, "Start recording", forward = true)
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Stop & analyze end")
+            SystemClock.sleep(6_000)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            awaitVideos(2)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            scrollScreenUntilText(
+                instrumentation,
+                "Recording stopped because the camera left the screen. " +
+                    if (canRead) "No body was seen, so nothing was measured."
+                    else "This phone can't read your form, so only the video was kept.",
+                forward = true,
+            )
+
+            scrollScreenUntilText(instrumentation, "Review session →", forward = true)
+            clickTextEventually(instrumentation, "Review session →")
+            assertTextEventually(instrumentation, "Replay")
+            val player = find { it as? android.widget.VideoView }
+            assertNotNull("The review has no player", player)
+            instrumentation.runOnMainSync { player!!.performClick() }
+            val deadline = SystemClock.uptimeMillis() + 15_000
+            var position = 0
+            while (position <= 0 && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(200)
+                instrumentation.runOnMainSync { position = player!!.currentPosition }
+            }
+            if (position <= 0) throw failedStep(instrumentation, "The saved clip did not play")
+        }
+        // The session has to stay within reach, however much is done after it.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
+            scrollScreenUntilText(instrumentation, "All practice  >", forward = true)
+            clickTextEventually(instrumentation, "All practice  >")
+            assertTextEventually(instrumentation, "Practice")
+            clickTextEventually(instrumentation, "Session · 70 m")
+            assertTextEventually(instrumentation, "Session review")
+        }
+    }
+
     @Test
     fun quickScorePersistsEnteredArrowAcrossActivityRecreationAndCleansUpItsEmptyCard() {
         val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -883,7 +1092,7 @@ class ProductionSmokeTest {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 waitForAthlete(repository)
                 // Avoid resuming or changing an athlete's pre-existing card on shared/local test devices.
                 assumeTrue("Quick Score smoke requires no pre-existing active scorecard", runBlocking { repository.resumeActive() == null })
@@ -924,7 +1133,7 @@ class ProductionSmokeTest {
             // A new Activity gets a new ViewModel; the screen must resume the persisted card.
             ActivityScenario.launch(MainActivity::class.java).use {
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickTextEventually(instrumentation, "Score")
                 assertTextEventually(instrumentation, expectedSummary)
             }
@@ -984,7 +1193,7 @@ class ProductionSmokeTest {
             val saved = runBlocking { dao.allForAthlete(athleteId) }.single { it.id !in before }
             val bout = JSONObject(saved.detailsJson).getJSONArray("bouts").getJSONObject(0)
             assertEquals(1, bout.getInt("myScore"))
-            assertEquals("me", bout.getString("winner"))
+            assertTrue("One touch into a bout to 5, nobody has won", bout.isNull("winner"))
             assertNull("Effort must stay empty when it was not given", saved.perceivedEffortRpe)
         } finally {
             runBlocking {
@@ -1062,7 +1271,37 @@ class ProductionSmokeTest {
     }
 
     private fun rootInActiveWindowOrNull(instrumentation: android.app.Instrumentation): AccessibilityNodeInfo? =
-        runCatching { instrumentation.uiAutomation.rootInActiveWindow }.getOrNull()
+        runCatching {
+            // While the camera runs, a changed button text can go unannounced, and the framework then
+            // keeps answering with the old one. Once a second, read the screen afresh.
+            val now = SystemClock.uptimeMillis()
+            if (now - lastFreshReadAt > 1_000) {
+                lastFreshReadAt = now
+                val automation = instrumentation.uiAutomation
+                // Before Android 14 there is no call for it, but setting the service up again does it.
+                if (android.os.Build.VERSION.SDK_INT >= 34) automation.clearCache()
+                else automation.serviceInfo = automation.serviceInfo
+            }
+            instrumentation.uiAutomation.rootInActiveWindow
+        }.getOrNull()
+
+    private var lastFreshReadAt = 0L
+
+    /** A failed step, with a small picture of the screen at that moment left in the device log. */
+    private fun failedStep(instrumentation: android.app.Instrumentation, message: String): AssertionError {
+        runCatching {
+            val full = instrumentation.uiAutomation.takeScreenshot()
+            val small = Bitmap.createScaledBitmap(full, 240, full.height * 240 / full.width, true)
+            val bytes = java.io.ByteArrayOutputStream()
+            small.copy(Bitmap.Config.ARGB_8888, false).compress(Bitmap.CompressFormat.JPEG, 35, bytes)
+            val id = message.take(60).replace('\n', ' ')
+            Log.e("CrocodylShot", "BEGIN $id")
+            Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                .chunked(3_000).forEach { Log.e("CrocodylShot", it) }
+            Log.e("CrocodylShot", "END")
+        }.onFailure { Log.e("CrocodylShot", "No picture: $it") }
+        return AssertionError(message)
+    }
 
     private fun accessibilityRoots(instrumentation: android.app.Instrumentation): List<AccessibilityNodeInfo> {
         val automation = instrumentation.uiAutomation
@@ -1098,7 +1337,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for visible UI text: $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for visible UI text: $expected. Visible: $visibleText")
     }
 
     private fun assertTextExposedEventually(
@@ -1113,7 +1352,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for foreground accessibility text: $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for foreground accessibility text: $expected. Visible: $visibleText")
     }
 
     private fun assertTextAbsent(
@@ -1138,7 +1377,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Timed out waiting for any of $expected. Visible: $visibleText")
+        throw failedStep(instrumentation, "Timed out waiting for any of $expected. Visible: $visibleText")
     }
 
     private fun clickBottomTabEventually(
@@ -1153,15 +1392,19 @@ class ProductionSmokeTest {
             if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             val named = root?.findVisibleTextNode(label)
             if (named != null) {
-                val bounds = Rect()
-                named.getBoundsInScreen(bounds)
+                val bounds = Rect().also(named::getBoundsInScreen)
+                // A sheet can still be sliding in, and a tap would land where the button was.
+                SystemClock.sleep(150)
+                val settled = Rect()
+                rootInActiveWindowOrNull(instrumentation)?.findVisibleTextNode(label)?.getBoundsInScreen(settled)
+                if (settled != bounds) continue
                 tap(instrumentation, bounds.centerX().toFloat(), bounds.centerY().toFloat())
                 return
             }
             SystemClock.sleep(50)
         }
         val visibleText = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty()
-        throw AssertionError("Could not click bottom navigation tab: $label. Visible: $visibleText")
+        throw failedStep(instrumentation, "Could not click bottom navigation tab: $label. Visible: $visibleText")
     }
 
     private fun swipePrimaryNavigationRail(
@@ -1170,9 +1413,9 @@ class ProductionSmokeTest {
         to: String,
     ) {
         val root = rootInActiveWindowOrNull(instrumentation)
-            ?: throw AssertionError("Primary navigation is not accessible")
-        val dock = root.findVisibleTextNode("Current sport: Recurve")
-            ?: throw AssertionError("Could not locate the Bocal arc navigation stage")
+            ?: throw failedStep(instrumentation, "Primary navigation is not accessible")
+        val dock = root.findVisibleTextNode("Crocodyl navigation")
+            ?: throw failedStep(instrumentation, "Could not locate the Bocal arc navigation stage")
         val bounds = Rect().also(dock::getBoundsInScreen)
         val seatX = mapOf("Home" to 46.8f, "Train" to 123.6f, "Progress" to 200f, "Body" to 276.4f, "Calendar" to 353.2f)
         val startX = bounds.left + bounds.width() * seatX.getValue(from) / 400f
@@ -1294,7 +1537,8 @@ class ProductionSmokeTest {
         val visible = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty().distinct()
         val fontScale = context.resources.configuration.fontScale
         val near = rootInActiveWindowOrNull(instrumentation)?.let { describeNodesContaining(it, expected.take(5)) }.orEmpty()
-        throw AssertionError(
+        throw failedStep(
+            instrumentation,
             "Could not scroll to visible UI text: $expected. fontScale=$fontScale " +
                 "screen=${context.resources.displayMetrics.widthPixels}x${context.resources.displayMetrics.heightPixels} " +
                 "swipeMode=$swipeMode edgeFlips=$edgeFlips nodesContaining('${expected.take(5)}')=$near " +
@@ -1352,8 +1596,12 @@ class ProductionSmokeTest {
             if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             val named = root?.findVisibleTextNode(label)
             if (named != null) {
-                val bounds = Rect()
-                named.getBoundsInScreen(bounds)
+                val bounds = Rect().also(named::getBoundsInScreen)
+                // A sheet can still be sliding in, and a tap would land where the button was.
+                SystemClock.sleep(150)
+                val settled = Rect()
+                rootInActiveWindowOrNull(instrumentation)?.findVisibleTextNode(label)?.getBoundsInScreen(settled)
+                if (settled != bounds) continue
                 tap(instrumentation, bounds.centerX().toFloat(), bounds.centerY().toFloat())
                 return
             }
@@ -1365,7 +1613,7 @@ class ProductionSmokeTest {
             SystemClock.sleep(50)
         }
         val visible = rootInActiveWindowOrNull(instrumentation)?.let(::collectVisibleText).orEmpty().distinct()
-        throw AssertionError("Could not click visible UI text: $label. Visible: $visible")
+        throw failedStep(instrumentation, "Could not click visible UI text: $label. Visible: $visible")
     }
 
     private fun setEditableTextEventually(
@@ -1384,7 +1632,7 @@ class ProductionSmokeTest {
             }
             SystemClock.sleep(50)
         }
-        throw AssertionError("Could not enter text into the visible confirmation field")
+        throw failedStep(instrumentation, "Could not enter text into the visible confirmation field")
     }
 
     private fun dismissCameraPermissionPromptIfShown(
@@ -1395,13 +1643,18 @@ class ProductionSmokeTest {
         // controller time to settle instead of treating an empty active-window tree as dismissal.
         val deadline = SystemClock.uptimeMillis() + 20_000
         var denyAttempts = 0
+        val startedAt = SystemClock.uptimeMillis()
         var lastDenyAttemptAt = 0L
         var backSent = false
         while (SystemClock.uptimeMillis() < deadline) {
             instrumentation.waitForIdleSync()
             val roots = accessibilityRoots(instrumentation)
             val activeRoot = rootInActiveWindowOrNull(instrumentation)
+            // The app shows its own denied screen for a moment before the system asks, so that screen
+            // only counts once the prompt has been answered or has had time to come.
+            val settled = denyAttempts > 0 || SystemClock.uptimeMillis() - startedAt > 4_000
             if (
+                settled && roots.none { containsText(it, "Allow Crocodyl to take pictures and record video?") } &&
                 activeRoot != null && (
                     containsText(activeRoot, "Grant camera") ||
                         containsText(activeRoot, "Camera access is blocked. Allow it in app settings to analyse form.") ||
@@ -1418,7 +1671,7 @@ class ProductionSmokeTest {
                 containsText(it, "Allow Crocodyl to take pictures and record video?")
             }
             val now = SystemClock.uptimeMillis()
-            val deny = listOf("Don't allow", "Don’t allow")
+            val deny = listOf("Don't allow", "Don’t allow", "DENY", "Deny")
                 .firstNotNullOfOrNull { label -> roots.firstNotNullOfOrNull { it.findTextNode(label) } }
             if (
                 systemPromptVisible && deny != null && denyAttempts < 2 &&
@@ -1451,7 +1704,7 @@ class ProductionSmokeTest {
             .plus(accessibilityRoots(instrumentation))
             .flatMap(::collectVisibleText)
             .distinct()
-        throw AssertionError("Camera prompt or safe denial/no-camera UI was not visible: $visible")
+        throw failedStep(instrumentation, "Camera prompt or safe denial/no-camera UI was not visible: $visible")
     }
 
     private fun scrollForwardUntilText(
@@ -1466,7 +1719,7 @@ class ProductionSmokeTest {
             if (root != null) root.scrollOnce(forward = true)
             SystemClock.sleep(100)
         }
-        throw AssertionError("Could not scroll to visible UI text: $expected")
+        throw failedStep(instrumentation, "Could not scroll to visible UI text: $expected")
     }
 
     private fun AccessibilityNodeInfo.scrollForwardOnce(): Boolean {
@@ -1564,29 +1817,19 @@ class ProductionSmokeTest {
 
     private fun tap(instrumentation: android.app.Instrumentation, x: Float, y: Float) {
         val downTime = SystemClock.uptimeMillis()
-        val down = android.view.MotionEvent.obtain(
-            downTime,
-            downTime,
-            android.view.MotionEvent.ACTION_DOWN,
-            x,
-            y,
-            0,
-        )
-        val up = android.view.MotionEvent.obtain(
-            downTime,
-            downTime + 80,
-            android.view.MotionEvent.ACTION_UP,
-            x,
-            y,
-            0,
-        )
-        try {
-            instrumentation.uiAutomation.injectInputEvent(down, true)
-            instrumentation.uiAutomation.injectInputEvent(up, true)
-        } finally {
-            down.recycle()
-            up.recycle()
+        fun inject(action: Int) {
+            // Android 8 drops a touch that doesn't say it came from a touchscreen.
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+                .apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            try {
+                assertTrue("Could not inject a tap", instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
         }
+        inject(MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(80)
+        inject(MotionEvent.ACTION_UP)
     }
 
     private fun AccessibilityNodeInfo.findContentDescriptionPrefix(expected: String): AccessibilityNodeInfo? {
