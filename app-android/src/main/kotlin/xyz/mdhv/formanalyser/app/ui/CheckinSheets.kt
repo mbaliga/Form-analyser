@@ -31,6 +31,8 @@ import xyz.mdhv.formanalyser.app.domain.PostPending
 import xyz.mdhv.formanalyser.app.domain.PreCheckinData
 import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
+import xyz.mdhv.formanalyser.app.ui.theme.HyleFiveScale
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 import xyz.mdhv.formanalyser.body.BodyFace
@@ -90,30 +92,18 @@ fun PreCheckinSheet(
                 Modifier.takesFocusFirst().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DialRow("Energy", energy) { energy = it }
-                DialRow("Sleep", sleep) { sleep = it }
-                DialRow("Motivation", motivation) { motivation = it }
+                HyleFiveScale("Energy", energy, "Very low", "Very high") { energy = it }
+                HyleFiveScale("Sleep", sleep, "Very poor", "Very good") { sleep = it }
+                HyleFiveScale("Motivation", motivation, "Very low", "Very high") { motivation = it }
                 Text("Sore anywhere?", color = Hyle.OnSurfaceDim)
                 if (useChips) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        // two rows of chips via simple wrap: split the list
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SorenessChip.entries.chunked(3).forEach { rowChips ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    rowChips.forEach { c ->
-                                        FilterChip(
-                                            selected = c in chips,
-                                            onClick = {
-                                                chips = if (c in chips) chips - c else chips + c
-                                            },
-                                            label = { Text(chipLabel(c)) },
-                                        )
-                                    }
-                                }
-                            }
+                    HyleChipFlow {
+                        SorenessChip.entries.forEach { c ->
+                            FilterChip(
+                                selected = c in chips,
+                                onClick = { chips = if (c in chips) chips - c else chips + c },
+                                label = { Text(chipLabel(c)) },
+                            )
                         }
                     }
                 } else {
@@ -164,16 +154,6 @@ fun PreCheckinSheet(
     )
 }
 
-@Composable
-private fun DialRow(label: String, value: Int?, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Hyle.OnSurfaceDim)
-        HyleSegmented(listOf(1, 2, 3, 4, 5), value ?: 0, { if (it == 0) "·" else "$it" }) {
-            if (it != 0) onSelect(it)
-        }
-    }
-}
-
 private val CR10 =
     mapOf(
         0 to "Rest",
@@ -213,7 +193,7 @@ fun PostCheckinSheet(
                     rpe?.let { CR10[it] ?: "$it" } ?: "Borg CR10 · 0 rest → 10 maximal",
                     color = Hyle.OnSurfaceDim,
                 )
-                DialRow("Feel", feel) { feel = it }
+                HyleFiveScale("Feel", feel, "Very bad", "Very good") { feel = it }
                 OutlinedTextField(
                     value = durationMin,
                     onValueChange = { durationMin = it.filter(Char::isDigit) },

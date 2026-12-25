@@ -88,6 +88,9 @@ data class ScoringUiState(
     val deletionPreview: ScoringRepository.DeletionPreview? = null,
 )
 
+/** Enough for years of rounds, and still a bounded read. */
+private const val ALL_CARDS = 2_000
+
 class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = ScoringRepository(app)
     private val _state = MutableStateFlow(ScoringUiState())
@@ -100,11 +103,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
     private val _endScan = MutableStateFlow<EndScanUiState?>(null)
     val endScan: StateFlow<EndScanUiState?> = _endScan.asStateFlow()
 
-    fun load() {
+    /** Opens the card still being shot, or [cardId] when one was chosen from the practice list. */
+    fun load(cardId: String? = null) {
         if (!_state.value.loading && _state.value.snapshot != null) return
         viewModelScope.launch {
             try {
-                val (a, r) = withContext(Dispatchers.IO) { repo.resumeActive() to repo.recent(10) }
+                val (a, r) = withContext(Dispatchers.IO) {
+                    (cardId?.let { repo.snapshot(it) } ?: repo.resumeActive()) to repo.recent(ALL_CARDS)
+                }
                 _state.update {
                     it.copy(snapshot = a, recent = r, loading = false, error = null)
                 }
@@ -278,10 +284,11 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun confirmEndScanCandidate(cid: String) {
+    /** [token] is a keypad value that replaces a wrong reading. */
+    fun confirmEndScanCandidate(cid: String, token: String? = null) {
         val s = _state.value.snapshot ?: return
         action {
-            val n = repo.confirmEndScanCandidate(cid, s.session.id, s.card.currentEndIndex)
+            val n = repo.confirmEndScanCandidate(cid, s.session.id, s.card.currentEndIndex, token?.let(ScoreInput::parse))
             val c = repo.endScanCandidates(s.session.id, n.card.currentEndIndex)
             return@action { copy(snapshot = n, endScanCandidates = c) }
         }
@@ -569,7 +576,7 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         val id = _state.value.snapshot?.session?.id ?: return
         action {
             repo.deleteScorecard(id)
-            val recent = repo.recent(10)
+            val recent = repo.recent(ALL_CARDS)
             return@action {
                 copy(
                     snapshot = null,

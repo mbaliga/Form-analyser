@@ -10,6 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.InputStream
 import kotlin.math.hypot
 import xyz.mdhv.formanalyser.app.data.ScoringRepository
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
@@ -38,7 +46,24 @@ import xyz.mdhv.formanalyser.scoring.FaceLayout
 import xyz.mdhv.formanalyser.scoring.PlotPoint
 import xyz.mdhv.formanalyser.scoring.scoreFromPlot
 
+/** A place in the photo, both ways as a share of its width, so that a circle stays a circle. */
 internal data class NormalizedTap(val x: Float, val y: Float)
+
+/**
+ * A photo the right way up and small enough to draw. A full-size camera picture can take all the
+ * memory there is, and Android refuses to draw one past about 100 MB.
+ */
+internal fun decodePhoto(open: () -> InputStream?): Bitmap? =
+    runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open()?.use { BitmapFactory.decodeStream(it, null, size) }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (maxOf(size.outWidth, size.outHeight) / inSampleSize > 4096) inSampleSize *= 2
+        }
+        open()?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?.let { upright(it, open()?.use { s -> runCatching { ExifInterface(s) }.getOrNull() }) }
+    }.getOrNull()
 
 /**
  * Where [tap] is on the whole face, from the face's own centre and edge marks. The edge is a ring at
@@ -104,17 +129,7 @@ fun EndScanPhoto(
     val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
             uri?.let { selected ->
-                runCatching {
-                    // No bigger than the screen needs: a full-size camera photo can take all the memory there is.
-                    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(selected)?.use { BitmapFactory.decodeStream(it, null, size) }
-                    val options = BitmapFactory.Options().apply {
-                        inSampleSize = 1
-                        while (maxOf(size.outWidth, size.outHeight) / inSampleSize > 4096) inSampleSize *= 2
-                    }
-                    context.contentResolver.openInputStream(selected)?.use { BitmapFactory.decodeStream(it, null, options) }
-                        ?.let { upright(it, context.contentResolver.openInputStream(selected)?.use(::ExifInterface)) }
-                }.getOrNull()
+                decodePhoto { context.contentResolver.openInputStream(selected) }
             }
         }
     }
@@ -136,21 +151,54 @@ fun EndScanPhoto(
         }
         val image = bitmap
         if (image != null) {
+            // The whole photo is shown, whatever its shape: three faces under each other fill a tall one.
+            var zoom by remember(uri) { mutableFloatStateOf(1f) }
+            var pan by remember(uri) { mutableStateOf(Offset.Zero) }
+            Text("Pinch to look closer.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)
             Box(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(RoundedCornerShape(20.dp))
                     .background(Hyle.SurfaceVariant)
+                    .pointerInput(uri) {
+                        // Two fingers only, so one finger still marks an arrow or scrolls the page.
+                        awaitEachGesture {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    val next = (zoom * event.calculateZoom()).coerceIn(1f, 6f)
+                                    val centre = event.calculateCentroid(useCurrent = false)
+                                    val moved = if (centre == Offset.Unspecified) pan
+                                        else (pan - centre) * (next / zoom) + centre + event.calculatePan()
+                                    zoom = next
+                                    pan = Offset(
+                                        moved.x.coerceIn(size.width * (1 - next), 0f),
+                                        moved.y.coerceIn(size.height * (1 - next), 0f),
+                                    )
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
             ) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
+                        translationY = pan.y
+                    }
+                ) {
                 Image(
                     bitmap = image.asImageBitmap(),
                     contentDescription = "Target photo",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                 )
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(enabled, marks, faceIndex, maxArrows) {
                         if (!enabled) return@pointerInput
                         detectTapGestures { point ->
-                            val tap = NormalizedTap(point.x / size.width, point.y / size.height)
+                            val tap = NormalizedTap(point.x / size.width, point.y / size.width)
                             tooFar = taps.size >= 2 && plotOf(tap, taps, faceIndex, edgeRadius) == null
                             if (!tooFar && (taps.size < 2 || arrowTotal < maxArrows)) {
                                 marks = marks + (faceIndex to taps + tap)
@@ -158,24 +206,27 @@ fun EndScanPhoto(
                         }
                     }
                 ) {
-                    fun at(tap: NormalizedTap) = Offset(tap.x * size.width, tap.y * size.height)
+                    fun at(tap: NormalizedTap) = Offset(tap.x * size.width, tap.y * size.width)
+                    // Marks keep their size on the screen however close the photo is.
+                    val px = 1f / zoom
                     taps.getOrNull(0)?.let { centre ->
                         val c = at(centre)
-                        drawCircle(Hyle.AlienCyan, 8f, c)
-                        drawLine(Hyle.AlienCyan, c - Offset(16f, 0f), c + Offset(16f, 0f), 2f)
-                        drawLine(Hyle.AlienCyan, c - Offset(0f, 16f), c + Offset(0f, 16f), 2f)
+                        drawCircle(Hyle.AlienCyan, 8f * px, c)
+                        drawLine(Hyle.AlienCyan, c - Offset(16f * px, 0f), c + Offset(16f * px, 0f), 2f * px)
+                        drawLine(Hyle.AlienCyan, c - Offset(0f, 16f * px), c + Offset(0f, 16f * px), 2f * px)
                         taps.getOrNull(1)?.let { edge ->
                             val e = at(edge)
                             val radius = hypot(e.x - c.x, e.y - c.y)
-                            drawCircle(Hyle.AlienCyan.copy(alpha = .8f), radius, c, style = Stroke(3f))
+                            drawCircle(Hyle.AlienCyan.copy(alpha = .8f), radius, c, style = Stroke(3f * px))
                         }
                     }
                     taps.drop(2).forEachIndexed { index, tap ->
                         val p = at(tap)
-                        drawCircle(Color.White, 11f, p)
-                        drawCircle(Color.Black, 11f, p, style = Stroke(3f))
-                        drawCircle(Hyle.Accent, 4f, p)
+                        drawCircle(Color.White, 11f * px, p)
+                        drawCircle(Color.Black, 11f * px, p, style = Stroke(3f * px))
+                        drawCircle(Hyle.Accent, 4f * px, p)
                     }
+                }
                 }
                 Surface(
                     modifier = Modifier.align(Alignment.TopCenter).padding(10.dp),

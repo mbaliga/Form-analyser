@@ -235,6 +235,7 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
     // Phase 4: the full tuning spec (advanced fields). Basics stay the source of truth in the
     // fields
     // above and are re-stamped onto this value at save time; here we only carry the advanced setup.
+    var sightMarks by remember(existing?.id) { mutableStateOf(Tuning.parseFull(existing?.tuningJson).sightMarks) }
     var adv by remember(existing?.id) { mutableStateOf(Tuning.parseFull(existing?.tuningJson)) }
 
     Column(
@@ -280,6 +281,8 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
 
+        SightMarks(sightMarks) { sightMarks = it }
+
         // Phase 4 advanced tuning (collapsible). Live effective poundage (measured OTF, else
         // marked)
         // and the estimated bow length feed the FOC/GPP readouts and the brace-band warnings.
@@ -308,6 +311,7 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
                         markedLbs = marked.toDoubleOrNull(),
                         riserLengthIn = if (bow == BowType.COMPOUND) null else riser.toDouble(),
                         otfLbs = otf.toDoubleOrNull(),
+                        sightMarks = sightMarks,
                     )
                 vm.saveRig(existing?.id, name, bow, Tuning.encodeFull(full))
                 onDone()
@@ -333,11 +337,59 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
     }
 }
 
+/** The sight setting for each distance, kept with the bow it belongs to. */
+@Composable
+private fun SightMarks(marks: Map<Int, String>, onChange: (Map<Int, String>) -> Unit) {
+    var distance by rememberSaveable { mutableStateOf("") }
+    var mark by rememberSaveable { mutableStateOf("") }
+    HyleSectionHeader("Sight marks")
+    marks.toSortedMap().forEach { (metres, value) ->
+        HyleListRow(
+            title = "$metres m  /  $value",
+            trailing = { TextButton(onClick = { onChange(marks - metres) }) { Text("Remove", color = Hyle.Danger) } },
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            distance,
+            { distance = it.filter(Char::isDigit).take(3) },
+            label = { Text("Metres") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            mark,
+            { mark = it.take(12) },
+            label = { Text("Mark") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    val metres = distance.toIntOrNull()?.takeIf { it > 0 }
+    TextButton(
+        onClick = {
+            onChange(marks + (metres!! to mark.trim()))
+            distance = ""
+            mark = ""
+        },
+        enabled = metres != null && mark.isNotBlank(),
+    ) {
+        Text(if (metres in marks) "Replace mark" else "Add mark")
+    }
+}
+
 @Composable
 fun SettingsCaptureScreen(vm: SettingsViewModel) {
     val keep by vm.keepRawVideo.collectAsState(initial = false)
     val retention by vm.rawVideoRetentionDays.collectAsState(initial = 0)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val clips by vm.clips.collectAsState()
+    LaunchedEffect(Unit) { vm.loadClips() }
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Capture", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         Row(
             Modifier.fillMaxWidth(),
@@ -359,10 +411,21 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
             modifier = Modifier.fillMaxWidth(),
         ) { vm.setRawVideoRetentionDays(it) }
         Text(
-            if (retention == 0) "Clips stay private on this device until you delete them from Review."
+            if (retention == 0) "Clips stay private on this device until you delete them, here or from Review."
             else "Expired clips are removed the next time Crocodyl opens its training workspace.",
             color = Hyle.OnSurfaceDim,
         )
+        if (clips.isNotEmpty()) HyleSectionHeader("Kept videos")
+        clips.forEach { clip ->
+            HyleListRow(
+                title = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(clip.videoStartedAtMs)),
+                subtitle = "${clip.durationMs / 1000} s / ${(clip.sizeBytes / (1024 * 1024)).coerceAtLeast(1)} MB",
+                trailing = {
+                    TextButton(onClick = { vm.deleteClip(clip) }) { Text("Delete", color = Hyle.Danger) }
+                },
+            )
+        }
     }
 }
 

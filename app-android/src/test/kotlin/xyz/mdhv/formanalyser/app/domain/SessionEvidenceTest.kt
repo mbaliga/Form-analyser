@@ -121,4 +121,29 @@ class SessionEvidenceTest {
         assertEquals(18, session.arrowsActual)
         assertEquals("post", session.postCheckinId)
     }
+
+    @Test
+    fun aSessionWithNothingInItIsNotTraining() = runBlocking {
+        db.sessionDao().insert(SessionEntity("left", "a", now, 40.0, 70))
+        assertEquals(emptyList<String>(), repo.trainedSessions("a").map { it.id })
+        assertEquals(emptySet<Any>(), WellnessAssembler(repo).trainingDays("a"))
+
+        repo.saveCaptureMedia(clip("clip", "left"))
+        assertEquals(listOf("left"), repo.trainedSessions("a").map { it.id })
+        assertEquals(1, WellnessAssembler(repo).trainingDays("a").size)
+    }
+
+    @Test
+    fun aClipCanBeFoundAndDeletedAfterItsSessionWas() = runBlocking {
+        db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
+        repo.saveCaptureMedia(clip("clip", "s"))
+        repo.deleteSession("s")
+        val kept = repo.allCaptureMedia().single()
+        assertEquals("clip", kept.id)
+        repo.deleteCaptureMedia(kept)
+        assertEquals(0, repo.allCaptureMedia().size)
+    }
+
+    private fun clip(id: String, sessionId: String) =
+        xyz.mdhv.formanalyser.app.data.CaptureMediaEntity(id, sessionId, "/nowhere/$id.mp4", now, now, 4_000, 1_000, now)
 }

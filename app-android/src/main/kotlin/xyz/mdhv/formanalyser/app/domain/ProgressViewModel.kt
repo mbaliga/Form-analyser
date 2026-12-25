@@ -100,7 +100,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val athlete =
             repo.currentAthlete()
                 ?: return UiState(loading = false, missingEvidence = listOf("No athlete profile"))
-        val formSessions = repo.allSessions(athlete.id)
+        val formSessions = repo.trainedSessions(athlete.id)
         val scoreSessions = scoring.recent(250).filter { it.status == "FINISHED" }
         val cumulative = scoreSessions.filter { it.scoringKind != "SET_MATCH" && it.roundComplete }
         val scores =

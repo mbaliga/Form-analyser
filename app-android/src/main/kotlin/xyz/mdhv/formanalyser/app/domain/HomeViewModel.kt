@@ -21,6 +21,23 @@ import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.StreakState
 
 /** Home landing state (Phases 1–2). Manual refresh, matching the app's incumbent VM style. */
+/** One thing done in training, whichever way it was recorded. */
+sealed interface Practice {
+    val atMs: Long
+
+    data class Filmed(val session: SessionEntity) : Practice {
+        override val atMs get() = session.startedAtEpochMs
+    }
+
+    data class Played(val session: SportSessionEntity) : Practice {
+        override val atMs get() = session.startedAtEpochMs
+    }
+
+    data class Scored(val round: Repository.ScoredRound) : Practice {
+        override val atMs get() = round.atMs
+    }
+}
+
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
     private val prefs = AppPrefs(app)
@@ -56,6 +73,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _activeInjuryCount = MutableStateFlow(0)
     val activeInjuryCount: StateFlow<Int> = _activeInjuryCount
+
+    private val _practice = MutableStateFlow<List<Practice>?>(null)
+    /** Everything ever filmed, played or scored, newest first. Null until read. */
+    val practice: StateFlow<List<Practice>?> = _practice
+
+    fun loadPractice() {
+        viewModelScope.launch {
+            _practice.value = withContext(Dispatchers.IO) {
+                val a = repo.currentAthlete() ?: return@withContext emptyList()
+                (repo.allSessions(a.id).map { Practice.Filmed(it) } +
+                        repo.allSportSessions(a.id).map { Practice.Played(it) } +
+                        repo.scoredRounds(a.id).map { Practice.Scored(it) })
+                    .sortedByDescending { it.atMs }
+            }
+        }
+    }
 
     fun load() {
         viewModelScope.launch {

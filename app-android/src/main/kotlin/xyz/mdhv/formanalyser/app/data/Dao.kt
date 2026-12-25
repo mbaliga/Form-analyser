@@ -144,6 +144,8 @@ interface CaptureMediaDao {
     @Query("SELECT * FROM capture_media WHERE sessionId = :sessionId ORDER BY createdAtMs ASC")
     suspend fun forSession(sessionId: String): List<CaptureMediaEntity>
 
+    @Query("SELECT * FROM capture_media ORDER BY createdAtMs DESC") suspend fun all(): List<CaptureMediaEntity>
+
     @Query("DELETE FROM capture_media WHERE id = :id") suspend fun delete(id: String)
 
     @Query("SELECT * FROM capture_media WHERE createdAtMs < :cutoffMs")

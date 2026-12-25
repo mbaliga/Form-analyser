@@ -49,7 +49,9 @@ import xyz.mdhv.formanalyser.app.data.DocumentEntity
 import xyz.mdhv.formanalyser.app.domain.BodyViewModel
 import xyz.mdhv.formanalyser.app.domain.JsonLists
 import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
+import xyz.mdhv.formanalyser.app.ui.components.decodePhoto
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleDayChips
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
@@ -480,19 +482,8 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
                 JsonLists.encode((if (id in regions) regions - id else regions + id).toList())
         }
         HyleSectionHeader("Days")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU").forEach { d ->
-                FilterChip(
-                    selected = d in schedule,
-                    onClick = {
-                        scheduleJson =
-                            JsonLists.encode(
-                                (if (d in schedule) schedule - d else schedule + d).toList()
-                            )
-                    },
-                    label = { Text(d) },
-                )
-            }
+        HyleDayChips(schedule) { d ->
+            scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
         HyleSectionHeader("Exercises")
         exercises.forEachIndexed { i, (name, sets, repsHold) ->
@@ -626,9 +617,8 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
                 }
             file = f
             bitmap =
-                when {
-                    d.mime.contains("pdf") -> renderPdfFirstPage(f)
-                    else -> android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (d.mime.contains("pdf")) renderPdfFirstPage(f) else decodePhoto { f.inputStream() }
                 }
             failed = bitmap == null
         }

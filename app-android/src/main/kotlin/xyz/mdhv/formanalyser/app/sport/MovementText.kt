@@ -30,7 +30,7 @@ object MovementText {
         MovementKind.FOOTWORK ->
             "It counts lunges and measures your stance and front knee from the side. It cannot see the blade, a touch or right of way."
         MovementKind.SHADOWBOXING ->
-            "It sees how long your hands stay up and how high your legs go. Punches are too fast for a phone camera to count, " +
+            "It sees how long your hands stay at shoulder height or above, not whether they cover your chin, and how high your legs go. Punches are too fast for a phone camera to count, " +
                 "and it cannot measure power."
         MovementKind.CLIMB ->
             "It follows your hips: how long they rest and how direct their path is. It cannot see how good a hold is or how hard you grip."
@@ -52,8 +52,8 @@ object MovementText {
         "guard_width" to "Guard width",
         "guard_front_knee_deg" to "Front knee in guard",
         "lunge_front_knee_deg" to "Front knee in the lunge",
-        "left_hand_up_pct" to "Left hand up",
-        "right_hand_up_pct" to "Right hand up",
+        "left_hand_up_pct" to "Left hand at shoulder height or above",
+        "right_hand_up_pct" to "Right hand at shoulder height or above",
         "left_hand_rest" to "Left hand rests at",
         "right_hand_rest" to "Right hand rests at",
         "left_leg_lifts" to "Left leg above the hips",

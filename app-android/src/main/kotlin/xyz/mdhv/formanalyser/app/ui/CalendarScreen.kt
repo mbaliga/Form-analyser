@@ -36,6 +36,7 @@ import java.time.LocalDate
 import java.time.temporal.WeekFields
 import java.util.Locale
 import xyz.mdhv.formanalyser.app.domain.CalendarViewModel
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.wellness.LoadRatio
@@ -102,9 +103,9 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
             LoadView(
                 loads,
                 acwr?.let { if (it.warmupComplete) it.latest?.acwr else null },
-                acwr?.warmupDaysElapsed,
-                acwr?.warmupComplete == true,
+                acwr,
                 srpeAcwr?.let { if (it.warmupComplete) it.latest?.acwr else null },
+                srpeAcwr,
             )
         }
     }
@@ -232,16 +233,21 @@ private fun MonthGrid(
 private fun LoadView(
     loads: List<xyz.mdhv.formanalyser.wellness.DailyLoad>,
     latestAcwr: Double?,
-    warmupDays: Int?,
-    warm: Boolean,
+    arrows: xyz.mdhv.formanalyser.wellness.AcwrSeries?,
     latestSrpeAcwr: Double?,
+    effort: xyz.mdhv.formanalyser.wellness.AcwrSeries?,
 ) {
-    if (!warm) {
-        Text(
-            "Learning your usual training: ${warmupDays ?: 0} of ${WellnessConstants.WARMUP_DAYS} days",
-            color = Hyle.OnSurfaceDim,
+    // Without a bow there are no arrows to wait for, so the count follows effort instead.
+    val shoots = loads.any { it.shotLoad > 0 || !it.complete }
+    val leading = if (shoots) arrows else effort
+    if (leading?.warmupComplete != true) {
+        Label(
+            "Learning your usual training: ${leading?.warmupDaysElapsed ?: 0} of ${WellnessConstants.WARMUP_DAYS} days",
+            if (shoots) "It compares arrows with your bow's weight. A round shot with a bow of unknown weight starts the count again."
+            else "It compares how hard and how long you train. A session without an effort rating starts the count again, " +
+                "because leaving it out would make the next ones look like a jump.",
         )
-    } else {
+    } else if (shoots) {
         Text(
             latestAcwr?.let(LoadRatio::phrase) ?: "No arrows to compare yet",
             color = Hyle.OnBackground,
@@ -265,7 +271,7 @@ private fun LoadView(
         Text("Your training weeks will show up here.", color = Hyle.OnSurfaceDim)
         return
     }
-    LoadLane(
+    if (shoots) LoadLane(
         weekly = weekly,
         value = { it.shotLoad },
         color = Hyle.Accent,

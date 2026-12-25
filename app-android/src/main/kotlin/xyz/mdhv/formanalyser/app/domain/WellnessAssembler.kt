@@ -110,7 +110,7 @@ class WellnessAssembler(private val repo: Repository) {
 
     /** Every day with training of any kind on it: filmed, timed or scored. */
     suspend fun trainingDays(athleteId: String): Set<LocalDate> =
-        (repo.allSessions(athleteId).map { it.startedAtEpochMs } +
+        (repo.trainedSessions(athleteId).map { it.startedAtEpochMs } +
                 repo.allSportSessions(athleteId).map { it.startedAtEpochMs } +
                 repo.scoredRounds(athleteId).map { it.atMs })
             .mapTo(HashSet(), ::epochToDate)

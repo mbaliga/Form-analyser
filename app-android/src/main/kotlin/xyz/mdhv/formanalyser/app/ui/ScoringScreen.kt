@@ -27,6 +27,7 @@ import xyz.mdhv.formanalyser.app.ui.components.EndScanPhoto
 import xyz.mdhv.formanalyser.app.ui.components.TargetFaceCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.HapticCue
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.rememberHaptics
 import xyz.mdhv.formanalyser.scoring.EndScan
@@ -36,8 +37,8 @@ import xyz.mdhv.formanalyser.scoring.ScoreInput
 import xyz.mdhv.formanalyser.scoring.SetMatchSummary.Winner
 
 @Composable
-fun ScoringScreen(vm: ScoringViewModel) {
-    LaunchedEffect(Unit) { vm.load() }
+fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
+    LaunchedEffect(Unit) { vm.load(cardId) }
     val state by vm.state.collectAsState()
     val snapshot = state.snapshot
     val haptic = rememberHaptics()
@@ -125,12 +126,12 @@ fun ScoringScreen(vm: ScoringViewModel) {
                 }
             }
             if (state.recent.isNotEmpty()) {
-                item { Text("Recent scorecards", style = MaterialTheme.typography.titleLarge) }
+                item { Text("Scorecards", style = MaterialTheme.typography.titleLarge) }
                 items(state.recent, key = { it.id }) { s ->
                     ListItem(
                         headlineContent = { Text(s.roundName) },
                         supportingContent = {
-                            Text("${s.total} · ${s.distanceMeters} m · ${s.status}")
+                            Text("${s.total} · ${s.distanceMeters} m · ${sessionDay(s.updatedAt)}" + if (s.status == "ACTIVE") " · not finished" else "")
                         },
                         // Without this the list was inert and ScoringViewModel.openScorecard had no
                         // caller: an interrupted card could only be resumed via Quick score, and a
@@ -580,25 +581,50 @@ private fun EndScanPanel(
     maxArrows: Int,
     faceLayout: xyz.mdhv.formanalyser.scoring.FaceLayout,
 ) {
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    changing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { changing = null },
+            title = { Text("What did it score?") },
+            text = {
+                HyleChipFlow {
+                    // A triple is printed down to the 6, and nothing lower can be scored on it.
+                    ScoreInput.keypad.filter { faceLayout == FaceLayout.SINGLE || it !in setOf("5", "4", "3", "2", "1") }.forEach { t ->
+                        TextButton(
+                            onClick = {
+                                vm.confirmEndScanCandidate(id, t)
+                                changing = null
+                            }
+                        ) { Text(t) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("End Scan", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose a target photo, calibrate its centre and edge, then mark each arrow. Crocodyl calculates provisional rings; nothing affects your total until you confirm it.",
             color = Hyle.OnSurfaceDim,
         )
-        Button(
-            onClick = vm::beginEndScan,
-            enabled = enabled && maxArrows > 0,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Photograph the target (automatic read)")
+        // The automatic read finds one face, so a triple is marked by hand.
+        if (faceLayout == FaceLayout.SINGLE) {
+            Button(
+                onClick = vm::beginEndScan,
+                enabled = enabled && maxArrows > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Photograph the target (automatic read)")
+            }
+            Text(
+                "Automatic target detection is not yet range-validated. It only proposes; every arrow " +
+                    "still costs you one deliberate Confirm.",
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
-        Text(
-            "Automatic target detection is not yet range-validated. It only proposes; every arrow " +
-                "still costs you one deliberate Confirm.",
-            color = Hyle.OnSurfaceDim,
-            style = MaterialTheme.typography.labelMedium,
-        )
         EndScanPhoto(
             maxArrows = maxArrows,
             faceLayout = faceLayout,
@@ -633,6 +659,7 @@ private fun EndScanPanel(
                                 }
                             }
                             Row {
+                                TextButton(onClick = { changing = c.id }, enabled = enabled) { Text("Change") }
                                 TextButton(
                                     onClick = { vm.rejectEndScanCandidate(c.id) },
                                     enabled = enabled,

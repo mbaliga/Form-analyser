@@ -49,6 +49,10 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         MutableStateFlow<Map<String, List<PhysioExerciseEntity>>>(emptyMap())
     val planExercises: StateFlow<Map<String, List<PhysioExerciseEntity>>> = _planExercises
 
+    /** The newest session of each plan, so one saved by mistake can be taken back. */
+    private val _lastPhysio = MutableStateFlow<Map<String, PhysioSessionEntity>>(emptyMap())
+    val lastPhysio: StateFlow<Map<String, PhysioSessionEntity>> = _lastPhysio
+
     private val _documents = MutableStateFlow<List<DocumentEntity>>(emptyList())
     val documents: StateFlow<List<DocumentEntity>> = _documents
 
@@ -88,6 +92,8 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                 val plans = repo.body.allPlans(athlete.id)
                 _plans.value = plans
                 _planExercises.value = plans.associate { it.id to repo.body.exercisesFor(it.id) }
+                _lastPhysio.value =
+                    plans.mapNotNull { p -> repo.body.physioSessionsFor(p.id).firstOrNull()?.let { p.id to it } }.toMap()
                 _documents.value = repo.body.documents(athlete.id)
             }
         }
@@ -229,6 +235,13 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
     fun endPlan(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.body.endPlan(id, LocalDate.now().minusDays(1).toString()) }
+            load()
+        }
+    }
+
+    fun deletePhysioSession(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.body.deletePhysioSession(id) }
             load()
         }
     }

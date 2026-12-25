@@ -110,6 +110,20 @@ class ScoringViewModelTest {
     }
 
     @Test
+    fun aWrongReadingCanBeCorrectedAndForgetsWhereItWas() {
+        viewModel.quickStart()
+        val start = viewModel.state.awaitUntil { it.snapshot != null && !it.saving }.snapshot!!.card.total
+        viewModel.acceptDetectedCandidates(
+            listOf(ScoringRepository.EndScanCandidate(points = 7, plot = xyz.mdhv.formanalyser.scoring.PlotPoint(.35, 0.0)))
+        )
+        val proposed = viewModel.state.awaitUntil { it.endScanCandidates.isNotEmpty() }
+        viewModel.confirmEndScanCandidate(proposed.endScanCandidates.single().id, "X")
+        val card = viewModel.state.awaitUntil { it.snapshot!!.card.total == start + 10 }.snapshot!!.card
+        assertEquals(1, card.xCount)
+        assertNull(card.arrows.last().plot)
+    }
+
+    @Test
     fun rejectedEndScanCandidate_isNeverScoredAndLeavesNoArrow() {
         viewModel.quickStart()
         viewModel.state.awaitUntil { it.snapshot != null && !it.saving }

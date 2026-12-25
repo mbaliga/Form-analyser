@@ -1067,6 +1067,15 @@ class ProductionSmokeTest {
             }
             if (position <= 0) throw failedStep(instrumentation, "The saved clip did not play")
         }
+        // The session has to stay within reach, however much is done after it.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+            scrollScreenUntilText(instrumentation, "All practice  >", forward = true)
+            clickTextEventually(instrumentation, "All practice  >")
+            assertTextEventually(instrumentation, "Practice")
+            clickTextEventually(instrumentation, "Session · 70 m")
+            assertTextEventually(instrumentation, "Session review")
+        }
     }
 
     @Test

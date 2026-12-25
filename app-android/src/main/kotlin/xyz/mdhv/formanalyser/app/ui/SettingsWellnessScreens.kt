@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -28,6 +27,7 @@ import kotlinx.coroutines.launch
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleDayChips
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import java.text.DateFormat
@@ -47,17 +47,9 @@ fun SettingsStreakScreen(vm: WellnessViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Streak & rest", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         HyleSectionHeader("Planned rest days")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU").forEach { d ->
-                FilterChip(
-                    selected = d in planned,
-                    onClick = {
-                        val next = if (d in planned) planned - d else planned + d
-                        scope.launch { prefs.setPlannedRestDays(next.joinToString(",")) }
-                    },
-                    label = { Text(d) },
-                )
-            }
+        HyleDayChips(planned) { d ->
+            val next = if (d in planned) planned - d else planned + d
+            scope.launch { prefs.setPlannedRestDays(next.joinToString(",")) }
         }
         Text("A planned rest day preserves your streak when you log any check-in.", color = Hyle.OnSurfaceDim)
 

@@ -74,6 +74,8 @@ private object Routes {
     const val CAPTURE = "capture"
     const val REVIEW = "review"
     const val SCORE = "score"
+    const val SCORE_CARD = "score_card"
+    const val PRACTICE = "practice"
     const val PROGRESS = "progress"
     const val BODY = "body"
     const val CALENDAR = "calendar"
@@ -406,20 +408,29 @@ private fun MainShell() {
         // inside this NavHost, and on targetSdk 35 the window no longer resizes for the keyboard,
         // so without it the field being typed into can sit underneath the IME with no way to
         // scroll it into view. Applied after the Scaffold's own padding so the two stack.
+        val openReview: (String) -> Unit = { id ->
+            sessionVm.openSession(id)
+            nav.navigate(Routes.REVIEW)
+        }
+        val openCard: (String) -> Unit = { id -> nav.navigate("${Routes.SCORE_CARD}/$id") }
         NavHost(nav, Routes.HOME, Modifier.padding(pad).imePadding()) {
             composable(Routes.HOME) {
                 HomeScreen(
                     homeVm,
                     { nav.navigate(Routes.TRAIN) },
                     { nav.navigate(Routes.SCORE) },
-                    { id ->
-                        sessionVm.openSession(id)
-                        nav.navigate(Routes.REVIEW)
-                    },
+                    openReview,
+                    openCard,
+                    { nav.navigate(Routes.PRACTICE) },
                     { nav.navigate(Routes.S_RIGS) },
                     { nav.navigate(Routes.LOG) },
                     { nav.navigate(Routes.COACH) },
                 )
+            }
+            composable(Routes.PRACTICE) { PracticeScreen(homeVm, openReview, openCard) }
+            composable("${Routes.SCORE_CARD}/{cardId}") {
+                val vm: ScoringViewModel = viewModel()
+                ScoringScreen(vm, it.arguments?.getString("cardId"))
             }
             composable(Routes.PAIRED_SESSION) { PairedSessionScreen(prefs) { nav.popBackStack() } }
             composable(Routes.COACH) {
@@ -625,13 +636,13 @@ private fun BottomBar(
  * Top bar for every non-tab destination: a title and the way out.
  *
  * Deliberately mirrors [TopRow]'s metrics so a push does not feel like a different app — same
- * titleLarge on [Hyle.OnBackground], same dim icon tint, same 12dp top inset. The back arrow is
+ * titleLarge on [Hyle.OnBackground], same dim icon tint, and clear of the status bar. The back arrow is
  * auto-mirrored because the app already takes handedness and RTL seriously elsewhere.
  */
 @Composable
 private fun DetailBar(title: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 12.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 4.dp, end = 8.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
@@ -659,7 +670,8 @@ private fun detailTitle(r: String?): String =
     when (r?.substringBefore("/")) {
         Routes.CAPTURE -> "Capture"
         Routes.REVIEW -> "Review"
-        Routes.SCORE -> "Score"
+        Routes.SCORE, Routes.SCORE_CARD -> "Score"
+        Routes.PRACTICE -> "Practice"
         Routes.LOG -> "Log"
         Routes.COACH -> "Coach"
         Routes.SETTINGS -> "Settings"

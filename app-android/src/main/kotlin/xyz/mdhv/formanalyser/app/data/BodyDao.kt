@@ -92,6 +92,8 @@ interface BodyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPhysioSession(s: PhysioSessionEntity)
 
+    @Query("DELETE FROM physio_session WHERE id = :id") suspend fun deletePhysioSession(id: String)
+
     @Query("SELECT * FROM physio_session WHERE planId = :planId ORDER BY ts DESC")
     suspend fun physioSessionsFor(planId: String): List<PhysioSessionEntity>
 

@@ -11,6 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -30,11 +34,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.Instant
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel.EntryKind
 import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
+import xyz.mdhv.formanalyser.app.ui.theme.HyleFiveScale
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
@@ -194,16 +204,6 @@ private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
 }
 
 @Composable
-private fun Dial15(label: String, value: Int?, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Hyle.OnSurfaceDim)
-        HyleSegmented(listOf(1, 2, 3, 4, 5), value ?: 0, { if (it == 0) "·" else "$it" }) {
-            if (it != 0) onSelect(it)
-        }
-    }
-}
-
-@Composable
 private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var energy by rememberSaveable { mutableStateOf<Int?>(null) }
     var sleep by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -211,9 +211,9 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     var face by rememberSaveable { mutableStateOf(BodyFace.FRONT) }
     var sore by rememberSaveable { mutableStateOf(listOf<String>()) }
-    Dial15("Energy", energy) { energy = it }
-    Dial15("Sleep", sleep) { sleep = it }
-    Dial15("Motivation", motivation) { motivation = it }
+    HyleFiveScale("Energy", energy, "Very low", "Very high") { energy = it }
+    HyleFiveScale("Sleep", sleep, "Very poor", "Very good") { sleep = it }
+    HyleFiveScale("Motivation", motivation, "Very low", "Very high") { motivation = it }
     Text("Anything sore? Tap where", color = Hyle.OnSurfaceDim)
     HyleSegmented(
         listOf(BodyFace.FRONT, BodyFace.BACK),
@@ -285,8 +285,8 @@ private fun MoodForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var mood by rememberSaveable { mutableStateOf<Int?>(null) }
     var tags by remember { mutableStateOf(setOf<String>()) }
     var note by rememberSaveable { mutableStateOf("") }
-    Dial15("Mood", mood) { mood = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    HyleFiveScale("Mood", mood, "Very low", "Very good") { mood = it }
+    HyleChipFlow {
         listOf("stressed", "anxious", "flat", "okay", "great").forEach { t ->
             FilterChip(
                 selected = t in tags,
@@ -324,15 +324,13 @@ private fun LifeEventForm(vm: WellnessViewModel, onSaved: (Int) -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
     var ongoing by rememberSaveable { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        categories.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { c ->
-                    FilterChip(
-                        selected = category == c,
-                        onClick = { category = c },
-                        label = { Text(c.lowercase()) },
-                    )
-                }
+        HyleChipFlow {
+            categories.forEach { c ->
+                FilterChip(
+                    selected = category == c,
+                    onClick = { category = c },
+                    label = { Text(c.lowercase()) },
+                )
             }
         }
     }
@@ -421,19 +419,48 @@ private fun MedicationForm(vm: WellnessViewModel, onDone: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         title,
         { title = it.take(80) },
-        label = { Text("What happened? (e.g. new string)") },
+        label = { Text("What is it? A competition, a trip, a new string") },
         modifier = Modifier.fillMaxWidth(),
     )
+    TextButton(onClick = { choosing = true }) {
+        val date = LocalDate.parse(day)
+        Text(
+            (if (date == LocalDate.now()) "Today" else date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))) + "  >"
+        )
+    }
+    if (choosing) {
+        // The picker counts days in UTC, whatever the phone's time zone.
+        val picker = rememberDatePickerState(LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { choosing = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picker.selectedDateMillis?.let {
+                            day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        }
+                        choosing = false
+                    }
+                ) { Text("Choose") }
+            },
+            dismissButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(picker)
+        }
+    }
     Button(
         onClick = {
             if (title.isNotBlank()) {
-                vm.logEvent(title, emptyList())
+                vm.logEvent(title, LocalDate.parse(day))
                 onDone()
             }
         },

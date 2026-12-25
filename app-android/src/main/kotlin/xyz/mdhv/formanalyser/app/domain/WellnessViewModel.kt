@@ -255,14 +255,16 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun logEvent(title: String, tags: List<String>) = io {
+    /** [day] can be ahead, for a competition that is still to come. */
+    fun logEvent(title: String, day: LocalDate) = io {
         repo.wellness.insertEvent(
             EventEntity(
                 UUID.randomUUID().toString(),
-                System.currentTimeMillis(),
+                if (day == LocalDate.now()) System.currentTimeMillis()
+                else day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 title.trim(),
                 null,
-                JsonLists.encode(tags),
+                JsonLists.encode(emptyList()),
             )
         )
     }

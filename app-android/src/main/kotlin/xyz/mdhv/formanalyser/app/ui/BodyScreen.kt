@@ -40,6 +40,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     val injuries by vm.injuries.collectAsState()
     val plans by vm.plans.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
+    val lastPhysio by vm.lastPhysio.collectAsState()
     var face by rememberSaveable { mutableStateOf(BodyFace.BACK) }
     var view by rememberSaveable { mutableStateOf("Context") }
     var dialRegion by rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,7 +154,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                 injuries.forEach { inj ->
                     HyleListRow(
                         "${inj.status} · severity ${inj.severity}",
-                        subtitle = JsonLists.decode(inj.regionsJson).joinToString() +
+                        subtitle = JsonLists.decode(inj.regionsJson).joinToString { plainRegions(it) } +
                             (inj.resolvedDate?.let { " · resolved $it" } ?: ""),
                         onClick = { onEditInjury(inj.id) },
                     )
@@ -206,7 +207,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
         val history by vm.regionHistory.collectAsState()
         AlertDialog(
             onDismissRequest = { historyRegion = null },
-            title = { Text(r) },
+            title = { Text(bodyRegionDisplayName(r)) },
             text = {
                 Column {
                     if (history.isEmpty()) Text("No pain logged here.")
@@ -240,12 +241,24 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             title = { Text("Physio session") },
             text = {
                 Column {
+                    Text(
+                        if (exercises.isEmpty()) "Saving marks today's session as done." else "Tick what you did.",
+                        color = Hyle.OnSurfaceDim,
+                    )
                     exercises.forEach { ex ->
                         FilterChip(
                             ex.id in done,
                             { done = if (ex.id in done) done - ex.id else done + ex.id },
                             label = { Text(ex.name) },
                         )
+                    }
+                    lastPhysio[id]?.let { last ->
+                        TextButton(onClick = { vm.deletePhysioSession(last.id) }) {
+                            Text(
+                                "Remove the one from ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(last.ts))}",
+                                color = Hyle.Danger,
+                            )
+                        }
                     }
                 }
             },
@@ -254,7 +267,8 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                     onClick = {
                         vm.logPhysioSession(id, done.toList(), null)
                         logPhysioPlan = null
-                    }
+                    },
+                    enabled = exercises.isEmpty() || done.isNotEmpty(),
                 ) {
                     Text("Save")
                 }
@@ -349,20 +363,18 @@ private fun PainDial(region: String, onSave: (Int, List<String>) -> Unit, onDism
     var tags by remember { mutableStateOf(setOf<String>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(region) },
+        title = { Text(bodyRegionDisplayName(region)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Intensity")
                 HyleStepper(intensity, { intensity = it }, 0..10)
-                PAIN_TAGS.chunked(3).forEach { row ->
-                    Row {
-                        row.forEach { t ->
-                            FilterChip(
-                                t in tags,
-                                { tags = if (t in tags) tags - t else tags + t },
-                                label = { Text(t) },
-                            )
-                        }
+                HyleChipFlow {
+                    PAIN_TAGS.forEach { t ->
+                        FilterChip(
+                            t in tags,
+                            { tags = if (t in tags) tags - t else tags + t },
+                            label = { Text(t) },
+                        )
                     }
                 }
             }

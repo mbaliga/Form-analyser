@@ -336,10 +336,12 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
     suspend fun endScanCandidates(sessionId: String, endIndex: Int) =
         features.candidatesForEnd(sessionId, endIndex)
 
+    /** [corrected] is what the arrow really scored, when the photo was read wrongly. Its place is then unknown. */
     suspend fun confirmEndScanCandidate(
         candidateId: String,
         sessionId: String,
         endIndex: Int,
+        corrected: ArrowScore? = null,
     ): Snapshot =
         db.withTransaction {
             val c =
@@ -348,15 +350,16 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             check(c.status == "PROPOSED")
             val cur = snapshotUnlocked(sessionId)
             requireActive(cur.session)
-            validateForLayout(ArrowScore(c.points, c.isX), cur.card.round.faceLayout)
+            val score = corrected ?: ArrowScore(c.points, c.isX)
+            validateForLayout(score, cur.card.round.faceLayout)
             val plot =
-                if (c.plotX != null && c.plotY != null)
+                if (corrected == null && c.plotX != null && c.plotY != null)
                     PlotPoint(c.plotX, c.plotY, c.plotFaceIndex ?: 0)
                 else null
             val next =
                 cur.card.record(
                     UUID.randomUUID().toString(),
-                    ArrowScore(c.points, c.isX),
+                    score,
                     plot,
                     ScoreSource.END_SCAN,
                     AuthorityState.HUMAN_CONFIRMED,

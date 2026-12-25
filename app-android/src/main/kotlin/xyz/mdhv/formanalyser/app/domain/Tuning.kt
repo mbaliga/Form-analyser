@@ -86,6 +86,8 @@ data class RigTuning(
     val stringMaterial: String? = null,
     val stabilizer: StabilizerDto? = null,
     val arrow: ArrowDto? = null,
+    /** Where the sight sits for each distance in metres, as it reads on this bow's own scale. */
+    val sightMarks: Map<Int, String> = emptyMap(),
 ) {
     /**
      * Bridge to the core-equipment [TuningSpec] for math/validation. Built through

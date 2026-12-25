@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.AppDataReset
 import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.data.CaptureMediaEntity
 import xyz.mdhv.formanalyser.app.data.DocumentRetraction
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.ScoringRepository
@@ -20,6 +21,7 @@ import xyz.mdhv.formanalyser.app.vault.Vault
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = AppPrefs(app)
+    private val repo = Repository(app)
 
     val reduceMotion: Flow<Boolean> = prefs.reduceMotion
     val hapticStrength: Flow<String> = prefs.hapticStrength
@@ -40,6 +42,21 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRawVideoRetentionDays(v: Int) =
         viewModelScope.launch { prefs.setRawVideoRetentionDays(v) }
+
+    private val _clips = MutableStateFlow<List<CaptureMediaEntity>>(emptyList())
+    /** Every clip kept on this phone, also those whose session was deleted. */
+    val clips: StateFlow<List<CaptureMediaEntity>> = _clips
+
+    fun loadClips() {
+        viewModelScope.launch { _clips.value = withContext(Dispatchers.IO) { repo.allCaptureMedia() } }
+    }
+
+    fun deleteClip(clip: CaptureMediaEntity) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.deleteCaptureMedia(clip) }
+            loadClips()
+        }
+    }
 
     /** Wipe everything on device and drop back to onboarding. */
     fun wipe(onDone: () -> Unit, onFailure: () -> Unit) {
@@ -77,7 +94,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val repo = Repository(app)
     private val scoring = ScoringRepository(app)
 
     private val _retracted = MutableStateFlow<List<Retracted>>(emptyList())
@@ -125,7 +141,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                                 it.id,
                                 Retracted.Kind.PAIN,
                                 "Pain entry",
-                                "${it.regionId} · ${it.intensity}/10",
+                                "${xyz.mdhv.formanalyser.app.ui.plainRegions(it.regionId)} · ${it.intensity}/10",
                             )
                         } +
                         repo.body.retractedInjuries(a.id).map {

@@ -25,6 +25,16 @@ class Repository internal constructor(private val db: AppDatabase) {
     suspend fun allSessions(athleteId: String): List<SessionEntity> =
         sessions.allForAthlete(athleteId)
 
+    /**
+     * The sessions something was done in. One that was started and left holds no shot, no video, no
+     * confirmed time or arrows and no scorecard, and it doesn't count as training.
+     */
+    suspend fun trainedSessions(athleteId: String): List<SessionEntity> =
+        allSessions(athleteId).filter {
+            (it.durationS ?: 0) > 0 || (it.arrowsActual ?: 0) > 0 || shots.countForSession(it.id) > 0 ||
+                media.forSession(it.id).isNotEmpty() || db.scoringDao().linkedCardCount(it.id) > 0
+        }
+
     /** Sessions of every sport recorded in the session screen, newest first. */
     suspend fun allSportSessions(athleteId: String): List<SportSessionEntity> =
         sportSessions.allForAthlete(athleteId)
@@ -127,6 +137,9 @@ class Repository internal constructor(private val db: AppDatabase) {
 
     suspend fun captureMedia(sessionId: String): List<CaptureMediaEntity> = media.forSession(sessionId)
 
+    /** Every kept clip, newest first, also those of sessions that were deleted. */
+    suspend fun allCaptureMedia(): List<CaptureMediaEntity> = media.all()
+
     suspend fun deleteCaptureMedia(value: CaptureMediaEntity): Boolean {
         val file = java.io.File(value.path)
         if (file.exists() && !file.delete()) return false
@@ -184,6 +197,7 @@ class Repository internal constructor(private val db: AppDatabase) {
         return "$shotCount recorded shot(s) will stop counting towards your streak, your volume " +
             "and your form trends, and this session will leave the calendar. Nothing is erased — " +
             "you can restore it from Settings → Data." +
+            (if (media.forSession(sessionId).isNotEmpty()) " Its video stays too, until you delete it in Settings → Capture." else "") +
             if (cards > 0)
                 " $cards linked scorecard(s) are unaffected; they simply count as their own " +
                     "session in Progress from then on."
