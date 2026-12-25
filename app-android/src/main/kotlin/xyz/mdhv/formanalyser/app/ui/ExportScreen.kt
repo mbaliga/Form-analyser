@@ -103,7 +103,7 @@ fun ExportScreen(vm: ExportViewModel) {
         }
         Text(
             if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, goals, plans and your bow, with the notes on them. Nothing about your health."
-            else "Your training, plus what you switch on below. For a new phone, switch on everything.",
+            else "Your training, plus what you switch on below. For a new phone, switch on everything. Mood, life events, cycle and videos stay on this one.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
         )

@@ -138,6 +138,41 @@ class ScoringRepositoryTest {
         }
     }
 
+    @Test
+    fun aRoundFinishedLateKeepsTheDayItWasShot() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val card = repository.start(RoundPack.customPractice("late", "Late", 18, 40, 1, 1)).session.id
+            repository.recordNumeric(card, ArrowScore(9))
+            assertEquals(1, repository.openCard()?.arrows)
+            val shotAt = database.scoringDao().activeArrows(card).single().createdAt
+            Thread.sleep(20)
+            assertEquals(shotAt, repository.finish(card).first.session.completedAt)
+            assertNull(repository.openCard())
+        }
+    }
+
+    @Test
+    fun aFilmedSessionAroundTheRoundIsOfferedOnceItIsNotTakenOrLinked() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val started = repository.start(RoundPack.customPractice("filmed", "Filmed", 18, 40, 1, 1)).session
+            repository.recordNumeric(started.id, ArrowScore(9))
+            fun filmed(id: String, minutesBefore: Int) =
+                SessionEntity(id, "athlete-test", started.startedAt - minutesBefore * 60_000L, 38.0, 18)
+            database.sessionDao().insert(filmed("yesterday", 24 * 60))
+            repository.finish(started.id)
+            assertNull(repository.likelySameSession(started.id))
+
+            database.sessionDao().insert(filmed("just-before", 10))
+            assertEquals("just-before", repository.likelySameSession(started.id)?.id)
+            repository.setLinkedFormSession(started.id, "just-before")
+            assertNull(repository.likelySameSession(started.id))
+        }
+    }
+
     private suspend fun withDatabase(block: suspend (AppDatabase, String) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "scoring-repository-${System.nanoTime()}.db"

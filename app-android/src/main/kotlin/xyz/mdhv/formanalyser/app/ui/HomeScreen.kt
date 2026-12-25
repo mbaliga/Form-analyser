@@ -46,6 +46,7 @@ fun HomeScreen(
     val recent by vm.recent.collectAsState()
     val readiness by vm.readiness.collectAsState()
     val streak by vm.streak.collectAsState()
+    val openCard by vm.openCard.collectAsState()
     val quiet = readiness?.level == xyz.mdhv.formanalyser.wellness.ReadinessLevel.QUIET
     val readinessLabel =
         when (readiness?.level) {
@@ -86,6 +87,16 @@ fun HomeScreen(
             item(sport.id) { SportRow(sport, sport in running) }
         }
         item { HomeSectionLabel("YOUR PRACTICE") }
+        openCard?.let { card ->
+            item("open-card") {
+                HyleListRow(
+                    card.name,
+                    subtitle = if (card.arrows >= card.planned) "Every arrow is in. Finish it to count it  >"
+                        else "${card.arrows} of ${card.planned} arrows  >",
+                    onClick = { onOpenCard(card.id) },
+                )
+            }
+        }
         item {
             val rows = recent.map { Practice.Filmed(it) } +
                 recentSport.map { Practice.Played(it) } +

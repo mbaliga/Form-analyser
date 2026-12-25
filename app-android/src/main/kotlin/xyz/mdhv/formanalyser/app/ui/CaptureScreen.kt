@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import java.io.File
-import android.os.Environment
 import java.util.concurrent.Executors
 import xyz.mdhv.formanalyser.app.capture.DeferredResourceBinding
 import xyz.mdhv.formanalyser.app.capture.captureCanStart
@@ -462,8 +461,8 @@ private fun CameraPreview(
         val capture = activeCapture
         if (recording && videoReady && activeRecording == null && capture != null && filmedCaptureId != capture.id) {
             filmedCaptureId = capture.id
-            val root = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
-            val dir = File(root, "captures").apply { mkdirs() }
+            // Inside the app, where nothing plugged into the phone can read it.
+            val dir = File(context.filesDir, "captures").apply { mkdirs() }
             val file = File(dir, "crocodyl-${System.currentTimeMillis()}.mp4")
             var videoStartedAtMs = System.currentTimeMillis()
             val output = FileOutputOptions.Builder(file).build()

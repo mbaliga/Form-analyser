@@ -5,6 +5,10 @@ import androidx.room.withTransaction
 import java.util.UUID
 import xyz.mdhv.formanalyser.scoring.*
 
+/** How long before a card was opened a filmed session can have begun and still be the same shooting. */
+private const val LINK_WINDOW_MS = 2 * 3_600_000L
+private const val LINK_SEARCH = 60
+
 class ScoringRepository internal constructor(private val db: AppDatabase) {
     constructor(context: Context) : this(AppDatabase.get(context.applicationContext))
 
@@ -264,9 +268,34 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             val pb =
                 if (cur.card.round.scoringKind == ScoringKind.SET_MATCH) null
                 else scoring.previousBest(cur.session.athleteId, cur.session.roundId, sessionId)
-            scoring.finish(sessionId, cur.card.isComplete(), System.currentTimeMillis())
+            // The round belongs to the day it was shot, however late it is finished.
+            val shotAt = scoring.activeArrows(sessionId).maxOfOrNull { it.createdAt } ?: System.currentTimeMillis()
+            scoring.finish(sessionId, cur.card.isComplete(), shotAt, System.currentTimeMillis())
             snapshotUnlocked(sessionId) to pb
         }
+
+    /**
+     * The filmed session this card was probably shot in: one that began within two hours before it, or
+     * while it was open. Only ever a question for the athlete; see [setLinkedFormSession].
+     */
+    suspend fun likelySameSession(sessionId: String): SessionEntity? {
+        val card = scoring.session(sessionId) ?: return null
+        if (card.linkedFormSessionId != null) return null
+        val taken = scoring.completedForAthlete(card.athleteId).mapNotNullTo(HashSet()) { it.linkedFormSessionId }
+        return linkableFormSessions(LINK_SEARCH)
+            .filter { it.id !in taken && it.startedAtEpochMs in (card.startedAt - LINK_WINDOW_MS)..(card.completedAt ?: card.updatedAt) }
+            .minByOrNull { kotlin.math.abs(it.startedAtEpochMs - card.startedAt) }
+    }
+
+    /** A card that is still open, so Home can say what is left to do with it. */
+    data class OpenCard(val id: String, val name: String, val arrows: Int, val planned: Int)
+
+    suspend fun openCard(): OpenCard? {
+        val a = athletes.firstOrNull() ?: return null
+        val s = scoring.activeForAthlete(a.id) ?: return null
+        val arrows = scoring.activeArrowCount(s.id)
+        return if (arrows == 0) null else OpenCard(s.id, s.roundName, arrows, s.arrowsPerEnd * s.endCount)
+    }
 
     /**
      * One machine proposal, before it is anything at all.

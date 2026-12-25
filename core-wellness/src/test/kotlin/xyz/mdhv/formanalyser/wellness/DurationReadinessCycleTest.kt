@@ -148,6 +148,12 @@ class CycleEstimatorTest {
         assertEquals(null, CycleEstimator.estimate(starts, start.plusDays(60)))
     }
 
+    @Test fun noPhaseLongAfterTheLastStart() {
+        val starts = (0..4).map { start.plusDays(it * 28L) }
+        assertEquals(CyclePhase.LUTEAL, CycleEstimator.estimate(starts, starts.last().plusDays(40))!!.phase)
+        assertEquals(null, CycleEstimator.estimate(starts, starts.last().plusDays(60)))
+    }
+
     @Test fun medianMadAndBuckets() {
         // 5 starts, all 28-day intervals (4 intervals ≥ gate)
         val starts = (0..4).map { start.plusDays(it * 28L) }

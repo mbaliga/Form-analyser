@@ -14,6 +14,7 @@ import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.RigEntity
+import xyz.mdhv.formanalyser.app.data.ScoringRepository
 import xyz.mdhv.formanalyser.app.data.SessionEntity
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.equipment.PoundageSource
@@ -90,8 +91,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _openCard = MutableStateFlow<ScoringRepository.OpenCard?>(null)
+    val openCard: StateFlow<ScoringRepository.OpenCard?> = _openCard
+
     fun load() {
         viewModelScope.launch {
+            _openCard.value = withContext(Dispatchers.IO) { ScoringRepository(getApplication()).openCard() }
             val a = withContext(Dispatchers.IO) { repo.currentAthlete() }
             _athlete.value = a
             _sports.value = prefs.sports.first()

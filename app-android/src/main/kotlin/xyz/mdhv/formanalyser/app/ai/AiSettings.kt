@@ -16,6 +16,9 @@ import xyz.mdhv.formanalyser.coach.Provider
 import xyz.mdhv.formanalyser.coach.UsageLedger
 import xyz.mdhv.formanalyser.coach.UsageSnapshot
 
+/** Marks a company in the same list as agreed to with health facts on screen. */
+private const val WITH_HEALTH = "+health"
+
 private val Context.aiDataStore by preferencesDataStore(name = "crocodyl_ai_prefs")
 
 /**
@@ -56,9 +59,17 @@ class AiSettings(private val context: Context) {
         prefs[Keys.ALLOWED_PROVIDERS].orEmpty().mapNotNull { name -> Provider.entries.find { it.name == name } }.toSet()
     }
 
-    suspend fun setProviderAllowed(provider: Provider, allowed: Boolean) = context.aiDataStore.edit {
+    /** The ones that were also agreed to with health facts on screen. */
+    val healthProviders: Flow<Set<Provider>> = context.aiDataStore.data.map { prefs ->
+        val names = prefs[Keys.ALLOWED_PROVIDERS].orEmpty()
+        Provider.entries.filter { it.name in names && it.name + WITH_HEALTH in names }.toSet()
+    }
+
+    suspend fun setProviderAllowed(provider: Provider, allowed: Boolean, withHealth: Boolean = false) = context.aiDataStore.edit {
         val current = it[Keys.ALLOWED_PROVIDERS].orEmpty()
-        it[Keys.ALLOWED_PROVIDERS] = if (allowed) current + provider.name else current - provider.name
+        val both = setOf(provider.name, provider.name + WITH_HEALTH)
+        it[Keys.ALLOWED_PROVIDERS] =
+            if (!allowed) current - both else current + if (withHealth) both else setOf(provider.name)
     }
 
     suspend fun setSelectedModelId(v: String) = context.aiDataStore.edit { it[Keys.SELECTED_MODEL_ID] = v }

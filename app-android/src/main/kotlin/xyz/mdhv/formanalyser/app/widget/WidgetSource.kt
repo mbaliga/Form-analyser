@@ -14,6 +14,7 @@ import xyz.mdhv.formanalyser.app.BuildConfig
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
+import xyz.mdhv.formanalyser.app.data.trainedSessions
 import xyz.mdhv.formanalyser.app.data.DatabaseRecoveryRequired
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.domain.JsonLists
@@ -126,7 +127,7 @@ internal object WidgetSource {
             return WidgetContent.ThisWeek(WeekVolume.model(minutes, zone, today, firstDay, plan = null, minutes = true))
         }
 
-        val captures = db.sessionDao().allForAthlete(athlete.id)
+        val captures = db.trainedSessions(athlete.id)
         val captureStart = captures.associate { it.id to it.startedAtEpochMs }
         // The same card set Progress reads: the 250 most recent, finished ones.
         val cards = db.scoringDao().recent(athlete.id, 250).filter { it.status == "FINISHED" }

@@ -2,6 +2,7 @@ package xyz.mdhv.formanalyser.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 import xyz.mdhv.formanalyser.app.domain.CalendarViewModel
@@ -93,7 +96,14 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
         }
 
         if (view == "Calendar") {
-            MonthGrid(monthDays(month.atDay(1)), marks)
+            var picked by rememberSaveable(month.toString()) { mutableStateOf<String?>(null) }
+            MonthGrid(monthDays(month.atDay(1)), marks) { picked = it.toString() }
+            picked?.let(LocalDate::parse)?.let { day ->
+                Text(
+                    day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) + "  /  " + dayText(marks[day]),
+                    color = Hyle.OnBackground,
+                )
+            }
             Text(
                 "● session   ◦ rest   · check-in   ✦ event   ░ hiatus",
                 color = Hyle.OnSurfaceDim,
@@ -152,6 +162,15 @@ private fun StreakStrip(marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.D
     }
 }
 
+private fun dayText(m: xyz.mdhv.formanalyser.app.domain.DayMarks?): String =
+    listOfNotNull(
+        "session".takeIf { m?.session == true },
+        "rest day".takeIf { m?.rest == true },
+        "check-in".takeIf { m?.checkin == true },
+        "event".takeIf { m?.event == true },
+        "on pause".takeIf { m?.hiatus == true },
+    ).joinToString(", ").ifEmpty { "nothing logged" }
+
 private fun monthDays(first: LocalDate): List<LocalDate?> {
     val month = first.month
     val lead = (first.dayOfWeek.value - DayOfWeek.MONDAY.value + 7) % 7
@@ -169,6 +188,7 @@ private fun monthDays(first: LocalDate): List<LocalDate?> {
 private fun MonthGrid(
     days: List<LocalDate?>,
     marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.DayMarks>,
+    onDay: (LocalDate) -> Unit,
 ) {
     val today = LocalDate.now()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -189,6 +209,10 @@ private fun MonthGrid(
                         Modifier.weight(1f)
                             .height(52.dp)
                             .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (d == null) Modifier
+                                else Modifier.clickable { onDay(d) }.semantics { contentDescription = "$d, ${dayText(marks[d])}" }
+                            )
                             .background(
                                 when {
                                     d == null -> Hyle.Background

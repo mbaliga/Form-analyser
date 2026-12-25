@@ -60,6 +60,38 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
         )
     }
 
+    state.sameSession?.let { filmed ->
+        AlertDialog(
+            onDismissRequest = { vm.answerSameSession(false) },
+            title = { Text("Did you film these arrows?") },
+            text = { Text("You filmed a session at ${sessionDay(filmed.startedAtEpochMs)}. If it was the same shooting, its arrows count once.") },
+            confirmButton = { TextButton(onClick = { vm.answerSameSession(true) }) { Text("Same arrows") } },
+            dismissButton = { TextButton(onClick = { vm.answerSameSession(false) }) { Text("Other arrows") } },
+        )
+    }
+    // A full card counts nowhere until it is finished, so it asks once instead of waiting quietly.
+    val full = snapshot?.takeIf { it.session.status == "ACTIVE" && it.card.isComplete() }
+    var askedAbout by rememberSaveable { mutableStateOf<String?>(null) }
+    if (full == null) {
+        if (askedAbout != null && snapshot != null) askedAbout = null
+    } else if (askedAbout != full.session.id && !state.saving) {
+        AlertDialog(
+            onDismissRequest = { askedAbout = full.session.id },
+            title = { Text("That's every arrow") },
+            text = { Text("${full.card.total} points. Finish the round to count it.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        askedAbout = full.session.id
+                        haptic(HapticCue.COMPLETE)
+                        vm.finish()
+                    }
+                ) { Text("Finish") }
+            },
+            dismissButton = { TextButton(onClick = { askedAbout = full.session.id }) { Text("Check it first") } },
+        )
+    }
+
     if (snapshot == null) {
         LazyColumn(
             Modifier.fillMaxSize().padding(16.dp),

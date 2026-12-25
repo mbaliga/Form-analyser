@@ -46,7 +46,7 @@ class WellnessAssembler(private val repo: Repository) {
     suspend fun dailyLoads(athleteId: String): List<DailyLoad> = LoadModel.dailyLoads(sessionLoads(athleteId))
 
     private suspend fun sessionLoads(athleteId: String): List<SessionLoad> {
-        val sessions = repo.allSessions(athleteId)
+        val sessions = repo.trainedSessions(athleteId)
         val practices = repo.allSportSessions(athleteId)
         val rounds = repo.scoredRounds(athleteId)
         val filmedIds = sessions.mapTo(HashSet()) { it.id }
@@ -71,7 +71,7 @@ class WellnessAssembler(private val repo: Repository) {
             SessionLoad(
                 date = epochToDate(r.atMs),
                 arrows = r.arrows,
-                sessionPoundageLbs = rigs[r.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm)?.lbs },
+                sessionPoundageLbs = rigs[r.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm, r.atMs)?.lbs },
             )
         } + practices.map(::practiceLoad)
     }
@@ -117,7 +117,7 @@ class WellnessAssembler(private val repo: Repository) {
 
     /** One point for each archery session, filmed or scored, counted the way Progress counts them. */
     suspend fun arrowVolume(athleteId: String): List<TrainingVolume.Point> = TrainingVolume.points(
-        repo.allSessions(athleteId).map {
+        repo.trainedSessions(athleteId).map {
             TrainingVolume.Capture(it.id, it.startedAtEpochMs, it.arrowsActual ?: repo.shotCount(it.id))
         },
         repo.scoredRounds(athleteId).map { TrainingVolume.Card(it.atMs, it.linkedSessionId, it.arrows) },
@@ -186,7 +186,8 @@ class WellnessAssembler(private val repo: Repository) {
         withPrivate: Boolean = true,
         ratio: suspend () -> Double? = { loadRatio(athleteId, today) },
     ): ReadinessResult {
-        val hiatus = repo.wellness.openHiatus() != null
+        // A pause that came from a life event is as private as the event.
+        val hiatus = repo.wellness.openHiatus()?.let { withPrivate || it.lifeEventId == null } ?: false
         val acwrVal = ratio()
         val checkin = checkinEvidence(athleteId, nowMs)
         val lifeImpact = if (withPrivate) repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact } else null

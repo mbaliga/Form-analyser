@@ -97,7 +97,10 @@ fun SettingsCycleScreen(vm: WellnessViewModel) {
                     subtitle = "cycle ≈ ${"%.0f".format(est.cycleLengthDays)} d ± ${"%.0f".format(est.uncertaintyDays)}",
                 )
             } else {
-                Text("Needs 3 completed cycles before estimating — ${cycles.size} start(s) logged.", color = Hyle.OnSurfaceDim)
+                Text(
+                    if (cycles.size > 3) "Your last logged start is too long ago for an estimate."
+                    else "Needs 3 completed cycles before estimating. ${cycles.size} logged so far.",
+                    color = Hyle.OnSurfaceDim)
             }
             HyleSectionHeader("History")
             cycles.takeLast(6).reversed().forEach { HyleListRow(title = it.startDate, subtitle = it.flow?.let { f -> "flow $f" }) }
@@ -116,7 +119,7 @@ fun SettingsMedicationScreen(vm: WellnessViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Medication", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
-        Text("Medical-class: shared only per-item, with its own confirmation, never in bulk. Log entries from + Log.", color = Hyle.OnSurfaceDim)
+        Text("Kept on this phone. It leaves only when you switch it on: with your health data in an export, or with health facts for the coach. Log entries from + Log.", color = Hyle.OnSurfaceDim)
         if (meds.isEmpty()) Text("Nothing logged.", color = Hyle.OnSurfaceDim)
         meds.forEach { m ->
             HyleListRow(

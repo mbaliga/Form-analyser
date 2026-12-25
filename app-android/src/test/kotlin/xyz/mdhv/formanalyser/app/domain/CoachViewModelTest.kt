@@ -208,6 +208,23 @@ class CoachViewModelTest {
     }
 
     @Test
+    fun healthFactsAreShownBeforeTheyFirstGoToACompanyAlreadyAllowed() {
+        keyPresent = { true }
+        runWithMainLooper { AiSettings(app).setProviderAllowed(byokModel.provider, true) }
+        val fakeClient = FakeLlmClient("ok")
+        client = fakeClient
+
+        viewModel.ask(CoachIntent.SESSION_DEBRIEF, byokModel, medicalGrant = true)
+        val asked = viewModel.ask.awaitUntil { it is CoachAskState.NeedsConsent || it is CoachAskState.Ready }
+        assertTrue("was $asked", asked is CoachAskState.NeedsConsent)
+        assertEquals(0, fakeClient.completeCalls)
+
+        viewModel.allowAndAsk(asked as CoachAskState.NeedsConsent)
+        viewModel.ask.awaitUntil { it is CoachAskState.Ready || it is CoachAskState.Error }
+        assertEquals(1, fakeClient.completeCalls)
+    }
+
+    @Test
     fun ask_whenNoClientResolves_reportsAnErrorRatherThanCrashing() {
         keyPresent = { true }
         runWithMainLooper { AiSettings(app).setProviderAllowed(byokModel.provider, true) }

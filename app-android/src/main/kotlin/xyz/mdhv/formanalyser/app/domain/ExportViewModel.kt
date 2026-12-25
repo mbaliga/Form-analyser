@@ -1085,6 +1085,8 @@ class ExportViewModel @JvmOverloads constructor(
             require(sqlName != "capture_media") { "capture_media is never exported" }
             val predicates = ArrayList<String>()
             if (sqlName in RetractionRegistry.parents) predicates += "deletedAt IS NULL"
+            // A pause that came from a life event would give the event away.
+            if (sqlName == "hiatus") predicates += "lifeEventId IS NULL"
             for (ref in RetractionRegistry.ownedRefs(sqlName)) {
                 predicates +=
                     "NOT EXISTS (SELECT 1 FROM `${ref.parent}` p WHERE p.id = `$sqlName`.`${ref.column}` AND p.deletedAt IS NOT NULL)"

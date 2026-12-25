@@ -55,6 +55,15 @@ data class ArrowDto(
             totalMassGrains == null && balancePointMm == null && vaneCount == null
 }
 
+/** A draw weight a bow no longer has, so what was shot with it keeps its load. */
+@Serializable
+data class PastWeight(
+    val untilMs: Long,
+    val markedLbs: Double? = null,
+    val riserLengthIn: Double? = null,
+    val otfLbs: Double? = null,
+)
+
 /**
  * Phase 4 full rig tuning: the Phase 1 poundage fields (marked/riser/otf, kept at the top level so
  * the legacy [TuningV0] reader still resolves poundage) PLUS the richer setup (limb/string geometry,
@@ -88,6 +97,8 @@ data class RigTuning(
     val arrow: ArrowDto? = null,
     /** Where the sight sits for each distance in metres, as it reads on this bow's own scale. */
     val sightMarks: Map<Int, String> = emptyMap(),
+    /** The draw weights this bow had before, each until the moment it was changed, oldest first. */
+    val pastWeights: List<PastWeight> = emptyList(),
 ) {
     /**
      * Bridge to the core-equipment [TuningSpec] for math/validation. Built through
@@ -186,6 +197,32 @@ object Tuning {
             riserLengthIn = t.riserLengthIn,
             drawLengthMm = drawLengthMm,
         )
+    }
+
+    /** The bow's weight at [atMs], which for an old round is the one it had then. */
+    fun effectivePoundage(rig: RigEntity, drawLengthMm: Int?, atMs: Long): EffectivePoundage? {
+        val then = parseFull(rig.tuningJson).pastWeights.sortedBy { it.untilMs }.firstOrNull { atMs < it.untilMs }
+            ?: return effectivePoundage(rig, drawLengthMm)
+        return PoundageEstimator.resolve(
+            bowType = BowType.fromStorage(rig.bowType),
+            otfLbs = then.otfLbs,
+            markedLbs = then.markedLbs,
+            riserLengthIn = then.riserLengthIn,
+            drawLengthMm = drawLengthMm,
+        )
+    }
+
+    /**
+     * [edited] with the weight it replaces remembered, if that changed. A bow that had no weight before
+     * remembers nothing: filling one in is taken as what it always was.
+     */
+    fun keepingPast(beforeJson: String?, edited: RigTuning, nowMs: Long): RigTuning {
+        val before = parseFull(beforeJson)
+        val known = before.markedLbs != null || before.otfLbs != null
+        val changed = before.markedLbs != edited.markedLbs || before.otfLbs != edited.otfLbs ||
+            before.riserLengthIn != edited.riserLengthIn
+        val past = PastWeight(nowMs, before.markedLbs, before.riserLengthIn, before.otfLbs)
+        return edited.copy(pastWeights = if (known && changed) before.pastWeights + past else before.pastWeights)
     }
 
     // ---------------------------------------------------------------------------------------------

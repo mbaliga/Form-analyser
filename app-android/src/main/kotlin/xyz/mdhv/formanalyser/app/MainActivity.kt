@@ -110,7 +110,8 @@ class MainActivity : ComponentActivity() {
         // These directories contain only transient plaintext/staging bytes. Wipe them before any
         // screen is rendered, including after a process death during document viewing/capture.
         Vault.wipeViewCache(applicationContext)
-        runCatching { File(applicationContext.cacheDir, "camera").deleteRecursively() }
+        // Not when Android rebuilds the screen while the camera is still open: its photo is on the way here.
+        if (savedInstanceState == null) runCatching { File(applicationContext.cacheDir, "camera").deleteRecursively() }
         SafExportPublisher.clearOrphanedStaging(applicationContext.cacheDir)
         // A home-screen widget tap names where to go; a recreated activity must not re-navigate.
         if (savedInstanceState == null) xyz.mdhv.formanalyser.app.widget.WidgetLaunch.accept(intent)
@@ -503,7 +504,7 @@ private fun MainShell() {
             { nav.navigate(Routes.PROGRESS) },
             { nav.navigate(Routes.PROGRESS) },
             { nav.navigate(Routes.LOG) },
-            { nav.navigate(Routes.S_DATA) },
+            { nav.navigate(Routes.S_EXPORT) },
         )
 }
 

@@ -55,13 +55,16 @@ class RigsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val isFirst = repo.rigCount(a.id) == 0
+                val before = repo.rigsOnce(a.id).firstOrNull { it.id == existingId }?.tuningJson
                 repo.upsertRig(
                     RigEntity(
                         id = existingId ?: UUID.randomUUID().toString(),
                         athleteId = a.id,
                         name = name.ifBlank { "My bow" },
                         bowType = bowType.name,
-                        tuningJson = tuningJson,
+                        tuningJson = Tuning.encodeFull(
+                            Tuning.keepingPast(before, Tuning.parseFull(tuningJson), System.currentTimeMillis())
+                        ),
                         active = isFirst || (existingId != null && _rigs.value.firstOrNull { it.id == existingId }?.active == true),
                         createdAt = _rigs.value.firstOrNull { it.id == existingId }?.createdAt ?: System.currentTimeMillis(),
                     ),

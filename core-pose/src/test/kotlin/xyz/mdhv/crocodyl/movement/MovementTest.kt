@@ -158,4 +158,22 @@ class MovementTest {
         assertNull(hang["path_ratio"])
         assertEquals(100.0, hang.getValue("still_pct"), 1.0)
     }
+
+    @Test
+    fun `filming alone does not count the floor, the way down or the walk back`() {
+        fun height(t: Double) = .9 - .1 * ((t / 4).toInt() + (t % 4 / 2).coerceAtMost(1.0))
+        val alone = MovementKind.CLIMB.read(
+            film(48, noise = .001) { t ->
+                when {
+                    t < 10 -> climber(.5, .9) // chalking up
+                    t < 30 -> climber(.5, height(t - 10))
+                    t < 38 -> climber(.5, .4 + .5 * (t - 30) / 8) // down again
+                    else -> climber(.5 + .04 * (t - 38), .9) // to the phone
+                }
+            }
+        ).metrics
+        assertEquals(50.0, alone.getValue("still_pct"), 8.0)
+        assertEquals(2.0, alone.getValue("longest_still_s"), .6)
+        assertEquals(1.0, alone.getValue("path_ratio"), .1)
+    }
 }

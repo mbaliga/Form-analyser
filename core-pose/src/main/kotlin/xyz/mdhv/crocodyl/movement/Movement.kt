@@ -232,8 +232,29 @@ object Climb {
     /** Slower than this, in torso lengths a second, the hips count as still. */
     private const val STILL = .15
 
-    fun metrics(frames: List<PoseFrame>): Map<String, Double> {
-        val torso = median(frames.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
+    /** How far the hips may move near the ground or the top, in torso lengths, and still be there. */
+    private const val NEAR = .25
+
+    /**
+     * The climb itself: from the last moment near the ground to the last one near the highest point.
+     * Someone filming alone also films the walk from the phone, the way down and the walk back. A
+     * traverse gains no height, so there is nothing to tell its ends by and all of it is kept.
+     */
+    private fun climbOnly(frames: List<PoseFrame>, torso: Double): List<PoseFrame> {
+        // Image heights grow downwards.
+        val y = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).y / torso })
+        val top = y.indices.minByOrNull { y[it] } ?: return frames
+        val ground = (0..top).maxOf { y[it] }
+        if (ground - y[top] < 1.0) return frames
+        val start = (0..top).last { y[it] >= ground - NEAR }
+        var end = top
+        while (end + 1 < y.size && y[end + 1] <= y[top] + NEAR) end++
+        return frames.subList(start, end + 1)
+    }
+
+    fun metrics(filmed: List<PoseFrame>): Map<String, Double> {
+        val torso = median(filmed.map { torso(it) })?.takeIf { it > 0 } ?: return emptyMap()
+        val frames = climbOnly(filmed, torso)
         val x = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).x / torso })
         val y = steady(frames.map { mid(it, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP).y / torso })
 

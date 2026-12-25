@@ -36,6 +36,7 @@ object WellnessConstants {
     // Cycle estimator
     const val CYCLE_GATE = 3         // ≥ 3 completed cycles (intervals) before estimating
     const val CYCLE_WINDOW = 6       // median over last ≤ 6 intervals
+    const val CYCLE_LAPSED = 1.5     // no estimate past this many usual lengths
     const val LUTEAL_OFFSET_DAYS = 14
     const val OVULATORY_WINDOW = 1   // ± 1 day
     const val DEFAULT_BLEED_LEN = 5

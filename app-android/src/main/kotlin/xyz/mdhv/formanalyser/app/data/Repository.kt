@@ -30,10 +30,7 @@ class Repository internal constructor(private val db: AppDatabase) {
      * confirmed time or arrows and no scorecard, and it doesn't count as training.
      */
     suspend fun trainedSessions(athleteId: String): List<SessionEntity> =
-        allSessions(athleteId).filter {
-            (it.durationS ?: 0) > 0 || (it.arrowsActual ?: 0) > 0 || shots.countForSession(it.id) > 0 ||
-                media.forSession(it.id).isNotEmpty() || db.scoringDao().linkedCardCount(it.id) > 0
-        }
+        db.trainedSessions(athleteId)
 
     /** Sessions of every sport recorded in the session screen, newest first. */
     suspend fun allSportSessions(athleteId: String): List<SportSessionEntity> =
@@ -243,3 +240,10 @@ class Repository internal constructor(private val db: AppDatabase) {
             score = score,
         )
 }
+
+/** See [Repository.trainedSessions]. */
+internal suspend fun AppDatabase.trainedSessions(athleteId: String): List<SessionEntity> =
+    sessionDao().allForAthlete(athleteId).filter {
+        (it.durationS ?: 0) > 0 || (it.arrowsActual ?: 0) > 0 || shotDao().countForSession(it.id) > 0 ||
+            captureMediaDao().forSession(it.id).isNotEmpty() || scoringDao().linkedCardCount(it.id) > 0
+    }

@@ -117,12 +117,6 @@ fun EndScanPhoto(
     val edgeRadius = (11 - FaceCalibration.defaultBoundaryScore(faceLayout)) / 10.0
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
         if (picked != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    picked,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
             uri = picked
         }
     }

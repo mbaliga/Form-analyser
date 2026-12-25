@@ -2,7 +2,6 @@ package xyz.mdhv.formanalyser.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -211,8 +210,8 @@ fun InjuryEditScreen(
     var confirmDeleteDoc by rememberSaveable { mutableStateOf<String?>(null) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+    // Saved, because Android can rebuild this screen while the camera is in front of it.
+    var pendingCapture by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -228,10 +227,9 @@ fun InjuryEditScreen(
         }
     val camera =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-            val uri = pendingCaptureUri
-            val file = pendingCaptureFile
-            pendingCaptureUri = null
-            pendingCaptureFile = null
+            val file = pendingCapture?.let(::File)
+            val uri = file?.let { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+            pendingCapture = null
             if (captured && uri != null && file != null && existing != null) {
                 vm.importDocument(
                     uri,
@@ -250,13 +248,11 @@ fun InjuryEditScreen(
             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
             val file = File.createTempFile("crocodyl-document-", ".jpg", dir)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCaptureFile = file
-            pendingCaptureUri = uri
+            pendingCapture = file.path
             camera.launch(uri)
         }.onFailure {
-            pendingCaptureUri = null
-            pendingCaptureFile?.let { pending -> runCatching { pending.delete() } }
-            pendingCaptureFile = null
+            pendingCapture?.let { pending -> runCatching { File(pending).delete() } }
+            pendingCapture = null
             cameraError = it.message ?: "Camera could not be opened."
         }
     }

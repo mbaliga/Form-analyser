@@ -88,4 +88,17 @@ class ExportViewModelQueryTest {
             ExportViewModel.tableDumpQuery("sessions WHERE 1=1; DROP TABLE athletes")
         }
     }
+
+    @Test
+    fun aPauseFromALifeEventStaysHome() {
+        SQLiteDatabase.create(null).use { database ->
+            database.execSQL("CREATE TABLE `hiatus` (id TEXT NOT NULL, lifeEventId TEXT)")
+            database.execSQL("INSERT INTO `hiatus` VALUES ('plain', NULL), ('from-event', 'event-1')")
+            database.rawQuery(ExportViewModel.tableDumpQuery("hiatus"), null).use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals("plain", cursor.getString(0))
+            }
+        }
+    }
 }

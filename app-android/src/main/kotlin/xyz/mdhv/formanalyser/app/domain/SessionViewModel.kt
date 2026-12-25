@@ -1,6 +1,7 @@
 package xyz.mdhv.formanalyser.app.domain
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
@@ -354,12 +355,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [keepsVideo] lets a phone without the pose library film too: there is then a video, and no shots. */
+    private var recordingSinceMs = 0L
+
     fun startRecording(keepsVideo: Boolean = false) {
         if (!(recorder.isAvailable || keepsVideo) || _isRecording.value) return
         _activeCapture.value = ActiveCapture(UUID.randomUUID().toString())
         _captureNotice.value = null
         noteCameraSpot()
         recorder.start()
+        recordingSinceMs = SystemClock.elapsedRealtime()
         _isRecording.value = true
     }
 
@@ -388,6 +392,12 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (window == null) {
             _captureNotice.value =
                 captureNotice(bodySeen = false, shots = 0, interrupted = interrupted, canRead = recorder.isAvailable)
+            // Nothing was measured, but the time was still spent. A few seconds is a mistaken tap.
+            val seconds = ((SystemClock.elapsedRealtime() - recordingSinceMs) / 1000).toInt()
+            if (seconds >= 10) viewModelScope.launch {
+                withContext(Dispatchers.IO) { repo.addEnd(sid, seconds, 0) }
+                refresh()
+            }
             return
         }
         viewModelScope.launch {

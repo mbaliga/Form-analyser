@@ -86,6 +86,8 @@ data class ScoringUiState(
     val linkableFormSessions: List<SessionEntity> = emptyList(),
     /** Non-null while the delete confirmation is open, holding what it will say. */
     val deletionPreview: ScoringRepository.DeletionPreview? = null,
+    /** A filmed session that may hold the same arrows, asked about once when the card is finished. */
+    val sameSession: SessionEntity? = null,
 )
 
 /** Enough for years of rounds, and still a bounded read. */
@@ -652,8 +654,16 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
                     c.isComplete() -> "Round finished · ${c.total}"
                     else -> "Practice saved · ${c.total}"
                 }
-            return@action { copy(snapshot = f, completionMessage = msg) }
+            val same = repo.likelySameSession(cur.session.id)
+            return@action { copy(snapshot = f, completionMessage = msg, sameSession = same) }
         }
+    }
+
+    /** The athlete's answer to [ScoringUiState.sameSession]. */
+    fun answerSameSession(same: Boolean) {
+        val session = _state.value.sameSession ?: return
+        _state.update { it.copy(sameSession = null) }
+        if (same) setLinkedFormSession(session.id)
     }
 
     fun clearError() {

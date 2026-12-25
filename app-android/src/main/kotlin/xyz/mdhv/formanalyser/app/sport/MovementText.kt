@@ -33,7 +33,7 @@ object MovementText {
             "It sees how long your hands stay at shoulder height or above, not whether they cover your chin, and how high your legs go. Punches are too fast for a phone camera to count, " +
                 "and it cannot measure power."
         MovementKind.CLIMB ->
-            "It follows your hips: how long they rest and how direct their path is. It cannot see how good a hold is or how hard you grip."
+            "It follows your hips: how long they rest and how direct their path is, from leaving the ground to your highest point. A traverse is measured from start to stop. It cannot see how good a hold is or how hard you grip."
     }
 
     /** Name and value for each metric, in reading order, with the last review of the same kind beside it. */

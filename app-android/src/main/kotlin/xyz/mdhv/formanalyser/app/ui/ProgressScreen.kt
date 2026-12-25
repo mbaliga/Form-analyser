@@ -30,6 +30,8 @@ import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.athlete.*
+import xyz.mdhv.formanalyser.scoring.RoundPack
+import xyz.mdhv.formanalyser.scoring.ScoringKind
 
 @Composable
 fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
@@ -45,6 +47,11 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(24.dp)) { CircularProgressIndicator() }
         return
     }
+    // The rounds shot so far, latest first, then the ones the app knows. A match has no total to aim for.
+    val goalRounds = remember(s.scorePoints) {
+        s.scorePoints.sortedByDescending { it.atMs }.map { it.roundId to it.roundName } +
+            RoundPack.builtIns.filter { it.scoringKind != ScoringKind.SET_MATCH }.map { it.id to it.name }
+    }.distinctBy { it.first }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -136,7 +143,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                     color = Hyle.OnSurfaceDim,
                 )
             }
-        else items(s.goals, key = { it.entity.id }) { g -> GoalRow(g, vm) { editGoal = g.entity } }
+        else items(s.goals, key = { it.entity.id }) { g -> GoalRow(g, vm, goalRounds.toMap()) { editGoal = g.entity } }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 HyleSectionHeader("Training plans", modifier = Modifier.weight(1f))
@@ -207,9 +214,10 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
     if (goalOpen)
         GoalDialog(
             onDismiss = { goalOpen = false },
-            onSave = { m, t, v, u, d, a ->
+            rounds = goalRounds,
+            onSave = { m, t, v, u, d, a, round ->
                 goalOpen = false
-                vm.saveGoal(m, t, v, u, d, a)
+                vm.saveGoal(m, t, v, u, d, a, scopeKey = round)
             },
         )
     editGoal?.let { goal ->
@@ -321,7 +329,7 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, onEdit: () -> Unit) {
+private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds: Map<String, String>, onEdit: () -> Unit) {
     val p = g.progress
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -342,7 +350,8 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, onEdit
                 )
             }
             Text(
-                "${g.entity.metric.replace('_',' ')} · ${g.entity.aggregation}",
+                "${g.entity.metric.replace('_',' ')} · ${g.entity.aggregation}" +
+                    if (!g.entity.metric.isPerRound()) "" else " · " + (g.entity.scopeKey?.let { rounds[it] ?: it } ?: "any round"),
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -361,6 +370,9 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, onEdit
         }
     }
 }
+
+/** Scores of different rounds do not compare, so a goal on one names it. */
+private fun String.isPerRound() = this == GoalMetric.ROUND_TOTAL.name || this == GoalMetric.ARROW_AVERAGE.name
 
 private fun signed(v: Double) = (if (v >= 0) "+" else "") + "%.1f".format(v)
 
@@ -393,9 +405,11 @@ private fun EditGoalDialog(goal: GoalEntity, onDismiss: () -> Unit, onSave: (Str
 
 @Composable
 private fun GoalDialog(
+    rounds: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSave: (GoalMetric, String, Double, String, GoalDirection, GoalAggregation) -> Unit,
+    onSave: (GoalMetric, String, Double, String, GoalDirection, GoalAggregation, String?) -> Unit,
 ) {
+    var round by rememberSaveable { mutableStateOf(rounds.firstOrNull()?.first) }
     var metric by rememberSaveable { mutableStateOf(GoalMetric.ROUND_TOTAL) }
     var title by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
@@ -415,6 +429,12 @@ private fun GoalDialog(
                         { metric = m },
                         label = { Text(m.name.replace('_', ' ')) },
                     )
+                }
+                if (metric.name.isPerRound()) {
+                    Text("Round")
+                    rounds.forEach { (id, name) ->
+                        FilterChip(round == id, { round = id }, label = { Text(name) })
+                    }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Goal") })
                 OutlinedTextField(target, { target = it }, label = { Text("Target") })
@@ -436,6 +456,7 @@ private fun GoalDialog(
                             GoalMetric.ROUND_TOTAL -> GoalAggregation.MAX
                             else -> GoalAggregation.LATEST
                         },
+                        round.takeIf { metric.name.isPerRound() },
                     )
                 },
                 enabled = target.toDoubleOrNull() != null,

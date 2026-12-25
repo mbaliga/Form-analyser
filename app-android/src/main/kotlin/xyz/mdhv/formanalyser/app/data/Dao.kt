@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AthleteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(athlete: AthleteEntity)
+    /** Updates in place: replacing the row would move it behind any other and change who is current. */
+    @Upsert suspend fun upsert(athlete: AthleteEntity)
 
-    @Query("SELECT * FROM athletes LIMIT 1") suspend fun firstOrNull(): AthleteEntity?
+    @Query("SELECT * FROM athletes ORDER BY rowid LIMIT 1") suspend fun firstOrNull(): AthleteEntity?
 }
 
 @Dao

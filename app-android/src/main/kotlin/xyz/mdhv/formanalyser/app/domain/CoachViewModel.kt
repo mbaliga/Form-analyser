@@ -175,7 +175,7 @@ class CoachViewModel(
     /** The athlete read what is sent to [CoachAskState.NeedsConsent.model]'s provider and agreed. */
     fun allowAndAsk(consent: CoachAskState.NeedsConsent) {
         viewModelScope.launch {
-            aiSettings.setProviderAllowed(consent.model.provider, true)
+            aiSettings.setProviderAllowed(consent.model.provider, true, withHealth = consent.medicalGrant)
             ask(consent.intent, consent.model, consent.medicalGrant)
         }
     }
@@ -202,7 +202,10 @@ class CoachViewModel(
                 if (f == null) return@withContext Outcome.NoData
                 val keepPrivate = aiSettings.keepPrivate.first()
                 val redacted = Redaction.redactFor(f, model, medicalGrant = medicalGrant, keepPrivate = keepPrivate)
-                if (model.kind == ModelKind.CLOUD && model.provider !in aiSettings.allowedProviders.first()) {
+                // Agreeing to a company covers what was on screen then. Health facts are shown once more
+                // the first time they would go along.
+                val agreed = if (medicalGrant) aiSettings.healthProviders else aiSettings.allowedProviders
+                if (model.kind == ModelKind.CLOUD && model.provider !in agreed.first()) {
                     return@withContext Outcome.NeedsConsent(redacted.factsheet)
                 }
                 val client = clientResolver(model)
@@ -333,7 +336,7 @@ class CoachViewModel(
         val acwrVal = assembler.loadRatio(id)
         val streak = assembler.streak(id, prefs.plannedRestDays.first())
 
-        val sessions = repo.allSessions(id)
+        val sessions = repo.trainedSessions(id)
         val d7 = now - 7L * 24 * 3600 * 1000
         val d28 = now - 28L * 24 * 3600 * 1000
         val volume = assembler.arrowVolume(id)

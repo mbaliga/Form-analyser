@@ -106,9 +106,7 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                                     .joinToString(" · ")
                                     .ifEmpty { null },
                         trailing = {
-                            TextButton(onClick = { vm.deleteCheckin(c.id) }) {
-                                Text("Delete", color = Hyle.Danger)
-                            }
+                            DeleteWithQuestion("this check-in") { vm.deleteCheckin(c.id) }
                         },
                     )
                 }
@@ -169,6 +167,22 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
     }
 }
 
+/** Nothing logged here can be brought back, so one stray tap may not take it. */
+@Composable
+private fun DeleteWithQuestion(what: String, onDelete: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) { Text("Delete", color = Hyle.Danger) }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Delete $what?") },
+        text = { Text("It can't be brought back.") },
+        confirmButton = {
+            TextButton(onClick = { asking = false; onDelete() }) { Text("Delete", color = Hyle.Danger) }
+        },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep it") } },
+    )
+}
+
 /** What was logged before under this type, so a mistake or something that is over can go. */
 @Composable
 private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
@@ -195,7 +209,7 @@ private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
             trailing = {
                 Row {
                     if (e.ongoing) TextButton(onClick = { vm.endLifeEvent(e.id) }) { Text("It's over") }
-                    TextButton(onClick = { vm.deleteEntry(e) }) { Text("Delete", color = Hyle.Danger) }
+                    DeleteWithQuestion(e.title) { vm.deleteEntry(e) }
                 }
             },
         )

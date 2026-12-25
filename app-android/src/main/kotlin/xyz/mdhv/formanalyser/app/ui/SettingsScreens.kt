@@ -516,8 +516,8 @@ fun SettingsDataScreen(vm: SettingsViewModel, onWiped: () -> Unit, onExport: () 
         Text("Data", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         vaultInfo?.let { Text(it, color = Hyle.OnSurfaceDim) }
         HyleListRow(
-            title = "Export data (.crocbak)",
-            subtitle = "Choose exactly what leaves this device",
+            title = "Export or import",
+            subtitle = "Choose exactly what leaves this device, or bring a file in",
             onClick = onExport,
         )
         // The way back. Deleting a session or a scorecard retracts it rather than erasing it, and
