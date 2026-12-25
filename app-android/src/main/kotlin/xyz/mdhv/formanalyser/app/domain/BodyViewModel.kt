@@ -194,15 +194,17 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
             withContext(Dispatchers.IO) {
                 val planId = existing?.id ?: UUID.randomUUID().toString()
+                val plan = PhysioPlanEntity(
+                    id = planId,
+                    athleteId = athlete.id,
+                    title = title.ifBlank { "Physio plan" },
+                    targetRegionsJson = JsonLists.encode(regions),
+                    scheduleJson = JsonLists.encode(schedule),
+                    startDate = existing?.startDate ?: LocalDate.now().toString(),
+                )
                 repo.body.upsertPlan(
-                    PhysioPlanEntity(
-                        id = planId,
-                        athleteId = athlete.id,
-                        title = title.ifBlank { "Physio plan" },
-                        targetRegionsJson = JsonLists.encode(regions),
-                        scheduleJson = JsonLists.encode(schedule),
-                        startDate = existing?.startDate ?: LocalDate.now().toString(),
-                    )
+                    if (existing == null) plan
+                    else plan.copy(endDate = existing.endDate, source = existing.source, notes = existing.notes)
                 )
                 repo.body.clearExercises(planId)
                 exercises
@@ -220,6 +222,13 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
             }
+            load()
+        }
+    }
+
+    fun endPlan(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.body.endPlan(id, LocalDate.now().minusDays(1).toString()) }
             load()
         }
     }

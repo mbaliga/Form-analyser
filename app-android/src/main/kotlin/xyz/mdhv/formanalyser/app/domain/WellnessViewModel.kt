@@ -3,7 +3,9 @@ package xyz.mdhv.formanalyser.app.domain
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,8 +62,57 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
         repo.wellness.retractCheckin(id, System.currentTimeMillis())
     }
 
+    private companion object {
+        const val ENTRY_LIMIT = 500
+    }
+
+    enum class EntryKind { REST, MOOD, LIFE, CYCLE, MEDICATION, EVENT }
+
+    /** Something logged earlier, listed under its own form so it can be taken back. */
+    data class LoggedEntry(val kind: EntryKind, val id: String, val title: String, val detail: String, val ongoing: Boolean = false)
+
+    private val _entries = MutableStateFlow<List<LoggedEntry>>(emptyList())
+    val entries: StateFlow<List<LoggedEntry>> = _entries
+
+    fun deleteEntry(entry: LoggedEntry) = io {
+        when (entry.kind) {
+            EntryKind.REST -> repo.wellness.deleteRestDay(entry.id)
+            EntryKind.MOOD -> repo.wellness.deleteMood(entry.id)
+            EntryKind.LIFE -> repo.wellness.deleteLifeEvent(entry.id)
+            EntryKind.CYCLE -> repo.wellness.deleteCycle(entry.id)
+            EntryKind.MEDICATION -> repo.wellness.deleteMedication(entry.id)
+            EntryKind.EVENT -> repo.wellness.deleteEvent(entry.id)
+        }
+    }
+
+    /** Yesterday was the last day of it, so readiness lets go of it now. */
+    fun endLifeEvent(id: String) = io { repo.wellness.endLifeEvent(id, LocalDate.now().minusDays(1).toString()) }
+
+    private suspend fun loadEntries(): List<LoggedEntry> {
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        val w = repo.wellness
+        return w.allRestDays().sortedByDescending { it.date }.map {
+            LoggedEntry(EntryKind.REST, it.date, it.date, if (it.planned) "Planned" else "Unplanned")
+        } + w.recentMoods(ENTRY_LIMIT).map {
+            LoggedEntry(EntryKind.MOOD, it.id, day(it.ts), "Mood ${it.mood} of 5")
+        } + w.allLifeEvents().map {
+            LoggedEntry(
+                EntryKind.LIFE, it.id, it.title,
+                if (it.endDate == null) "Since ${it.startDate}" else "${it.startDate} to ${it.endDate}",
+                ongoing = it.endDate == null,
+            )
+        } + w.allCycles().sortedByDescending { it.startDate }.map {
+            LoggedEntry(EntryKind.CYCLE, it.id, it.startDate, "Period start")
+        } + w.allMedications().map {
+            LoggedEntry(EntryKind.MEDICATION, it.id, listOfNotNull(it.name, it.dose).joinToString(" "), day(it.ts) + if (it.taken) "" else " / not taken")
+        } + w.recentEvents(ENTRY_LIMIT).map {
+            LoggedEntry(EntryKind.EVENT, it.id, it.title, day(it.ts))
+        }
+    }
+
     fun load() {
         viewModelScope.launch {
+            _entries.value = withContext(Dispatchers.IO) { loadEntries() }
             _openHiatus.value = withContext(Dispatchers.IO) { repo.wellness.openHiatus() }
             _medications.value = withContext(Dispatchers.IO) { repo.wellness.allMedications() }
             val cycles = withContext(Dispatchers.IO) { repo.wellness.allCycles() }

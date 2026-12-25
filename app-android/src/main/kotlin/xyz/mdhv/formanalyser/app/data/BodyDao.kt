@@ -33,6 +33,11 @@ interface BodyDao {
     )
     suspend fun activeInjuries(athleteId: String): List<InjuryEntity>
 
+    @Query(
+        "SELECT * FROM injury WHERE athleteId = :athleteId AND status = 'RECOVERING' AND deletedAt IS NULL"
+    )
+    suspend fun recoveringInjuries(athleteId: String): List<InjuryEntity>
+
     @Query("SELECT * FROM injury WHERE id = :id") suspend fun injuryById(id: String): InjuryEntity?
 
     // Retraction, not deletion. An injury feeds the atlas overlay, the Body tab badge, readiness,
@@ -65,6 +70,10 @@ interface BodyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertExercise(e: PhysioExerciseEntity)
+
+    /** The plan stays, with everything done under it; it just stops asking for more. */
+    @Query("UPDATE physio_plan SET endDate = :endDate WHERE id = :id")
+    suspend fun endPlan(id: String, endDate: String)
 
     @Query("DELETE FROM physio_exercise WHERE planId = :planId")
     suspend fun clearExercises(planId: String)

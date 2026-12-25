@@ -29,6 +29,7 @@ object WellnessConstants {
     const val ENERGY_REST = 1        // energy ≤ 1 → REST_ADVISED
     const val ENERGY_CAUTION = 2     // energy == 2 → CAUTION
     const val SLEEP_CAUTION = 2      // sleep ≤ 2 → CAUTION
+    const val PAIN_REST = 7           // a region at 7 to 10 out of 10 → REST_ADVISED
     const val SORENESS_CAUTION = 3   // ≥ 3 regions → CAUTION
     const val LIFE_IMPACT_CAUTION = 3
 

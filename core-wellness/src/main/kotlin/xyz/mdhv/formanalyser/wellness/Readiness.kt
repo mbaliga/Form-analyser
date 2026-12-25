@@ -23,6 +23,10 @@ data class ReadinessInput(
     val latestCheckinAgeHours: Double? = null,
     /** v3 additive — ACTIVE injuries only. Reasons, never lockouts. */
     val activeInjuries: List<InjurySummary> = emptyList(),
+    /** Healing, so still a reason to hold back. */
+    val recoveringInjuries: List<InjurySummary> = emptyList(),
+    /** Region to its newest pain rating (1 to 10) among the recent ones. */
+    val recentPain: Map<String, Int> = emptyMap(),
 )
 
 data class ReadinessResult(val level: ReadinessLevel, val reasons: List<String>)
@@ -45,9 +49,18 @@ object Readiness {
         input.activeInjuries.filter { it.severity >= 3 }.forEach {
             fired += Fired(ReadinessLevel.REST_ADVISED, "Active injury (severity 3): ${it.regions.joinToString()}")
         }
-        input.activeInjuries.filter { it.severity == 2 }.forEach {
+        val strongPain = input.recentPain.filterValues { it >= K.PAIN_REST }.keys
+        if (strongPain.isNotEmpty()) fired += Fired(ReadinessLevel.REST_ADVISED, "Strong pain: ${strongPain.joinToString()}")
+
+        input.activeInjuries.filter { it.severity < 3 }.forEach {
             fired += Fired(ReadinessLevel.CAUTION, "Active injury: ${it.regions.joinToString()}")
         }
+
+        input.recoveringInjuries.forEach {
+            fired += Fired(ReadinessLevel.CAUTION, "Recovering injury: ${it.regions.joinToString()}")
+        }
+        val pain = input.recentPain.filterValues { it in 1 until K.PAIN_REST }.keys
+        if (pain.isNotEmpty()) fired += Fired(ReadinessLevel.CAUTION, "Pain: ${pain.joinToString()}")
 
         input.acwr?.let {
             // Worth knowing, but not on its own a reason to rest; see LoadRatio.
@@ -67,7 +80,10 @@ object Readiness {
         }
         if (fired.isEmpty()) {
             return if (missing != null) ReadinessResult(ReadinessLevel.NO_DATA, listOf(missing))
-            else ReadinessResult(ReadinessLevel.READY, listOf("Energy, sleep and soreness look fine"))
+            else ReadinessResult(
+                ReadinessLevel.READY,
+                listOf(if (input.sorenessRegionCount > 0) "Energy and sleep look fine, with a little soreness" else "Energy and sleep look fine, and nothing marked sore"),
+            )
         }
 
         val level = fired.minBy { it.level.ordinal }.level

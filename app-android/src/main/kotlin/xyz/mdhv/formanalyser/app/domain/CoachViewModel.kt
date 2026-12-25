@@ -336,15 +336,14 @@ class CoachViewModel(
         val sessions = repo.allSessions(id)
         val d7 = now - 7L * 24 * 3600 * 1000
         val d28 = now - 28L * 24 * 3600 * 1000
-        val s7 = sessions.filter { it.startedAtEpochMs >= d7 }
-        val s28 = sessions.filter { it.startedAtEpochMs >= d28 }
-        suspend fun shots(list: List<xyz.mdhv.formanalyser.app.data.SessionEntity>): Int =
-            list.sumOf { it.arrowsActual ?: repo.shotCount(it.id) }
+        val volume = assembler.arrowVolume(id)
+        val v7 = volume.filter { it.atMs >= d7 }
+        val v28 = volume.filter { it.atMs >= d28 }
         val load = ShotLoadSummary(
-            sessions7d = s7.size,
-            shots7d = shots(s7),
-            sessions28d = s28.size,
-            shots28d = shots(s28),
+            sessions7d = v7.size,
+            shots7d = v7.sumOf { it.arrows },
+            sessions28d = v28.size,
+            shots28d = v28.sumOf { it.arrows },
         )
 
         val practice = repo.allSportSessions(id).filter { it.startedAtEpochMs >= d28 }

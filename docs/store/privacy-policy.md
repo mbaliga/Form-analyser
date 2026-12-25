@@ -110,7 +110,7 @@ its recorded tuning.
 <!-- C70: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:62-81,116-229; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetRenderer.kt:327-329 -->
 A widget never shows a physio plan's name, body regions or notes, the details of an injury, or any
 mood, life-event, cycle, medication or document entry. The readiness widget shows the level, never
-the reasons behind it; as in the app, an injury or a life event can lower that level.
+the reasons behind it; as in the app, pain, an injury or a life event can lower that level.
 <!-- C71: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetModel.kt:427-438,506-512; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:174-212 -->
 Android and your launcher (the app that draws your home screen) receive and draw what a widget
 shows, on your phone, and anyone who can see your home screen can read it. Remove the widget to

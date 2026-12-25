@@ -16,6 +16,7 @@ class Repository internal constructor(private val db: AppDatabase) {
     private val shots = db.shotDao()
     private val media = db.captureMediaDao()
     private val sportSessions = db.sportSessionDao()
+    private val scoring = db.scoringDao()
 
     /** Direct DAO access for the wellness (Phase 2) and body (Phase 3) layers — thin by design. */
     val wellness: WellnessDao = db.wellnessDao()
@@ -27,6 +28,23 @@ class Repository internal constructor(private val db: AppDatabase) {
     /** Sessions of every sport recorded in the session screen, newest first. */
     suspend fun allSportSessions(athleteId: String): List<SportSessionEntity> =
         sportSessions.allForAthlete(athleteId)
+
+    /** A finished scorecard as training. One with no arrows on it is nothing shot. */
+    data class ScoredRound(
+        val id: String,
+        val name: String,
+        val atMs: Long,
+        val arrows: Int,
+        val total: Int,
+        val rigId: String?,
+        val linkedSessionId: String?,
+    )
+
+    suspend fun scoredRounds(athleteId: String): List<ScoredRound> =
+        scoring.completedForAthlete(athleteId).mapNotNull {
+            val arrows = scoring.activeArrowCount(it.id).takeIf { n -> n > 0 } ?: return@mapNotNull null
+            ScoredRound(it.id, it.roundName, it.completedAt ?: it.updatedAt, arrows, it.total, it.rigId, it.linkedFormSessionId)
+        }
 
     suspend fun retractedSportSessions(athleteId: String): List<SportSessionEntity> =
         sportSessions.retractedForAthlete(athleteId)

@@ -82,7 +82,7 @@ object RuleCoach {
                     "streak_provisional",
                     InsightSeverity.INFO,
                     "Today keeps your streak alive",
-                    "Your ${s.length}-day streak counts today provisionally. Log a session or check-in to lock it in.",
+                    "Your ${s.length}-day streak counts today for now. Train or log a rest day to keep it.",
                 )
             }
         }

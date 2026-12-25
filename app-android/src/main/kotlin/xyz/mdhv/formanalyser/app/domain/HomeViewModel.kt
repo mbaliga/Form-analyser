@@ -45,6 +45,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _recentSport = MutableStateFlow<List<SportSessionEntity>>(emptyList())
     val recentSport: StateFlow<List<SportSessionEntity>> = _recentSport
 
+    private val _recentRounds = MutableStateFlow<List<Repository.ScoredRound>>(emptyList())
+    val recentRounds: StateFlow<List<Repository.ScoredRound>> = _recentRounds
+
     private val _readiness = MutableStateFlow<ReadinessResult?>(null)
     val readiness: StateFlow<ReadinessResult?> = _readiness
 
@@ -64,6 +67,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
                 _recent.value = withContext(Dispatchers.IO) { repo.recentSessions(a.id, 5) }
                 _recentSport.value = withContext(Dispatchers.IO) { repo.allSportSessions(a.id).take(5) }
+                _recentRounds.value =
+                    withContext(Dispatchers.IO) { repo.scoredRounds(a.id).filter { it.linkedSessionId == null }.takeLast(5) }
                 _readiness.value = withContext(Dispatchers.IO) { assembler.readiness(a.id) }
                 val planned = prefs.plannedRestDays.first()
                 _streak.value = withContext(Dispatchers.IO) { assembler.streak(a.id, planned) }

@@ -32,11 +32,14 @@ import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.WellnessViewModel
+import xyz.mdhv.formanalyser.app.domain.WellnessViewModel.EntryKind
+import xyz.mdhv.formanalyser.app.ui.components.BodyAtlasCanvas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
+import xyz.mdhv.formanalyser.body.BodyFace
 
 private enum class LogType(val label: String, val privateClass: Boolean = false) {
     CHECKIN("Wellness check-in"),
@@ -101,7 +104,8 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                 }
             }
         } else {
-            when (picked) {
+            val open = picked
+            when (open) {
                 LogType.CHECKIN -> CheckinForm(vm, onDone)
                 LogType.REST -> RestForm(vm, onDone)
                 LogType.MOOD -> MoodForm(vm, onDone)
@@ -114,6 +118,7 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                 LogType.EVENT -> EventForm(vm, onDone)
                 null -> {}
             }
+            LoggedEntries(vm, open)
             TextButton(onClick = { picked = null }) { Text("Back to types") }
         }
     }
@@ -154,6 +159,40 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
     }
 }
 
+/** What was logged before under this type, so a mistake or something that is over can go. */
+@Composable
+private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
+    val kind =
+        when (type) {
+            LogType.REST -> EntryKind.REST
+            LogType.MOOD -> EntryKind.MOOD
+            LogType.LIFE -> EntryKind.LIFE
+            LogType.CYCLE -> EntryKind.CYCLE
+            LogType.MEDICATION -> EntryKind.MEDICATION
+            LogType.EVENT -> EntryKind.EVENT
+            LogType.CHECKIN, null -> return
+        }
+    val entries by vm.entries.collectAsState()
+    val mine = entries.filter { it.kind == kind }
+    if (mine.isEmpty()) return
+    var all by rememberSaveable(kind) { mutableStateOf(false) }
+    HyleSectionHeader("Logged before")
+    // What is still going on comes first, however long ago it began.
+    mine.sortedByDescending { it.ongoing }.take(if (all) mine.size else 8).forEach { e ->
+        HyleListRow(
+            title = e.title,
+            subtitle = e.detail,
+            trailing = {
+                Row {
+                    if (e.ongoing) TextButton(onClick = { vm.endLifeEvent(e.id) }) { Text("It's over") }
+                    TextButton(onClick = { vm.deleteEntry(e) }) { Text("Delete", color = Hyle.Danger) }
+                }
+            },
+        )
+    }
+    if (!all && mine.size > 8) TextButton(onClick = { all = true }) { Text("Show all ${mine.size}") }
+}
+
 @Composable
 private fun Dial15(label: String, value: Int?, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -170,9 +209,20 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var sleep by rememberSaveable { mutableStateOf<Int?>(null) }
     var motivation by rememberSaveable { mutableStateOf<Int?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
+    var face by rememberSaveable { mutableStateOf(BodyFace.FRONT) }
+    var sore by rememberSaveable { mutableStateOf(listOf<String>()) }
     Dial15("Energy", energy) { energy = it }
     Dial15("Sleep", sleep) { sleep = it }
     Dial15("Motivation", motivation) { motivation = it }
+    Text("Anything sore? Tap where", color = Hyle.OnSurfaceDim)
+    HyleSegmented(
+        listOf(BodyFace.FRONT, BodyFace.BACK),
+        face,
+        { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+    ) {
+        face = it
+    }
+    BodyAtlasCanvas(face = face, selected = sore.toSet(), onTap = { id -> sore = if (id in sore) sore - id else sore + id })
     OutlinedTextField(
         note,
         { note = it.take(200) },
@@ -181,7 +231,7 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
     )
     Button(
         onClick = {
-            vm.logStandaloneCheckin(energy, sleep, motivation, emptyList(), note.ifBlank { null })
+            vm.logStandaloneCheckin(energy, sleep, motivation, sore, note.ifBlank { null })
             onDone()
         },
         modifier = Modifier.fillMaxWidth(),

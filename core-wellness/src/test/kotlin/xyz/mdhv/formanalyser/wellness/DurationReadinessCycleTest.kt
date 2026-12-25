@@ -103,11 +103,27 @@ class ReadinessTest {
         // severity 2 ACTIVE → CAUTION
         val sev2 = Readiness.assess(ReadinessInput(activeInjuries = listOf(InjurySummary(listOf("erector_l"), 2))))
         assertEquals(ReadinessLevel.CAUTION, sev2.level)
-        // severity 1 fires nothing
-        assertEquals(
-            ReadinessLevel.READY,
-            Readiness.assess(ReadinessInput(energy = 4, sleep = 4, activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1)))).level,
-        )
+        // A mild one, or one still healing, is named and keeps the answer from being "ready".
+        val rested = ReadinessInput(energy = 4, sleep = 4)
+        val mild = Readiness.assess(rested.copy(activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1))))
+        assertEquals(ReadinessLevel.CAUTION, mild.level)
+        val healing = Readiness.assess(rested.copy(recoveringInjuries = listOf(InjurySummary(listOf("knee_r"), 3))))
+        assertEquals(ReadinessLevel.CAUTION, healing.level)
+        assertTrue(healing.reasons.single().contains("knee_r"))
+    }
+
+    @Test fun recentPainKeepsItFromSayingReady() {
+        val rested = ReadinessInput(energy = 4, sleep = 4)
+        val strong = Readiness.assess(rested.copy(recentPain = mapOf("rotator_cuff_r" to 10)))
+        assertEquals(ReadinessLevel.REST_ADVISED, strong.level)
+        assertTrue(strong.reasons.single().contains("rotator_cuff_r"))
+        assertEquals(ReadinessLevel.CAUTION, Readiness.assess(rested.copy(recentPain = mapOf("rotator_cuff_r" to 2))).level)
+    }
+
+    @Test fun readyOnlyClaimsWhatWasAnswered() {
+        val sore = Readiness.assess(ReadinessInput(energy = 4, sleep = 4, sorenessRegionCount = 2))
+        assertEquals(ReadinessLevel.READY, sore.level)
+        assertTrue(sore.reasons.single().contains("a little soreness"))
     }
 }
 

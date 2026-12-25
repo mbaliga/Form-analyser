@@ -553,6 +553,28 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             Text("Add exercise")
         }
 
+        if (existing != null) {
+            var ending by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { ending = true }) { Text("End this plan", color = Hyle.Danger) }
+            if (ending) {
+                AlertDialog(
+                    onDismissRequest = { ending = false },
+                    title = { Text("End this plan?") },
+                    text = { Text("It stops asking for sessions. What you did under it stays in your history.") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                ending = false
+                                vm.endPlan(existing.id)
+                                onDone()
+                            }
+                        ) { Text("End plan") }
+                    },
+                    dismissButton = { TextButton(onClick = { ending = false }) { Text("Keep going") } },
+                )
+            }
+        }
+
         if (regions.isEmpty())
             Text(
                 "Pick at least one target region to save this plan.",

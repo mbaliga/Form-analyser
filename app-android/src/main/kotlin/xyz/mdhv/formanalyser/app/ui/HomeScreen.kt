@@ -17,6 +17,7 @@ import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.sport.SportSummary
 import xyz.mdhv.formanalyser.app.domain.HomeViewModel
 import xyz.mdhv.formanalyser.app.ui.components.CrocodylHero
+import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.ui.components.EquipmentAtelierCard
 import xyz.mdhv.formanalyser.app.ui.components.SportRow
 import xyz.mdhv.formanalyser.app.ui.theme.*
@@ -37,6 +38,7 @@ fun HomeScreen(
     val sports = vm.sports.collectAsState().value ?: return
     val running by vm.running.collectAsState()
     val recentSport by vm.recentSport.collectAsState()
+    val recentRounds by vm.recentRounds.collectAsState()
     val athlete by vm.athlete.collectAsState()
     val activeRig by vm.activeRig.collectAsState()
     val recent by vm.recent.collectAsState()
@@ -84,7 +86,8 @@ fun HomeScreen(
         item { HomeSectionLabel("YOUR PRACTICE") }
         item {
             val rows = recent.map { it.startedAtEpochMs to PracticeRow.Filmed(it) } +
-                recentSport.map { it.startedAtEpochMs to PracticeRow.Played(it) }
+                recentSport.map { it.startedAtEpochMs to PracticeRow.Played(it) } +
+                recentRounds.map { it.atMs to PracticeRow.Scored(it) }
             if (rows.isEmpty()) {
                 Text("Your sessions will show up here.", color = Hyle.OnSurfaceDim)
             } else {
@@ -95,6 +98,11 @@ fun HomeScreen(
                                 "Session · ${row.session.distanceMeters} m",
                                 subtitle = "Review session  >",
                                 onClick = { onOpenReview(row.session.id) },
+                            )
+                            is PracticeRow.Scored -> HyleListRow(
+                                row.round.name,
+                                subtitle = "${row.round.total} points / ${row.round.arrows} arrows",
+                                onClick = onScore,
                             )
                             is PracticeRow.Played -> HyleListRow(
                                 row.session.summary,
@@ -134,6 +142,7 @@ fun HomeScreen(
 private sealed interface PracticeRow {
     data class Filmed(val session: SessionEntity) : PracticeRow
     data class Played(val session: SportSessionEntity) : PracticeRow
+    data class Scored(val round: Repository.ScoredRound) : PracticeRow
 }
 
 @Composable

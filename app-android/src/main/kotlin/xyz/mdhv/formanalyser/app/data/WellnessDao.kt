@@ -80,6 +80,22 @@ interface WellnessDao {
     @Query("SELECT * FROM life_event WHERE endDate IS NULL OR endDate >= :today")
     suspend fun activeLifeEvents(today: String): List<LifeEventEntity>
 
+    @Query("UPDATE life_event SET endDate = :endDate WHERE id = :id")
+    suspend fun endLifeEvent(id: String, endDate: String)
+
+    // Nothing else points at these rows and no trend is built on them, so taking one back removes it.
+    @Query("DELETE FROM life_event WHERE id = :id") suspend fun deleteLifeEvent(id: String)
+
+    @Query("DELETE FROM mood_entry WHERE id = :id") suspend fun deleteMood(id: String)
+
+    @Query("DELETE FROM cycle_entry WHERE id = :id") suspend fun deleteCycle(id: String)
+
+    @Query("DELETE FROM medication_entry WHERE id = :id") suspend fun deleteMedication(id: String)
+
+    @Query("DELETE FROM rest_day WHERE date = :date") suspend fun deleteRestDay(date: String)
+
+    @Query("DELETE FROM event WHERE id = :id") suspend fun deleteEvent(id: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertCycle(c: CycleEntity)
 
     @Query("SELECT * FROM cycle_entry ORDER BY startDate ASC")
