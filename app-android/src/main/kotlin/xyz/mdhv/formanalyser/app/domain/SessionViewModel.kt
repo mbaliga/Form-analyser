@@ -115,10 +115,19 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val captureMedia: StateFlow<List<CaptureMediaEntity>> = _captureMedia
     private val _activeCapture = MutableStateFlow<ActiveCapture?>(null)
     val activeCapture: StateFlow<ActiveCapture?> = _activeCapture
+    /** Whether this session is filmed from the last spot. Null when there is nothing to choose. */
+    private val _sameCameraSpot = MutableStateFlow<Boolean?>(null)
+    val sameCameraSpot: StateFlow<Boolean?> = _sameCameraSpot
+
+    fun setSameCameraSpot(same: Boolean) {
+        if (_sameCameraSpot.value != null) _sameCameraSpot.value = same
+    }
+
     private val _captureNotice = MutableStateFlow<String?>(null)
     val captureNotice: StateFlow<String?> = _captureNotice
     /** When each capture's first measured frame arrived, which is what its shot times count from. */
     private val poseStarts = mutableMapOf<String, Long>()
+    private var spotNoted = true
     private var currentSessionId: String? = null
     private var currentHandednessOverride: Handedness? = null
 
@@ -235,6 +244,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 currentSessionId = sid
+                // A new spot unless told otherwise: a wrong "same" would show as changed form.
+                _sameCameraSpot.value =
+                    if (withContext(Dispatchers.IO) { repo.hasCameraSpot() }) false else null
+                spotNoted = false
                 createdSessionId = sid
                 createdSessionStartedAt = startedAtMs
                 createdSessionRigId = rig?.id
@@ -281,6 +294,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /** Reopen an existing session (e.g. from Home's recent list) into Review. */
     fun openSession(sessionId: String) {
         currentSessionId = sessionId
+        spotNoted = true
+        _sameCameraSpot.value = null
         currentHandednessOverride = null
         _sessionStarting.value = false
         _sessionStartError.value = null
@@ -339,8 +354,19 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         if (!recorder.isAvailable || _isRecording.value) return
         _activeCapture.value = ActiveCapture(UUID.randomUUID().toString())
         _captureNotice.value = null
+        noteCameraSpot()
         recorder.start()
         _isRecording.value = true
+    }
+
+    /** The first recording settles where the camera is for the whole session. */
+    private fun noteCameraSpot() {
+        val sid = currentSessionId ?: return
+        if (spotNoted) return
+        spotNoted = true
+        val same = _sameCameraSpot.value == true
+        _sameCameraSpot.value = null
+        if (!same) viewModelScope.launch(Dispatchers.IO) { repo.sessionById(sid)?.let { repo.startCameraSpot(it) } }
     }
 
     /**
@@ -509,7 +535,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 val a = repo.currentAthlete() ?: return@withContext null
                 val entities = repo.shotsOnce(sid)
                 val baselineFeatures =
-                    repo.baselineShots(a.id).map {
+                    repo.sessionById(sid)?.let { repo.baselineShots(it) }.orEmpty().map {
                         ArcheryAnalyzer.featuresFromJson(it.featuresJson)
                     }
                 val model = ArcheryAnalyzer.buildBaseline(baselineFeatures)

@@ -120,7 +120,7 @@ class FatigueTest {
 class SignalScoreCorrelationTest {
     @Test fun recoversThatMoreDriftCostsPoints() {
         // Build reps where score = 10 - 2*drift (+ tiny wobble), drift in [0,3]
-        val reps = (0 until 12).map { i ->
+        val reps = (0 until 24).map { i ->
             val drift = (i % 4).toDouble() * 0.8
             Rep(
                 id = "r$i", sessionId = "s", indexInSession = i,
@@ -133,6 +133,23 @@ class SignalScoreCorrelationTest {
         assertEquals(-2.0, drift.pointsPerUnit, 1e-6) // ~2 points lost per unit drift
         assertTrue(drift.r < -0.99)
         assertTrue(drift.isTrustworthy())
+    }
+
+    @Test fun unrelatedNumbersRarelyPass() {
+        val random = kotlin.random.Random(25)
+        var passed = 0
+        repeat(1_000) {
+            // Nine features and four sessions, each with its own level, as from a moved camera.
+            val reps = (0 until 4).flatMap { s ->
+                val shift = random.nextDouble() * 10
+                (0 until 10).map { i ->
+                    val features = (0 until 9).associate { "f$it" to shift + random.nextDouble() }
+                    Rep("$s-$i", "s$s", i, features, score = shift + random.nextDouble())
+                }
+            }
+            if (SignalScoreCorrelation.correlate(reps).any { it.isTrustworthy() }) passed += 1
+        }
+        assertTrue(passed <= 25, "$passed of 1000 random sets showed a link")
     }
 
     @Test fun ignoresUnscoredRepsAndThinData() {

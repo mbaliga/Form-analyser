@@ -6,9 +6,17 @@ import xyz.mdhv.formanalyser.wellness.ReadinessLevel
 import xyz.mdhv.formanalyser.wellness.StreakState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FactsheetTest {
+    @Test fun aFormDifferenceIsStatedWithoutAVerdict() {
+        val line = Grounding.factLines(CoachFacts(formDeltas = listOf(FormDelta("Draw elbow", -4.0, "degrees", 12)))).single().text
+        assertTrue(line.contains("Draw elbow -4"), line)
+        assertTrue(line.contains("average of 12 shots"), line)
+        assertFalse(line.contains("improving") || line.contains("regressing"), line)
+    }
+
 
     @Test
     fun `factsheet is deterministic and compact`() {

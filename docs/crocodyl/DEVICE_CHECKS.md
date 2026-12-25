@@ -8,6 +8,15 @@ checked by anyone yet. Tick it off on a real phone before the first upload.
       angle should agree to within a few degrees. Before December 2026 it did not.
 - [ ] Compare the bow-arm angle on screen with a photo you measure by hand.
 - [ ] Sessions recorded before this fix have wrong angles. Start a fresh baseline.
+- [ ] Put the phone on its stand, press record and shoot a whole end without touching it. The screen should
+      stay on to the end.
+- [ ] Turn on "Keep raw video", film an end, and play a shot from its review. Is the picture upright, and does
+      it start at the right moment?
+- [ ] Take a call, or go to the home screen, while filming. The end so far should be saved, and say so.
+- [ ] Shoot twenty arrows and count along. How many shots does the app miss, and how many does it make up?
+- [ ] Film two sessions from the same spot and one from another. Choose "Same as last time" and "New" to match,
+      and check which shots each review counts in its baseline.
+- [ ] Left-handed: the live angle should follow the arm that holds the bow.
 
 ## Coach
 Needs a key from one of the four companies. Each question costs about a cent or less.

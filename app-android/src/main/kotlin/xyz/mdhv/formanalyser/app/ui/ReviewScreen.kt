@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import xyz.mdhv.crocodyl.engine.sport.FeatureScoreRelation
 import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.domain.ShotView
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.components.Scatter
 import xyz.mdhv.formanalyser.app.ui.components.TrendLine
 import xyz.mdhv.formanalyser.app.ui.components.featureLabel
@@ -92,8 +93,14 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
         item {
             val msg =
                 if (baseline.ready) "Baseline ready (${baseline.repCount} shots)"
-                else "Building baseline — mark ${baseline.needed} more good shot(s)"
-            Text(msg, color = if (baseline.ready) Hyle.RadiumGreen else Hyle.OnSurfaceDim)
+                else if (baseline.needed == 1L) "Mark one more good shot for a baseline"
+                else "Mark ${baseline.needed} more good shots for a baseline"
+            Label(
+                msg,
+                "Angles come from one camera beside you, so they are estimates: good for spotting a change, not for " +
+                    "measuring a joint. How shots are found has not been tested against range footage yet, so some " +
+                    "can be missed or counted twice. The baseline only uses shots filmed from this camera spot.",
+            )
         }
 
         item { ImprovementAreas(shots) }
@@ -163,8 +170,19 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
 
         if (correlations.isNotEmpty()) {
             item {
-                SectionCard("Signal → score") {
-                    correlations.take(5).forEach { CorrelationRow(it) }
+                SectionCard("What goes with your scores") {
+                    val links = correlations.filter { it.isTrustworthy() }
+                    if (links.isEmpty()) {
+                        Text("Nothing stands out from chance yet.", color = Hyle.OnSurfaceDim)
+                    } else {
+                        links.take(3).forEach { CorrelationRow(it) }
+                    }
+                    Label(
+                        "How this is worked out",
+                        "Shots are compared with others from the same session. A link is only shown after 20 scored " +
+                            "shots, and when luck would produce one this strong less than once in a hundred times. " +
+                            "It says two things move together, not that one causes the other.",
+                    )
                 }
             }
         }
@@ -227,10 +245,10 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun CorrelationRow(r: FeatureScoreRelation) {
-    val trust = if (r.isTrustworthy()) "" else "  (thin data)"
+    val direction = if (r.r > 0) "higher" else "lower"
     Text(
-        "${featureLabel(r.feature)}: ${fmt(r.pointsPerUnit, 2)} pts/unit · r=${fmt(r.r, 2)} · n=${r.n}$trust",
-        color = if (r.isTrustworthy()) Hyle.OnBackground else Hyle.OnSurfaceDim,
+        "${featureLabel(r.feature)}: a larger reading goes with $direction scores / ${r.n} shots",
+        color = Hyle.OnBackground,
     )
 }
 
@@ -256,13 +274,13 @@ private fun ShotCard(
                     color = Hyle.OnBackground,
                     style = MaterialTheme.typography.titleLarge,
                 )
-                shot.stability?.let { Text("stability ${it.toInt()}", color = Hyle.RadiumGreen) }
+                shot.stability?.let { Text("${it.toInt()} / 100 like your baseline", color = Hyle.RadiumGreen) }
             }
             Text(
                 "bow arm ${fmt(shot.features[FormFeatureExtractor.BOW_ARM_ANGLE], 0)}° · " +
                     "draw elbow ${fmt(shot.features[FormFeatureExtractor.DRAW_ELBOW_ANGLE], 0)}° · " +
-                    "spine ${fmt(shot.features[FormFeatureExtractor.SPINE_LEAN], 1)}° · " +
-                    "shoulders ${fmt(shot.features[FormFeatureExtractor.SHOULDER_TILT], 1)}°",
+                    "spine ${fmt(shot.features[FormFeatureExtractor.SPINE_LEAN], 0)}° · " +
+                    "shoulders ${fmt(shot.features[FormFeatureExtractor.SHOULDER_TILT], 0)}°",
                 color = Hyle.OnSurfaceDim,
             )
             shot.topDeviationFeature?.let {

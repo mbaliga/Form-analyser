@@ -114,6 +114,7 @@ fun CoachScreen(vm: CoachViewModel, onOpenKeySettings: () -> Unit) {
 @Composable
 private fun AskSection(vm: CoachViewModel, models: List<CoachModel>, onOpenKeySettings: () -> Unit) {
     val intent by vm.intent.collectAsState()
+    val intents by vm.intents.collectAsState()
     val model by vm.model.collectAsState()
     val medicalDefault by vm.medicalDefault.collectAsState()
     val ask by vm.ask.collectAsState()
@@ -124,8 +125,12 @@ private fun AskSection(vm: CoachViewModel, models: List<CoachModel>, onOpenKeySe
     val streaming = ask is CoachAskState.Streaming
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Label("About")
-        Choices(CoachIntent.entries, intent, ::intentLabel) { vm.setIntent(it) }
+        Label(
+            "About",
+            "Technique appears once a filmed archery session differs from your baseline. Mark eight good shots in a " +
+                "session's review to make one.",
+        )
+        Choices(intents, intent, ::intentLabel) { vm.setIntent(it) }
         Label("Answered by", "An online model sees the facts you agree to send. A model on this phone sends nothing.")
         Choices(models, model, CoachModel::shortName) { vm.setModel(it) }
         Row(

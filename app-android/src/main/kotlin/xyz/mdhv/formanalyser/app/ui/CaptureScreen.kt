@@ -72,7 +72,9 @@ import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.ui.components.CaptureFramingOverlay
 import xyz.mdhv.formanalyser.app.ui.components.CaptureHowTo
+import xyz.mdhv.formanalyser.app.sport.Choices
 import xyz.mdhv.formanalyser.app.sport.KeepScreenOn
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.provenanceGlow
 
@@ -307,6 +309,18 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
         }
         if (sessionReady && sessionStartWarning != null) {
             Text(sessionStartWarning!!, color = Hyle.OnSurfaceDim)
+        }
+
+        val sameSpot by vm.sameCameraSpot.collectAsState()
+        sameSpot?.takeIf { sessionReady && !recording }?.let { same ->
+            Column(Modifier.fillMaxWidth()) {
+                Label(
+                    "Camera spot",
+                    "Moving the camera changes the angles, even when your form stays the same. Shots are only " +
+                        "compared with a baseline filmed from the same spot, height and distance.",
+                )
+                Choices(listOf(false, true), same, { if (it) "Same as last time" else "New" }) { vm.setSameCameraSpot(it) }
+            }
         }
 
         val canStartCapture =

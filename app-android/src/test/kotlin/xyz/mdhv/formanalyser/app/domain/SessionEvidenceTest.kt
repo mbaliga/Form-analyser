@@ -17,6 +17,7 @@ import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.CheckinEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SessionEntity
+import xyz.mdhv.formanalyser.app.data.ShotEntity
 import xyz.mdhv.formanalyser.app.data.SorenessEntity
 import xyz.mdhv.formanalyser.wellness.ReadinessLevel
 
@@ -66,6 +67,42 @@ class SessionEvidenceTest {
         val result = WellnessAssembler(repo).readiness("a", nowMs = now)
         assertEquals(ReadinessLevel.NO_DATA, result.level)
         assertEquals(listOf("No recent check-in"), result.reasons)
+    }
+
+    @Test
+    fun aBaselineOnlyUsesShotsFromTheSameCameraSpot() = runBlocking {
+        suspend fun filmed(id: String, at: Long): SessionEntity {
+            val session = SessionEntity(id, "a", at, 40.0, 70)
+            db.sessionDao().insert(session)
+            repo.saveShots(listOf(ShotEntity("$id-shot", id, "a", 0, "{\"bowArmAngleDeg\":170.0}", null, isBaseline = true)))
+            return session
+        }
+        suspend fun baseline(session: SessionEntity) = repo.baselineShots(session).map { it.sessionId }
+
+        val before = filmed("before", 100)
+        val older = filmed("older", 200)
+        assertEquals("With no spot noted, a session stands alone", listOf("older"), baseline(older))
+
+        val first = filmed("first", 300).also { repo.startCameraSpot(it) }
+        val same = filmed("same", 400)
+        val moved = filmed("moved", 500).also { repo.startCameraSpot(it) }
+        assertEquals(listOf("first", "same"), baseline(same))
+        assertEquals(listOf("first", "same"), baseline(first))
+        assertEquals(listOf("moved"), baseline(moved))
+        assertEquals(listOf("before"), baseline(before))
+    }
+
+    @Test
+    fun formFactsNeedABaselineAndARealDifference() {
+        val good = (0 until 8).map { mapOf("bowArmAngleDeg" to 170.0 + it % 2, "spineLeanDeg" to 3.0 + it % 2) }
+        val baseline = ArcheryAnalyzer.buildBaseline(good)
+        val dropped = List(6) { mapOf("bowArmAngleDeg" to 160.0, "spineLeanDeg" to 4.5) }
+
+        val change = ArcheryAnalyzer.formDeltas(baseline, dropped).single()
+        assertEquals("bowArmAngleDeg", change.feature)
+        assertEquals(-10.5, change.delta, 0.01)
+        assertEquals(emptyList<Any>(), ArcheryAnalyzer.formDeltas(baseline, dropped.take(5)))
+        assertEquals(emptyList<Any>(), ArcheryAnalyzer.formDeltas(ArcheryAnalyzer.buildBaseline(good.take(7)), dropped))
     }
 
     @Test

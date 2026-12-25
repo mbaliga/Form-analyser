@@ -134,7 +134,24 @@ class Repository internal constructor(private val db: AppDatabase) {
     suspend fun setBaseline(shotId: String, isBaseline: Boolean) =
         shots.setBaseline(shotId, isBaseline)
 
-    suspend fun baselineShots(athleteId: String): List<ShotEntity> = shots.baselineShots(athleteId)
+    /**
+     * The good shots this session can be compared with: those filmed from the same camera spot.
+     * Angles in a flat picture change when the camera moves, so shots from another spot would show
+     * up as changed form. A session from before spots were noted down only counts its own shots.
+     */
+    suspend fun baselineShots(session: SessionEntity): List<ShotEntity> {
+        val spots = wellness.cameraSpots()
+        val start = session.startedAtEpochMs
+        val from = spots.lastOrNull { it <= start } ?: return shots.forSessionOnce(session.id).filter { it.isBaseline }
+        return shots.baselineShots(session.athleteId, from, spots.firstOrNull { it > start } ?: Long.MAX_VALUE)
+    }
+
+    /** Whether there is an earlier spot that a new session could still be filmed from. */
+    suspend fun hasCameraSpot(): Boolean = wellness.cameraSpots().isNotEmpty()
+
+    /** Notes that [session] is the first one filmed from a new spot. */
+    suspend fun startCameraSpot(session: SessionEntity) =
+        wellness.insertEvent(EventEntity("camera-spot-${session.id}", session.startedAtEpochMs, "New camera spot", "camera_spot"))
 
     /**
      * What deleting a capture session would destroy — shown to the athlete before anything goes.

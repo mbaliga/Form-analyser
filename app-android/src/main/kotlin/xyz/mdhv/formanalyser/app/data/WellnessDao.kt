@@ -98,6 +98,11 @@ interface WellnessDao {
     // --- events ---
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertEvent(e: EventEntity)
 
-    @Query("SELECT * FROM event ORDER BY ts DESC LIMIT :limit")
+    /** When the camera was put somewhere new, oldest first; see [Repository.baselineShots]. */
+    @Query("SELECT ts FROM event WHERE icon = 'camera_spot' ORDER BY ts")
+    suspend fun cameraSpots(): List<Long>
+
+    /** What the calendar shows, so without the camera notes. */
+    @Query("SELECT * FROM event WHERE icon IS NOT 'camera_spot' ORDER BY ts DESC LIMIT :limit")
     suspend fun recentEvents(limit: Int): List<EventEntity>
 }

@@ -28,14 +28,14 @@ data class RigSummary(
 )
 
 /**
- * A recent change in a measured form feature (e.g. clicker reaction time, group size, release
- * timing). Positive/negative [delta] meaning is feature-specific; [improving] carries the read.
+ * How a measured form feature differed from the athlete's own baseline, on average over the
+ * [shots] of their latest session. It carries no verdict: a difference is not better or worse.
  */
 data class FormDelta(
     val feature: String,
     val delta: Double,
     val unit: String,
-    val improving: Boolean,
+    val shots: Int,
 )
 
 /**
@@ -128,8 +128,12 @@ object Grounding {
             out += FactLine("rig", "Rig: ${bits.joinToString(", ")}", PrivacyClass.SHAREABLE)
         }
         facts.formDeltas.forEach { d ->
-            val dir = if (d.improving) "improving" else "regressing"
-            out += FactLine("form_delta", "Form ${d.feature}: ${fmtSigned(d.delta)} ${d.unit} ($dir)", PrivacyClass.SHAREABLE)
+            out += FactLine(
+                "form_delta",
+                "Form, latest filmed session: ${d.feature} ${fmtSigned(d.delta)} ${d.unit} from their own baseline, " +
+                    "average of ${d.shots} shots (a one-camera estimate; not better or worse in itself)",
+                PrivacyClass.SHAREABLE,
+            )
         }
         facts.checkinAgeHours?.let { h ->
             out += FactLine("checkin_age", "Last check-in: ${fmt1(h)}h ago", PrivacyClass.SHAREABLE)

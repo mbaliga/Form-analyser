@@ -113,12 +113,12 @@ interface ShotDao {
     @Query("SELECT * FROM shots WHERE sessionId = :sessionId ORDER BY indexInSession ASC")
     suspend fun forSessionOnce(sessionId: String): List<ShotEntity>
 
-    /** The athlete's "good" shots — the material a baseline is built from. */
+    /** The athlete's "good" shots from sessions started in a stretch of time: one camera spot. */
     @Query(
-        "SELECT * FROM shots WHERE athleteId = :athleteId AND isBaseline = 1 " +
-            "AND sessionId IN (SELECT id FROM sessions WHERE deletedAt IS NULL)"
+        "SELECT * FROM shots WHERE athleteId = :athleteId AND isBaseline = 1 AND sessionId IN " +
+            "(SELECT id FROM sessions WHERE deletedAt IS NULL AND startedAtEpochMs >= :fromMs AND startedAtEpochMs < :untilMs)"
     )
-    suspend fun baselineShots(athleteId: String): List<ShotEntity>
+    suspend fun baselineShots(athleteId: String, fromMs: Long, untilMs: Long): List<ShotEntity>
 
     /** All scored shots for the athlete — the basis for signal->score correlation. */
     @Query(

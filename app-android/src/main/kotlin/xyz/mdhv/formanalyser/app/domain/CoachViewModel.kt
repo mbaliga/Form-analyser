@@ -18,6 +18,9 @@ import xyz.mdhv.formanalyser.app.ai.OnDeviceLlmClient
 import xyz.mdhv.formanalyser.app.ai.providers.CloudLlmClients
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.Repository
+import xyz.mdhv.formanalyser.app.data.SessionEntity
+import xyz.mdhv.formanalyser.app.data.ShotEntity
+import xyz.mdhv.formanalyser.app.ui.components.featureLabel
 import xyz.mdhv.formanalyser.coach.CoachFacts
 import xyz.mdhv.formanalyser.coach.PracticeSummary
 import xyz.mdhv.crocodyl.session.Sport
@@ -26,6 +29,7 @@ import xyz.mdhv.formanalyser.coach.CoachIntent
 import xyz.mdhv.formanalyser.coach.CoachModel
 import xyz.mdhv.formanalyser.coach.CompletionRequest
 import xyz.mdhv.formanalyser.coach.CompletionResult
+import xyz.mdhv.formanalyser.coach.FormDelta
 import xyz.mdhv.formanalyser.coach.LlmClient
 import xyz.mdhv.formanalyser.coach.LlmErrorKind
 import xyz.mdhv.formanalyser.coach.ModelKind
@@ -77,6 +81,10 @@ class CoachViewModel(
     /** True once [load] has run — lets the screen tell "no data" from "not loaded yet". */
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded
+
+    /** The questions there is something to answer from. Technique needs a filmed difference. */
+    private val _intents = MutableStateFlow(CoachIntent.entries - CoachIntent.FORM_CUE)
+    val intents: StateFlow<List<CoachIntent>> = _intents
 
     /** The selected coaching task and model, persisted via [AiSettings]. */
     private val _intent = MutableStateFlow(CoachIntent.SESSION_DEBRIEF)
@@ -147,6 +155,9 @@ class CoachViewModel(
 
             val assembled = withContext(Dispatchers.IO) { assembleFacts() }
             facts = assembled
+            _intents.value =
+                if (assembled?.formDeltas.isNullOrEmpty()) CoachIntent.entries - CoachIntent.FORM_CUE else CoachIntent.entries
+            if (_intent.value !in _intents.value) _intent.value = CoachIntent.SESSION_DEBRIEF
             _insights.value = assembled?.let { RuleCoach.insights(it) } ?: emptyList()
             _loaded.value = true
         }
@@ -367,11 +378,24 @@ class CoachViewModel(
             activeInjuries = injuries,
             rig = rig,
             checkinAgeHours = checkinAgeHours,
+            formDeltas = formDeltas(sessions),
             // MEDICAL — rides behind an explicit per-request grant in Redaction.
             medications = repo.wellness.medicationNames(),
             // PRIVATE — never reaches a cloud/export; Redaction gates it.
             moodNote = repo.wellness.latestNote(id),
         )
+    }
+
+    /** The latest filmed session against a baseline from the same camera spot. */
+    private suspend fun formDeltas(sessions: List<SessionEntity>): List<FormDelta> {
+        val latest = sessions.sortedByDescending { it.startedAtEpochMs }.firstOrNull { repo.shotCount(it.id) > 0 }
+            ?: return emptyList()
+        fun features(shots: List<ShotEntity>) =
+            shots.map { ArcheryAnalyzer.featuresFromJson(it.featuresJson) }
+        val baseline = ArcheryAnalyzer.buildBaseline(features(repo.baselineShots(latest)))
+        return ArcheryAnalyzer.formDeltas(baseline, features(repo.shotsOnce(latest.id))).take(3).map {
+            FormDelta(featureLabel(it.feature), it.delta, ArcheryAnalyzer.featureUnit(it.feature), it.shots)
+        }
     }
 
     private sealed interface Outcome {
