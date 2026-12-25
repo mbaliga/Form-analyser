@@ -59,7 +59,7 @@ the user chooses: a question to an online AI model.**
 | Encrypted in transit? | **Yes.** HTTPS only; cleartext traffic is disabled. |
 | Deletion? | **Yes, in the app.** Per-item delete (kept under Settings → Data → Recently deleted until restored; documents can then be erased permanently) and Settings → Data → Wipe everything. |
 
-Never shared, whatever the settings: the text of mood notes and life events, and cycle information; opponents' names and session notes; camera frames,
+Never shared, whatever the settings: the text of check-in and mood notes and life events, and cycle information; opponents' names and session notes; camera frames,
 raw video, photos and documents. Exports are files the user saves or shares themselves; the app
 sends them nowhere. They are signed, **not encrypted**.
 

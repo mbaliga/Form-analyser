@@ -123,7 +123,7 @@ fun SettingsWellnessScreen(prefsOwner: SettingsViewModel) {
 }
 
 @Composable
-fun SettingsProfileScreen(vm: RigsViewModel) {
+fun SettingsProfileScreen(vm: RigsViewModel, onLeave: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     val athlete by vm.athlete.collectAsState()
     val a = athlete
@@ -137,6 +137,11 @@ fun SettingsProfileScreen(vm: RigsViewModel) {
     var handed by rememberSaveable(a.id) { mutableStateOf(Handedness.fromStorage(a.handedness)) }
     var drawSet by rememberSaveable(a.id) { mutableStateOf(a.drawLengthMm != null) }
     var drawMm by rememberSaveable(a.id) { mutableIntStateOf(a.drawLengthMm ?: 700) }
+    val drawLength = if (drawSet) drawMm else null
+    val changed = name.trim().ifBlank { a.displayName } != a.displayName || club.trim() != a.club.orEmpty() ||
+        handed != Handedness.fromStorage(a.handedness) || drawLength != a.drawLengthMm
+    var saved by rememberSaveable { mutableStateOf(false) }
+    rememberDiscardGuard(dirty = changed, onLeave = onLeave)
 
     Column(
         Modifier.col().verticalScroll(rememberScrollState()),
@@ -173,10 +178,14 @@ fun SettingsProfileScreen(vm: RigsViewModel) {
         }
         if (drawSet) HyleStepper(drawMm, { drawMm = it }, 500..900, step = 5, suffix = " mm")
         Button(
-            onClick = { vm.updateProfile(name, club, handed, if (drawSet) drawMm else null) },
+            onClick = {
+                vm.updateProfile(name, club, handed, drawLength)
+                saved = true
+            },
+            enabled = changed,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Save")
+            Text(if (saved && !changed) "Saved" else "Save")
         }
     }
 }

@@ -274,9 +274,14 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                                 vm::recordPlot,
                             )
                             Text(
-                                "Tap the target. Plot coordinates and ring score are stored together.",
+                                "Tap where each arrow is. Its ring is scored from there.",
                                 color = Hyle.OnSurfaceDim,
                             )
+                            if (card.arrows.lastOrNull()?.plot?.let { EndScan.isLineCutter(it.radius) } == true)
+                                Text(
+                                    "That one is on a line. If it touches, it scores the higher ring: tap it in the list below to change it.",
+                                    color = Hyle.Warning,
+                                )
                         }
                     }
                 ScoringInputMode.OBSERVER ->

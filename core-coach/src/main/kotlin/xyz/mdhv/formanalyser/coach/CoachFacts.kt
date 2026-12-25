@@ -67,7 +67,7 @@ data class CoachFacts(
     val medications: List<String> = emptyList(),
 
     // ── PRIVATE (never to cloud/export) ──────────────────────────────────────
-    /** Free-text mood note. PRIVATE — must never reach a cloud provider or an export. */
+    /** Free-text check-in note. PRIVATE — must never reach a cloud provider or an export. */
     val moodNote: String? = null,
     /** Life-event content (not the scrubbed "high-stress window" context). PRIVATE. */
     val lifeEventNote: String? = null,
@@ -145,7 +145,7 @@ object Grounding {
         }
 
         // PRIVATE
-        facts.moodNote?.let { out += FactLine("mood", "Mood note: $it", PrivacyClass.PRIVATE) }
+        facts.moodNote?.let { out += FactLine("mood", "Check-in note: $it", PrivacyClass.PRIVATE) }
         facts.lifeEventNote?.let { out += FactLine("life_event", "Life event: $it", PrivacyClass.PRIVATE) }
         facts.cyclePhase?.let { out += FactLine("cycle", "Cycle phase: $it", PrivacyClass.PRIVATE) }
 

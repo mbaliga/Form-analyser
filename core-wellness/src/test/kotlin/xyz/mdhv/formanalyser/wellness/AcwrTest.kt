@@ -10,20 +10,29 @@ import kotlin.test.assertTrue
 class AcwrTest {
     private val d0 = LocalDate.of(2026, 1, 1)
 
-    @Test fun ewmaAgainstHandComputedFixture() {
-        val loads = listOf(
-            DailyLoad(d0, shotLoad = 100.0, srpeLoad = 0.0, complete = true),
-            DailyLoad(d0.plusDays(1), shotLoad = 200.0, srpeLoad = 0.0, complete = true),
-        )
-        val s = Acwr.compute(loads, today = d0.plusDays(1))
-        assertEquals(2, s.points.size)
-        val last = s.latest!!
-        // seed day0: acute=chronic=100. day1: acute=0.25*200+0.75*100=125
-        assertEquals(125.0, last.acuteEwma, 1e-9)
-        // chronic = (2/29)*200 + (27/29)*100 = 106.8966
-        assertEquals(106.89655, last.chronicEwma, 1e-4)
-        assertEquals(125.0 / 106.89655, last.acwr!!, 1e-4)
-        assertEquals(AcwrZone.SWEET, last.zone) // ~1.169 ∈ (0.8, 1.3]
+    private fun days(count: Int, load: (Int) -> Double) = (0 until count).map { DailyLoad(d0.plusDays(it.toLong()), load(it), load(it), true) }
+    private fun ratio(loads: List<DailyLoad>, day: Int) = Acwr.compute(loads, d0.plusDays(day.toLong())).latest!!.acwr
+
+    @Test fun theSameDaysEveryWeekAlwaysReadAsUsual() {
+        val schedules = listOf(setOf(0), setOf(1, 3), setOf(5, 6), setOf(0, 2, 4), setOf(0, 1, 2, 3, 4, 5, 6))
+        for (schedule in schedules) {
+            val loads = days(120) { if (it % 7 in schedule) 100.0 + it % 7 * 10 else 0.0 }
+            for (day in 21 until 120) assertEquals(1.0, ratio(loads.take(day + 1), day)!!, 1e-9, "$schedule on day $day")
+        }
+    }
+
+    @Test fun aSessionADayEarlyOrLateIsNoChange() {
+        for (moved in listOf(69, 71)) {
+            val loads = days(80) { if (it == moved || (it % 7 == 0 && it != 70)) 100.0 else 0.0 }
+            for (day in 40 until 78) assertEquals(1.0, ratio(loads.take(day + 1), day)!!, 1e-9, "moved to $moved, day $day")
+        }
+    }
+
+    @Test fun aRealRiseAndARealBreakShow() {
+        val doubled = days(56) { if (it >= 49) 200.0 else 100.0 }
+        assertEquals(2.0, ratio(doubled, 55)!!, 1e-9)
+        val stopped = days(56) { if (it >= 49) 0.0 else 100.0 }
+        assertEquals(0.0, ratio(stopped + DailyLoad(d0.plusDays(56), 0.0, 0.0, true), 56)!!, 1e-9)
     }
 
     @Test fun warmupGateAndChronicGuard() {
@@ -34,6 +43,7 @@ class AcwrTest {
         // all-zero load → chronic below guard → acwr null
         val zero = listOf(DailyLoad(d0, 0.0, 0.0, true))
         assertNull(Acwr.compute(zero, d0).latest!!.acwr)
+        assertNull("Nothing before the first week".let { Acwr.compute(young, d0.plusDays(1)).latest!!.acwr })
     }
 
     @Test fun warmupCompletesWithEnoughHistory() {
@@ -53,17 +63,9 @@ class AcwrTest {
     }
 
     @Test fun srpeLaneReadsTheOtherFieldEntirely() {
-        // shot_load spikes, srpe_load is flat: the two lanes must disagree, proving computeSrpe
-        // really reads srpeLoad rather than silently falling back to the shot-load default.
-        val loads = listOf(
-            DailyLoad(d0, shotLoad = 100.0, srpeLoad = 50.0, complete = true),
-            DailyLoad(d0.plusDays(1), shotLoad = 500.0, srpeLoad = 50.0, complete = true),
-        )
-        val shot = Acwr.compute(loads, today = d0.plusDays(1))
-        val srpe = Acwr.computeSrpe(loads, today = d0.plusDays(1))
-        assertEquals(50.0, srpe.latest!!.acuteEwma, 1e-9)
-        assertEquals(50.0, srpe.latest!!.chronicEwma, 1e-9)
-        assertEquals(1.0, srpe.latest!!.acwr!!, 1e-9)
-        assertTrue(shot.latest!!.acwr!! > srpe.latest!!.acwr!!)
+        val loads = (0 until 28).map { DailyLoad(d0.plusDays(it.toLong()), if (it >= 21) 500.0 else 100.0, 50.0, true) }
+        val today = d0.plusDays(27)
+        assertEquals(1.0, Acwr.computeSrpe(loads, today).latest!!.acwr!!, 1e-9)
+        assertEquals(5.0, Acwr.compute(loads, today).latest!!.acwr!!, 1e-9)
     }
 }

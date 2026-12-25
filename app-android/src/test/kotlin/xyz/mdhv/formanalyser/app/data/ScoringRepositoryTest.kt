@@ -119,6 +119,19 @@ class ScoringRepositoryTest {
     }
 
     @Test
+    fun anUnfinishedCardComesBackFinishedWhileAnotherIsOpen() {
+        runBlocking {
+            val first = repository.quickStart()
+            repository.recordNumeric(first.session.id, ArrowScore(9))
+            repository.deleteScorecard(first.session.id)
+            val second = repository.quickStart()
+            repository.restoreScorecard(first.session.id)
+            assertEquals("FINISHED", repository.snapshot(first.session.id).session.status)
+            assertEquals(second.session.id, repository.resumeActive()!!.session.id)
+        }
+    }
+
+    @Test
     fun onlyAnEmptyUntouchedCardUsesThePermanentDiscardPath() = runBlocking {
         withDatabase { database, _ ->
             seedAthlete(database)

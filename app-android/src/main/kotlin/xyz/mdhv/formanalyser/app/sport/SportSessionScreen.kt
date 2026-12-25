@@ -249,7 +249,7 @@ private fun Live(
     if (kind != null && live.bout == null && live.timer == null) {
         QuietButton(if (live.climb != null) "Film this climb" else "Film ${MovementText.title(kind).lowercase()}", onClick = onFilm)
     }
-    Records(live.counted, vm::setCounted)
+    Records(live.counted, onChange = vm::setCounted)
     live.reviews.forEach { FilmedReview(it) }
 }
 
@@ -394,7 +394,7 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
         document.segments.forEach { s ->
             Fact(s.segmentKind?.label(sport) ?: s.kind, SportSummary.minutes(s.durationS))
         }
-        Records(document.counted, canAdd = true) { vm.changeCounted(session, it) }
+        Records(document.counted, addsTo = sport.takeIf { session.readable }) { vm.changeCounted(session, it) }
         document.reviews.forEach { FilmedReview(it) }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
         Row {

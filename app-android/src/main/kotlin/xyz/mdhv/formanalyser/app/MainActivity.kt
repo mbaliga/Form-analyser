@@ -545,7 +545,7 @@ private fun NavGraphBuilder.settingsGraph(
         val context = LocalContext.current
         SettingsSportsScreen(remember(context) { AppPrefs(context) }, rigs)
     }
-    composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) }
+    composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) { nav.popBackStack() } }
     composable(Routes.S_RIGS) {
         SettingsRigsScreen(rigs) { id -> nav.navigate("${Routes.RIG_EDIT}/${id?:"new"}") }
     }

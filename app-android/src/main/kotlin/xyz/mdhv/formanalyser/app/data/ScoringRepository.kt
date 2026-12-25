@@ -639,7 +639,17 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             }
         }
 
-    suspend fun restoreScorecard(sessionId: String) = scoring.restoreSession(sessionId)
+    /** Only one card is open at a time, so an unfinished one comes back finished early while another is. */
+    suspend fun restoreScorecard(sessionId: String) =
+        db.withTransaction {
+            val s = scoring.session(sessionId) ?: error("Score session not found: $sessionId")
+            val open = scoring.activeForAthlete(s.athleteId)
+            scoring.restoreSession(sessionId)
+            if (open != null && open.id != s.id && s.status == "ACTIVE") {
+                val shotAt = scoring.activeArrows(sessionId).maxOfOrNull { it.createdAt } ?: s.startedAt
+                scoring.finish(sessionId, false, shotAt, System.currentTimeMillis())
+            }
+        }
 
     suspend fun retractedScorecards(): List<ScoreSessionEntity> {
         val a = athletes.firstOrNull() ?: return emptyList()

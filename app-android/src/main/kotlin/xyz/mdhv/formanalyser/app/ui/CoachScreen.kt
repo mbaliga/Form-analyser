@@ -424,7 +424,7 @@ private fun WithheldSection(withheld: List<WithheldFact>) {
 private fun factName(key: String): String =
     when (key) {
         "medication" -> "Medications"
-        "mood" -> "Mood note"
+        "mood" -> "Check-in note"
         "life_event" -> "Life events"
         "cycle" -> "Cycle"
         else -> key

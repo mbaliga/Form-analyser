@@ -162,6 +162,14 @@ class Repository internal constructor(private val db: AppDatabase) {
         return true
     }
 
+    /** Removes films cut off when the app was killed. They have no ending, so nothing can play or list them. */
+    suspend fun deleteUnlistedClips(folder: java.io.File, now: Long = System.currentTimeMillis()) {
+        val listed = media.all().mapTo(HashSet()) { java.io.File(it.path).name }
+        folder.listFiles().orEmpty()
+            .filter { it.isFile && it.name !in listed && now - it.lastModified() > 3_600_000L }
+            .forEach { it.delete() }
+    }
+
     suspend fun purgeCaptureMediaOlderThan(cutoffMs: Long): Int {
         val expired = media.olderThan(cutoffMs)
         var removed = 0

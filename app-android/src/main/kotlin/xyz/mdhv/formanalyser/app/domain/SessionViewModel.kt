@@ -154,6 +154,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val _unfinished = MutableStateFlow<SessionEntity?>(null)
     val unfinished: StateFlow<SessionEntity?> = _unfinished
 
+    /** Counts recordings that ended at the longest length, with the archer still at the shooting line. */
+    private val _stoppedByItself = MutableStateFlow(0)
+    val stoppedByItself: StateFlow<Int> = _stoppedByItself
+
     fun lookForUnfinished() {
         viewModelScope.launch {
             _unfinished.value = withContext(Dispatchers.IO) {
@@ -183,6 +187,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                repo.deleteUnlistedClips(java.io.File(app.filesDir, "captures"))
                 val days = prefs.rawVideoRetentionDays.first()
                 if (days > 0) {
                     repo.purgeCaptureMediaOlderThan(
@@ -444,6 +449,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     fun stopRecordingAndAnalyze(interrupted: Boolean = false, full: Boolean = false) {
         if (!_isRecording.value) return
         _isRecording.value = false
+        if (full) _stoppedByItself.value++
         val window = recorder.stop()
         val captureId = _activeCapture.value?.id
         recorder.firstFrameAtMs?.let { at -> captureId?.let { poseStarts[it] = at } }

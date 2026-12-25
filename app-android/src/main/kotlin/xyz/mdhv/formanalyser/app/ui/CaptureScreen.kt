@@ -1,5 +1,8 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import xyz.mdhv.formanalyser.app.sport.rememberBell
+import xyz.mdhv.formanalyser.app.sport.Bell
+import android.content.pm.ActivityInfo
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -154,6 +157,16 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
     BackHandler(enabled = recording) { confirmLeave = true }
     // The archer is metres away with a bow in hand, so nobody touches the screen for minutes.
     KeepScreenOn(recording)
+    // Turning the phone would rebuild the screen and end the recording.
+    DisposableEffect(recording) {
+        val activity = context.findActivity()
+        if (recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        onDispose { if (recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    // The archer can't read the notice from the shooting line, so a stop they didn't ask for is heard.
+    val bell = rememberBell()
+    val stoppedByItself by vm.stoppedByItself.collectAsState()
+    LaunchedEffect(stoppedByItself) { if (stoppedByItself > 0) bell(Bell.STOP) }
     // The camera stops when the app leaves the screen. Keep what was filmed until then, and say so.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

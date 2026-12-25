@@ -242,13 +242,13 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
 @Composable
 private fun RangeSetupPanel() {
     Box(
-        Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().heightIn(min = 142.dp).clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(listOf(Color(0xff1b1825), Color(0xff101411), Color(0xff101015)))
             )
             .border(1.dp, Hyle.HairlineStrong, RoundedCornerShape(26.dp)),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * .86f, size.height * .5f)
             listOf(.78f, .58f, .38f, .18f).forEachIndexed { index, fraction ->
                 drawCircle(
@@ -267,7 +267,7 @@ private fun RangeSetupPanel() {
             )
         }
         Column(
-            Modifier.fillMaxHeight().fillMaxWidth(.75f).padding(horizontal = 18.dp, vertical = 16.dp),
+            Modifier.heightIn(min = 142.dp).fillMaxWidth(.75f).padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

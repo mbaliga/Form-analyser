@@ -7,10 +7,8 @@ package xyz.mdhv.formanalyser.wellness
 object WellnessConstants {
     const val LBS_TO_KG = 0.45359237
 
-    // ACWR EWMA smoothing: λ = 2 / (N + 1)
-    const val LAMBDA_ACUTE = 0.25            // 2 / (7 + 1)
-    const val LAMBDA_CHRONIC = 2.0 / 29.0    // ≈ 0.06897 ; 2 / (28 + 1)
-    const val CHRONIC_GUARD = 1e-6           // acwr undefined when chronic below this
+    const val USUAL_WEEKS = 4                // weeks that make up "your usual", fewer while there are fewer
+    const val CHRONIC_GUARD = 1e-6           // no comparison when the usual week is below this
 
     // ACWR zone thresholds (spec §3.8)
     const val ACWR_DETRAIN_HI = 0.8
