@@ -156,7 +156,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
             HyleListRow(
                 p.title,
                 subtitle = "${p.phase} · ${p.focus}" +
-                    (p.weeklyArrowTarget?.let { " · $it arrows/week" } ?: ""),
+                    (p.weeklyArrowTarget?.let { " · ${s.arrowsThisWeek} of $it arrows this week" } ?: ""),
                 onClick = { editPlan = p },
             )
         }
@@ -366,9 +366,7 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds
                         TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.ACTIVE) }) { Text("Resume") }
                 }
                 TextButton(onClick = onEdit) { Text("Edit") }
-                TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.ARCHIVED) }) {
-                    Text("Delete", color = Hyle.Danger)
-                }
+                DeleteWithQuestion("this goal", "Your training stays.") { vm.setGoalState(g.entity.id, GoalState.ARCHIVED) }
             }
         }
     }

@@ -27,6 +27,10 @@ class CaptureOutcomeTest {
     @Test
     fun everyRecordingSaysWhatBecameOfIt() {
         assertEquals("6 shots found.", captureNotice(bodySeen = true, shots = 6, interrupted = false))
+        assertEquals(
+            "Recording stopped at 20 minutes, the longest one end can be. 6 shots found.",
+            captureNotice(bodySeen = true, shots = 6, interrupted = false, full = true),
+        )
         assertEquals("No shots were found.", captureNotice(bodySeen = true, shots = 0, interrupted = false))
         assertEquals("No body was seen, so nothing was measured.", captureNotice(bodySeen = false, shots = 0, interrupted = false))
         assertEquals(

@@ -1,5 +1,9 @@
 package xyz.mdhv.formanalyser.app.domain
 
+import xyz.mdhv.formanalyser.app.widget.WidgetDates
+import java.util.Locale
+import java.time.temporal.WeekFields
+import java.time.ZoneId
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -61,6 +65,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val scoreSeries: ScoreSeries? = null,
         val formTrend: TrendSummary? = null,
         val arrows28d: Int = 0,
+        val arrowsThisWeek: Int = 0,
         val sessions28d: Int = 0,
         /** Bow figures are only worth space when the athlete shoots. */
         val archer: Boolean = true,
@@ -200,6 +205,9 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
             if (archer && form.size < 2) add("Record more form sessions to establish a stability trend")
             if (goals.isEmpty()) add("Add a goal to track a target against your own history")
         }
+        // From the same day as the week on the home screen widget.
+        val thisWeek = WidgetDates.weekStart(LocalDate.now(), WeekFields.of(Locale.getDefault()).firstDayOfWeek)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         return UiState(
             false,
             scores,
@@ -210,6 +218,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
                 form.map { MetricObservation(it.atMs, it.stability, it.sessionId) }
             ),
             volume.filter { it.atMs >= from28 }.sumOf { it.arrows },
+            volume.filter { it.atMs >= thisWeek }.sumOf { it.arrows },
             (formSessions.map { it.id to it.startedAtEpochMs } +
                     scoreSessions
                         .filter { it.absorbedBy() == null }

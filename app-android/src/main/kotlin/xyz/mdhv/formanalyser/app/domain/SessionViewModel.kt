@@ -33,6 +33,9 @@ data class PreCheckinData(
     val note: String? = null,
 )
 
+/** An end filmed within this time of the start belongs to the same session. */
+private const val SAME_SESSION_MS = 12 * 3_600_000L
+
 /** One recording. An end takes a few minutes. */
 private const val MAX_RECORDING_MS = 20 * 60_000L
 
@@ -40,7 +43,13 @@ private const val MAX_RECORDING_MS = 20 * 60_000L
 data class PostPending(val durationAutoS: Int, val detectedArrows: Int)
 
 /** One line after each recording: what was kept, or why nothing was. */
-internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean, canRead: Boolean = true): String {
+internal fun captureNotice(
+    bodySeen: Boolean,
+    shots: Int,
+    interrupted: Boolean,
+    canRead: Boolean = true,
+    full: Boolean = false,
+): String {
     val result = when {
         !canRead -> "This phone can't read your form, so only the video was kept."
         !bodySeen -> "No body was seen, so nothing was measured."
@@ -48,7 +57,11 @@ internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean, 
         shots == 1 -> "1 shot found."
         else -> "$shots shots found."
     }
-    return if (interrupted) "Recording stopped because the camera left the screen. $result" else result
+    return when {
+        interrupted -> "Recording stopped because the camera left the screen. $result"
+        full -> "Recording stopped at 20 minutes, the longest one end can be. $result"
+        else -> result
+    }
 }
 
 /** A captured shot as the UI sees it: features + outcome + how far it deviates from baseline. */
@@ -127,6 +140,36 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSameCameraSpot(same: Boolean) {
         if (_sameCameraSpot.value != null) _sameCameraSpot.value = same
+    }
+
+    /** The open session's spot as noted down: true for a new one. Null when there is nothing to put right. */
+    private val _newCameraSpot = MutableStateFlow<Boolean?>(null)
+    val newCameraSpot: StateFlow<Boolean?> = _newCameraSpot
+
+    /** Whether the open session is recent enough for another end to belong to it. */
+    private val _canFilmMore = MutableStateFlow(false)
+    val canFilmMore: StateFlow<Boolean> = _canFilmMore
+
+    /** The last session, while it is recent enough to go on with. */
+    private val _unfinished = MutableStateFlow<SessionEntity?>(null)
+    val unfinished: StateFlow<SessionEntity?> = _unfinished
+
+    fun lookForUnfinished() {
+        viewModelScope.launch {
+            _unfinished.value = withContext(Dispatchers.IO) {
+                repo.currentAthlete()?.let { repo.recentSessions(it.id, 1).firstOrNull() }?.takeIf { it.goesOn() }
+            }
+        }
+    }
+
+    private fun SessionEntity.goesOn() = System.currentTimeMillis() - startedAtEpochMs in 0..SAME_SESSION_MS
+
+    fun correctCameraSpot(new: Boolean) {
+        val sid = currentSessionId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.sessionById(sid)?.let { repo.setCameraSpot(it, new) } }
+            refresh()
+        }
     }
 
     private val _captureNotice = MutableStateFlow<String?>(null)
@@ -316,6 +359,12 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 currentHandednessOverride =
                     repo.sessionById(sessionId)?.handednessOverride?.let(Handedness::fromStorage)
                 repo.currentAthlete()?.let { aimLiveAngle(Handedness.fromStorage(it.handedness)) }
+                // Left before anything was filmed: where the camera stands is still to be said.
+                val nothingFilmed = repo.sessionById(sessionId)?.durationS == null && repo.shotCount(sessionId) == 0
+                if (nothingFilmed && currentSessionId == sessionId) {
+                    spotNoted = false
+                    _sameCameraSpot.value = if (repo.hasCameraSpot()) false else null
+                }
             }
             refresh()
         }
@@ -373,7 +422,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val capture = _activeCapture.value?.id
         viewModelScope.launch {
             delay(MAX_RECORDING_MS)
-            if (_isRecording.value && _activeCapture.value?.id == capture) stopRecordingAndAnalyze()
+            if (_isRecording.value && _activeCapture.value?.id == capture) stopRecordingAndAnalyze(full = true)
         }
     }
 
@@ -392,7 +441,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * time is added to the session, which stays open for the next end until [askHowItWent].
      * [interrupted] is for a recording that the athlete didn't stop themselves.
      */
-    fun stopRecordingAndAnalyze(interrupted: Boolean = false) {
+    fun stopRecordingAndAnalyze(interrupted: Boolean = false, full: Boolean = false) {
         if (!_isRecording.value) return
         _isRecording.value = false
         val window = recorder.stop()
@@ -401,7 +450,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val sid = currentSessionId ?: return
         if (window == null) {
             _captureNotice.value =
-                captureNotice(bodySeen = false, shots = 0, interrupted = interrupted, canRead = recorder.isAvailable)
+                captureNotice(bodySeen = false, shots = 0, interrupted = interrupted, canRead = recorder.isAvailable, full = full)
             // Nothing was measured, but the time was still spent. A few seconds is a mistaken tap.
             val seconds = ((SystemClock.elapsedRealtime() - recordingSinceMs) / 1000).toInt()
             if (seconds >= 10) viewModelScope.launch {
@@ -444,7 +493,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 val duration = DurationModel.auto(analysis.spans, analysis.recordingSeconds)
                 repo.addEnd(sid, duration.seconds.toInt(), analysis.features.size)
                 _captureNotice.value =
-                    captureNotice(bodySeen = true, shots = analysis.features.size, interrupted = interrupted)
+                    captureNotice(bodySeen = true, shots = analysis.features.size, interrupted = interrupted, full = full)
             }
             refresh()
         }
@@ -576,8 +625,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 val a = repo.currentAthlete() ?: return@withContext null
                 val entities = repo.shotsOnce(sid)
+                val session = repo.sessionById(sid)
                 val baselineFeatures =
-                    repo.sessionById(sid)?.let { repo.baselineShots(it) }.orEmpty().map {
+                    session?.let { repo.baselineShots(it) }.orEmpty().map {
                         ArcheryAnalyzer.featuresFromJson(it.featuresJson)
                     }
                 val model = ArcheryAnalyzer.buildBaseline(baselineFeatures)
@@ -591,7 +641,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                             f,
                             e.score,
                             dev?.stability,
-                            dev?.topDeviation?.key,
+                            if (dev == null) null else ArcheryAnalyzer.standout(model, f),
                             e.isBaseline,
                             e.drawStartS,
                             e.releaseS,
@@ -603,12 +653,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     BaselineInfo(model.isReady(), model.repCount),
                     ArcheryAnalyzer.fatigue(views.sortedBy { it.index }.map { it.features }),
                     ArcheryAnalyzer.correlations(repo.scoredReps(a.id)),
+                    session?.goesOn() == true,
+                    session?.takeIf { entities.isNotEmpty() }?.let { repo.startsCameraSpot(it) },
                 )
             } ?: return
         _shots.value = c.shots
         _baseline.value = c.baseline
         _fatigue.value = c.fatigue
         _correlations.value = c.correlations
+        _canFilmMore.value = c.canFilmMore
+        _newCameraSpot.value = c.newCameraSpot
         _captureMedia.value = currentSessionId?.let { withContext(Dispatchers.IO) { repo.captureMedia(it) } }.orEmpty()
     }
 
@@ -617,6 +671,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val baseline: BaselineInfo,
         val fatigue: FatigueTrajectory?,
         val correlations: List<FeatureScoreRelation>,
+        val canFilmMore: Boolean,
+        val newCameraSpot: Boolean?,
     )
 
     override fun onCleared() {

@@ -90,6 +90,25 @@ class SessionEvidenceTest {
         assertEquals(listOf("first", "same"), baseline(first))
         assertEquals(listOf("moved"), baseline(moved))
         assertEquals(listOf("before"), baseline(before))
+
+        // Said wrongly at the camera, it can be put right in the review.
+        assertEquals("The first spot has none before it", null, repo.startsCameraSpot(first))
+        assertEquals(true, repo.startsCameraSpot(moved))
+        repo.setCameraSpot(moved, new = false)
+        assertEquals(false, repo.startsCameraSpot(moved))
+        assertEquals(listOf("first", "same", "moved"), baseline(moved))
+        repo.setCameraSpot(same, new = true)
+        assertEquals(listOf("same", "moved"), baseline(moved))
+        assertEquals(listOf("first"), baseline(first))
+    }
+
+    @Test
+    fun aShotOnlyStandsOutWellOutsideTheBaselinesOwnSpread() {
+        val good = (0 until 8).map { mapOf("bowArmAngleDeg" to 166.0 + it, "spineLeanDeg" to 3.0 + it % 2 * 0.2, "holdDurationS" to 2.0) }
+        val baseline = ArcheryAnalyzer.buildBaseline(good)
+        good.forEach { assertNull(ArcheryAnalyzer.standout(baseline, it)) }
+        assertNull("A lean of one degree is camera noise", ArcheryAnalyzer.standout(baseline, good[3] + ("spineLeanDeg" to 4.2)))
+        assertEquals("bowArmAngleDeg", ArcheryAnalyzer.standout(baseline, good[3] + ("bowArmAngleDeg" to 155.0)))
     }
 
     @Test

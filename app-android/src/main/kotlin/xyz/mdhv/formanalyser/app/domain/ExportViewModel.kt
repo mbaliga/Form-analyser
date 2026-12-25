@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.domain
 
+import kotlinx.serialization.json.intOrNull
 import android.app.Application
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
@@ -676,6 +677,16 @@ class ExportViewModel @JvmOverloads constructor(
         return JsonObject(changed)
     }
 
+    /** What this phone's profile doesn't say yet comes from the archive's. The draw length feeds the bow weight. */
+    private fun fillBlanks(db: SupportSQLiteDatabase, row: JsonObject, adopter: String) {
+        val drawLength = (row["drawLengthMm"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 500..900 }
+        val club = (row["club"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(40)
+        db.execSQL(
+            "UPDATE athletes SET drawLengthMm = COALESCE(drawLengthMm, ?), club = COALESCE(club, ?) WHERE id = ?",
+            arrayOf<Any?>(drawLength, club, adopter),
+        )
+    }
+
     /**
      * Before [adopt] existed, importing another profile's backup left its rows here under that profile,
      * where no screen shows them. The same backup taken in now moves them over.
@@ -770,6 +781,7 @@ class ExportViewModel @JvmOverloads constructor(
                             skippedRetracted++
                             continue
                         }
+                        if (logical == "athlete" && adopter != null) fillBlanks(db, row, adopter)
                         val adopted = adopt(logical, row, adopter, hasActiveRig) ?: continue
                         val own =
                             if (logical != "document") adopted

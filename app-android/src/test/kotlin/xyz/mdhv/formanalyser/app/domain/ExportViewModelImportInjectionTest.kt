@@ -248,9 +248,10 @@ class ExportViewModelImportInjectionTest {
             put("featuresJson", "{}")
             put("deletedAt", JsonNull)
         }
+        val me = JsonObject(athleteRow("old-phone", "Me, last year") + ("drawLengthMm" to JsonPrimitive(710)))
         val tables =
             mapOf(
-                "athlete" to buildJsonArray { add(athleteRow("old-phone", "Me, last year")) },
+                "athlete" to buildJsonArray { add(me) },
                 "session" to buildJsonArray { add(JsonObject(sessionRow("s9", null) + ("athleteId" to JsonPrimitive("old-phone")))) },
                 "sport_session" to buildJsonArray { add(sport) },
             )
@@ -262,6 +263,8 @@ class ExportViewModelImportInjectionTest {
         runBlocking {
             assertEquals("a1", db.athleteDao().firstOrNull()!!.id)
             assertNull("the old profile isn't added beside this one", athlete("old-phone"))
+            assertEquals("a blank here is filled from it", 710, db.athleteDao().firstOrNull()!!.drawLengthMm)
+            assertEquals("what is set here stays", "Real Name", db.athleteDao().firstOrNull()!!.displayName)
             assertEquals(listOf("s9"), db.sessionDao().allForAthlete("a1").map { it.id })
             assertEquals(listOf("sp1"), db.sportSessionDao().allForAthlete("a1").map { it.id })
         }

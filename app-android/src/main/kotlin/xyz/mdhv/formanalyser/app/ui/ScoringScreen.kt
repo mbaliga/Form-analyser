@@ -169,7 +169,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                     ListItem(
                         headlineContent = { Text(s.roundName) },
                         supportingContent = {
-                            Text("${s.total} · ${s.distanceMeters} m · ${sessionDay(s.updatedAt)}" + if (s.status == "ACTIVE") " · not finished" else "")
+                            Text("${s.total} · ${s.distanceMeters} m · ${sessionDay(s.completedAt ?: s.startedAt)}" + if (s.status == "ACTIVE") " · not finished" else "")
                         },
                         // Without this the list was inert and ScoringViewModel.openScorecard had no
                         // caller: an interrupted card could only be resumed via Quick score, and a
@@ -207,14 +207,16 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(card.round.name, style = MaterialTheme.typography.titleLarge)
                         Text(
                             "${card.total} · ${card.xCount} X · ${card.arrowCount}/${card.round.maxArrows}",
                             color = Hyle.OnSurfaceDim,
                         )
                     }
-                    TextButton(onClick = vm::togglePinned) {
+                    if (open && card.arrows.isEmpty() && card.opponentEndTotals.isEmpty())
+                        TextButton(onClick = vm::deleteScorecard, enabled = !state.saving) { Text("Change round") }
+                    else TextButton(onClick = vm::togglePinned) {
                         Text(if (session.pinned) "Pinned" else "Pin")
                     }
                 }
@@ -254,7 +256,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                 ScoringInputMode.NUMBERS ->
                     item {
                         Keypad(
-                            tokens = ScoreInput.keypad,
+                            tokens = ScoreInput.keypad(card.round.faceLayout),
                             onToken = {
                                 haptic(HapticCue.ARROW)
                                 vm.recordToken(it)
@@ -289,7 +291,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                                 color = Hyle.OnSurfaceDim,
                             )
                             Keypad(
-                                ScoreInput.keypad,
+                                ScoreInput.keypad(card.round.faceLayout),
                                 {
                                     haptic(HapticCue.ARROW)
                                     vm.recordObserverToken(it)
@@ -328,7 +330,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                                 haptic(HapticCue.COMPLETE)
                                 vm.finish()
                             },
-                            enabled = canScore,
+                            enabled = canScore && card.arrows.isNotEmpty(),
                         ) {
                             Text(if (card.isComplete()) "Finish" else "Finish early")
                         }
@@ -338,7 +340,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                 }
             }
             if (card.arrows.isNotEmpty()) item {
-                Ends(card.ends(), editable = open && !state.saving, onReplace = vm::replaceArrow)
+                Ends(card.ends(), card.round.faceLayout, editable = open && !state.saving, onReplace = vm::replaceArrow)
             }
             grouping?.let { g ->
                 item {
@@ -598,13 +600,13 @@ private fun sessionDay(atMs: Long): String =
 /** Every arrow by end, so the card can be checked. Tapping an arrow of an open card changes it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Ends(ends: List<EndSummary>, editable: Boolean, onReplace: (String, String) -> Unit) {
+private fun Ends(ends: List<EndSummary>, faceLayout: FaceLayout, editable: Boolean, onReplace: (String, String) -> Unit) {
     var changing by rememberSaveable { mutableStateOf<String?>(null) }
     changing?.let { id ->
         AlertDialog(
             onDismissRequest = { changing = null },
             title = { Text("What did it score?") },
-            text = { Keypad(ScoreInput.keypad, { onReplace(id, it); changing = null }, enabled = true) },
+            text = { Keypad(ScoreInput.keypad(faceLayout), { onReplace(id, it); changing = null }, enabled = true) },
             confirmButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
         )
     }
@@ -650,6 +652,7 @@ private fun Keypad(tokens: List<String>, onToken: (String) -> Unit, enabled: Boo
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EndScanPanel(
     candidates: List<xyz.mdhv.formanalyser.app.data.ScoreCandidateEntity>,
@@ -665,8 +668,7 @@ private fun EndScanPanel(
             title = { Text("What did it score?") },
             text = {
                 HyleChipFlow {
-                    // A triple is printed down to the 6, and nothing lower can be scored on it.
-                    ScoreInput.keypad.filter { faceLayout == FaceLayout.SINGLE || it !in setOf("5", "4", "3", "2", "1") }.forEach { t ->
+                    ScoreInput.keypad(faceLayout).forEach { t ->
                         TextButton(
                             onClick = {
                                 vm.confirmEndScanCandidate(id, t)
@@ -719,7 +721,7 @@ private fun EndScanPanel(
             .forEach { c ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Row(
+                        FlowRow(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {

@@ -90,6 +90,14 @@ class SportSummaryTest {
     }
 
     @Test
+    fun `a lowered score keeps no more touches than it has`() {
+        val touches = listOf("me", "them", "me", "both").map { xyz.mdhv.crocodyl.session.TouchRecord(it) }
+        val b = bout("a", "me").copy(myScore = 3, theirScore = 2, touches = touches)
+        assertEquals(listOf("me", "them"), b.corrected(1, 2).touches.map { it.scorer })
+        assertEquals("A raised score names nothing new", touches, b.corrected(5, 2).touches)
+    }
+
+    @Test
     fun `a corrected climb keeps no flash after more than one try or without a send`() {
         val climb = ClimbRecord("c", "boulder", "v", "V4", result = "sent", ascent = "flash")
         val flash = xyz.mdhv.crocodyl.bouldering.Ascent.FLASH

@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import java.util.Date
+import java.text.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +55,8 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
     val pinned by contextVm.pinned.collectAsState()
     var advanced by rememberSaveable { mutableStateOf(false) }
     var override by rememberSaveable { mutableStateOf<Handedness?>(null) }
+    val unfinished by vm.unfinished.collectAsState()
+    LaunchedEffect(Unit) { vm.lookForUnfinished() }
     var preGate by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(smart) {
         val d = smart ?: return@LaunchedEffect
@@ -98,6 +102,16 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             RangeSetupPanel()
+            unfinished?.let { session ->
+                HyleListRow(
+                    "Film more in your last session",
+                    subtitle = "Started ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.startedAtEpochMs))}, ${session.distanceMeters} m",
+                    onClick = {
+                        vm.openSession(session.id)
+                        onStarted()
+                    },
+                )
+            }
             HyleListRow(
                 "Active rig",
                 subtitle = activeRig?.name ?: "No rig — tap to add",

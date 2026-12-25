@@ -456,7 +456,13 @@ private fun MainShell() {
                 )
             }
             // A deleted session has nothing left to review, so the screen cannot stay open on it.
-            composable(Routes.REVIEW) { ReviewScreen(sessionVm) { nav.popBackStack() } }
+            composable(Routes.REVIEW) {
+                ReviewScreen(
+                    sessionVm,
+                    onFilmMore = { if (!nav.popBackStack(Routes.CAPTURE, inclusive = false)) nav.navigate(Routes.CAPTURE) },
+                    onDeleted = { nav.popBackStack() },
+                )
+            }
             composable(Routes.SCORE) {
                 val vm: ScoringViewModel = viewModel()
                 ScoringScreen(vm)
@@ -537,7 +543,7 @@ private fun NavGraphBuilder.settingsGraph(
     }
     composable(Routes.S_SPORTS) {
         val context = LocalContext.current
-        SettingsSportsScreen(remember(context) { AppPrefs(context) })
+        SettingsSportsScreen(remember(context) { AppPrefs(context) }, rigs)
     }
     composable(Routes.S_PROFILE) { SettingsProfileScreen(rigs) }
     composable(Routes.S_RIGS) {

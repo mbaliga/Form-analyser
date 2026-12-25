@@ -277,7 +277,7 @@ private fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = Hyle.OnBackground)
+        Text(title, color = Hyle.OnBackground, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked, onChange)
     }
 }

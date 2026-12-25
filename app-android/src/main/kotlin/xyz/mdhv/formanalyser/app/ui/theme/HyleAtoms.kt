@@ -1,5 +1,14 @@
 package xyz.mdhv.formanalyser.app.ui.theme
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,12 +87,38 @@ fun HyleStepper(
     step: Int = 1,
     suffix: String = "",
 ) {
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
+    typed?.let { text ->
+        val number = text.toIntOrNull()?.takeIf { it in range }
+        AlertDialog(
+            onDismissRequest = { typed = null },
+            text = {
+                OutlinedTextField(
+                    text,
+                    { typed = it.filter(Char::isDigit).take(4) },
+                    label = { Text("${range.first} to ${range.last}$suffix") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { number?.let(onChange); typed = null }, enabled = number != null) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { typed = null }) { Text("Cancel") } },
+        )
+    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconButton(onClick = { if (value - step >= range.first) onChange(value - step) }, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = { if (value > range.first) onChange((value - step).coerceAtLeast(range.first)) }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = Hyle.Accent)
         }
-        Text("$value$suffix", color = Hyle.OnBackground, style = MaterialTheme.typography.titleLarge)
-        IconButton(onClick = { if (value + step <= range.last) onChange(value + step) }, modifier = Modifier.size(48.dp)) {
+        Text(
+            "$value$suffix",
+            color = Hyle.OnBackground,
+            style = MaterialTheme.typography.titleLarge,
+            // Steps bigger than one skip numbers, so the exact one can be typed.
+            modifier = if (step == 1) Modifier else Modifier.clickable(onClickLabel = "Type it") { typed = value.toString() },
+        )
+        IconButton(onClick = { if (value < range.last) onChange((value + step).coerceAtMost(range.last)) }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Filled.Add, contentDescription = "Increase", tint = Hyle.Accent)
         }
     }

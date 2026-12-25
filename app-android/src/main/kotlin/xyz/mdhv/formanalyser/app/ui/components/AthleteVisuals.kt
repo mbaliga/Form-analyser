@@ -337,7 +337,8 @@ fun ImprovementAreas(shots: List<ShotView>, modifier: Modifier = Modifier) {
             if (ranked.isEmpty()) {
                 Text(
                     if (shots.isEmpty()) "Capture an end to see which parts of your form move."
-                    else "Mark eight shots you were happy with as baseline first.",
+                    else if (shots.none { it.stability != null }) "Mark eight shots you were happy with as baseline first."
+                    else "Nothing stood out. Every shot was about as close to your baseline as the baseline shots are to each other.",
                     color = Hyle.OnSurfaceDim,
                 )
             } else ranked.forEachIndexed { index, entry ->

@@ -1,5 +1,8 @@
 package xyz.mdhv.formanalyser.app.sport
 
+import xyz.mdhv.crocodyl.session.TouchRecord
+import java.util.UUID
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +55,21 @@ internal fun LiveSession.with(c: Counted) =
 internal fun SessionDocument.with(c: Counted) =
     copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
 
+/** Touches that a lowered score no longer has room for were taps by mistake, and the last ones go first. */
+private fun List<TouchRecord>.upTo(mine: Int, theirs: Int): List<TouchRecord> {
+    var me = 0
+    var them = 0
+    return filter { t ->
+        val both = t.scorer == "both"
+        val forMe = both || t.scorer == "me"
+        val forThem = both || t.scorer == "them"
+        val fits = (!forMe || me < mine) && (!forThem || them < theirs)
+        if (fits && forMe) me++
+        if (fits && forThem) them++
+        fits
+    }
+}
+
 /** A corrected score decides who won, unless the bout was stopped before either reached its target. Level stays level, or with whoever had priority. */
 internal fun BoutRecord.corrected(mine: Int, theirs: Int): BoutRecord {
     if (mine == myScore && theirs == theirScore) return this
@@ -62,7 +80,7 @@ internal fun BoutRecord.corrected(mine: Int, theirs: Int): BoutRecord {
         mine > theirs -> "me"
         else -> "them"
     }
-    return copy(myScore = mine, theirScore = theirs, winner = won)
+    return copy(myScore = mine, theirScore = theirs, winner = won, touches = touches.upTo(mine, theirs))
 }
 
 /** A flash or onsight takes one try, so it goes when there were more. */
@@ -79,11 +97,12 @@ private fun <T> List<T>.swap(at: Int, new: T?): List<T> =
 
 /** The counted things as lines. Tapping one opens it to be corrected or removed. */
 @Composable
-internal fun Records(counted: Counted, onChange: (Counted) -> Unit) {
+internal fun Records(counted: Counted, canAdd: Boolean = false, onChange: (Counted) -> Unit) {
     if (counted.isEmpty) return
     var bout by rememberSaveable { mutableStateOf<Int?>(null) }
     var round by rememberSaveable { mutableStateOf<Int?>(null) }
     var climb by rememberSaveable { mutableStateOf<Int?>(null) }
+    var adding by rememberSaveable { mutableStateOf<String?>(null) }
     Column {
         counted.bouts.forEachIndexed { i, b ->
             val weapon = FencingWeapon.fromId(b.weapon)?.displayName ?: b.weapon
@@ -101,6 +120,28 @@ internal fun Records(counted: Counted, onChange: (Counted) -> Unit) {
         }
         counted.climbs.forEachIndexed { i, c ->
             Fact(listOfNotNull(c.name, c.grade).joinToString(" "), SportSummary.climbResult(c), Modifier.opens { climb = i })
+        }
+    }
+    // One that was forgotten starts as another of the last one's kind.
+    if (canAdd) Row {
+        if (counted.bouts.isNotEmpty()) QuietButton("Add a bout") { adding = "bout" }
+        if (counted.rounds.isNotEmpty()) QuietButton("Add a round") { adding = "round" }
+        if (counted.climbs.isNotEmpty()) QuietButton("Add a climb") { adding = "climb" }
+    }
+    val stop = { adding = null }
+    when (adding) {
+        "bout" -> counted.bouts.lastOrNull()?.let { last ->
+            val blank = BoutRecord(remember { UUID.randomUUID().toString() }, last.weapon, last.format, last.fenced, 0, 0)
+            BoutDialog(blank, stop, adds = true) { new -> new?.let { onChange(counted.copy(bouts = counted.bouts + it)) } }
+        }
+        "round" -> counted.rounds.lastOrNull()?.let { last ->
+            RoundDialog(counted.rounds.size + 1, last.copy(techniques = emptyList()), stop, adds = true) { new ->
+                new?.let { onChange(counted.copy(rounds = counted.rounds + it)) }
+            }
+        }
+        "climb" -> counted.climbs.lastOrNull()?.let { last ->
+            val blank = last.copy(id = remember { UUID.randomUUID().toString() }, attempts = 1, result = "sent", ascent = null, name = null)
+            ClimbDialog(blank, stop, adds = true) { new -> new?.let { onChange(counted.copy(climbs = counted.climbs + it)) } }
         }
     }
     bout?.let { i -> counted.bouts.getOrNull(i)?.let { b ->
@@ -121,7 +162,7 @@ private fun Modifier.opens(onClick: () -> Unit) = clickable(onClickLabel = "Corr
 private fun CorrectDialog(
     title: String,
     onClose: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     onSave: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -130,15 +171,15 @@ private fun CorrectDialog(
         title = { Text(title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
         confirmButton = { QuietButton("Save") { onSave(); onClose() } },
-        dismissButton = { QuietButton("Remove") { onRemove(); onClose() } },
+        dismissButton = { onRemove?.let { QuietButton("Remove") { it(); onClose() } } ?: QuietButton("Cancel", onClick = onClose) },
     )
 }
 
 @Composable
-private fun BoutDialog(b: BoutRecord, onClose: () -> Unit, onResult: (BoutRecord?) -> Unit) {
+private fun BoutDialog(b: BoutRecord, onClose: () -> Unit, adds: Boolean = false, onResult: (BoutRecord?) -> Unit) {
     var mine by rememberSaveable { mutableIntStateOf(b.myScore) }
     var theirs by rememberSaveable { mutableIntStateOf(b.theirScore) }
-    CorrectDialog("Correct this bout", onClose, { onResult(null) }, { onResult(b.corrected(mine, theirs)) }) {
+    CorrectDialog(if (adds) "Add a bout" else "Correct this bout", onClose, { onResult(null) }.takeUnless { adds }, { onResult(b.corrected(mine, theirs)) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (b.fenced) "You" else "Left", Modifier.weight(1f))
             HyleStepper(mine, { mine = it }, 0..99)
@@ -151,10 +192,10 @@ private fun BoutDialog(b: BoutRecord, onClose: () -> Unit, onResult: (BoutRecord
 }
 
 @Composable
-private fun RoundDialog(number: Int, r: RoundRecord, onClose: () -> Unit, onResult: (RoundRecord?) -> Unit) {
+private fun RoundDialog(number: Int, r: RoundRecord, onClose: () -> Unit, adds: Boolean = false, onResult: (RoundRecord?) -> Unit) {
     var focus by rememberSaveable { mutableStateOf(r.focus) }
     var techniques by rememberSaveable { mutableStateOf(r.techniques) }
-    CorrectDialog("Correct round $number", onClose, { onResult(null) }, { onResult(r.copy(focus = focus, techniques = techniques)) }) {
+    CorrectDialog(if (adds) "Add round $number" else "Correct round $number", onClose, { onResult(null) }.takeUnless { adds }, { onResult(r.copy(focus = focus, techniques = techniques)) }) {
         Label("Focus")
         Choices(MuayThaiRoundFocus.entries, MuayThaiRoundFocus.entries.firstOrNull { it.id == focus }, { it.label }) { focus = it.id }
         Label("Worked on")
@@ -165,7 +206,7 @@ private fun RoundDialog(number: Int, r: RoundRecord, onClose: () -> Unit, onResu
 }
 
 @Composable
-private fun ClimbDialog(c: ClimbRecord, onClose: () -> Unit, onResult: (ClimbRecord?) -> Unit) {
+private fun ClimbDialog(c: ClimbRecord, onClose: () -> Unit, adds: Boolean = false, onResult: (ClimbRecord?) -> Unit) {
     val discipline = ClimbDiscipline.fromId(c.discipline) ?: ClimbDiscipline.BOULDER
     val scale = GradeScale.fromId(c.gradeSystem) ?: GradeScale.OWN
     var grade by rememberSaveable { mutableStateOf(c.grade) }
@@ -173,7 +214,7 @@ private fun ClimbDialog(c: ClimbRecord, onClose: () -> Unit, onResult: (ClimbRec
     var result by rememberSaveable { mutableStateOf(c.result) }
     var ascentId by rememberSaveable { mutableStateOf(c.ascent) }
     CorrectDialog(
-        "Correct this climb", onClose, { onResult(null) },
+        if (adds) "Add a climb" else "Correct this climb", onClose, { onResult(null) }.takeUnless { adds },
         { onResult(c.corrected(grade, attempts, result, Ascent.fromId(ascentId))) },
     ) {
         Label("Grade")

@@ -195,6 +195,17 @@ class Repository internal constructor(private val db: AppDatabase) {
     /** Whether there is an earlier spot that a new session could still be filmed from. */
     suspend fun hasCameraSpot(): Boolean = wellness.cameraSpots().isNotEmpty()
 
+    /** True when the camera was put somewhere new for [session]; null when there is no earlier spot to have kept. */
+    suspend fun startsCameraSpot(session: SessionEntity): Boolean? {
+        val spots = wellness.cameraSpots()
+        if (spots.none { it < session.startedAtEpochMs }) return null
+        return session.startedAtEpochMs in spots
+    }
+
+    /** Puts right which spot [session] was filmed from. Its angles stay as they were measured. */
+    suspend fun setCameraSpot(session: SessionEntity, new: Boolean) =
+        if (new) startCameraSpot(session) else wellness.deleteEvent("camera-spot-${session.id}")
+
     /** Notes that [session] is the first one filmed from a new spot. */
     suspend fun startCameraSpot(session: SessionEntity) =
         wellness.insertEvent(EventEntity("camera-spot-${session.id}", session.startedAtEpochMs, "New camera spot", "camera_spot"))

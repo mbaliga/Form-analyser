@@ -282,6 +282,7 @@ private fun CheckinForm(vm: WellnessViewModel, onDone: () -> Unit) {
             vm.logStandaloneCheckin(energy, sleep, motivation, sore, note.ifBlank { null })
             onDone()
         },
+        enabled = energy != null || sleep != null || motivation != null || sore.isNotEmpty() || note.isNotBlank(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text("Save")

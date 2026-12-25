@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import xyz.mdhv.formanalyser.app.sport.Choices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +57,9 @@ private class ReplayRequest(val ms: Long)
 private const val PLAYER_ITEM = 5
 
 @Composable
-fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
+fun ReviewScreen(vm: SessionViewModel, onFilmMore: () -> Unit, onDeleted: () -> Unit) {
+    val canFilmMore by vm.canFilmMore.collectAsState()
+    val newSpot by vm.newCameraSpot.collectAsState()
     val shots by vm.shots.collectAsState()
     val baseline by vm.baseline.collectAsState()
     val fatigue by vm.fatigue.collectAsState()
@@ -104,9 +107,14 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                 "Angles come from one camera beside you, so they are estimates: good for spotting a change, not for " +
                     "measuring a joint. The baseline only uses shots filmed from this camera spot.",
             )
+            newSpot?.let { new ->
+                Label("Camera spot for this session", "Shots are only compared with a baseline filmed from the same spot, height and distance.")
+                Choices(listOf(true, false), new, { if (it) "New" else "Same as before" }, onSelect = vm::correctCameraSpot)
+            }
         }
 
         item {
+            if (canFilmMore) TextButton(onClick = onFilmMore) { Text("Film another end  >") }
             TextButton(onClick = vm::askHowItWent) { Text("Correct time, arrows and effort  >") }
         }
 

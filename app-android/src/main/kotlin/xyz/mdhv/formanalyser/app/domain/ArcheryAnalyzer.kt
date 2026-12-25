@@ -76,6 +76,19 @@ object ArcheryAnalyzer {
             .sortedByDescending { abs(it.z) }
     }
 
+    /**
+     * What set one shot apart from the baseline, or null when nothing did. A single shot always
+     * differs a little somewhere, so only something well outside the baseline shots' own spread counts.
+     */
+    fun standout(baseline: BaselineModel, shot: FeatureVector): String? =
+        baseline.metrics.mapNotNull { (feature, stats) ->
+            val value = shot[feature] ?: return@mapNotNull null
+            feature.takeUnless { it.endsWith("Deg") && abs(value - stats.mean) < CAMERA_NOISE_DEG }?.let { it to abs(stats.z(value)) }
+        }.filter { it.second >= STANDS_OUT }.maxByOrNull { it.second }?.first
+
+    /** Baseline spreads. With several angles to each shot, less than this turns up by chance in most of them. */
+    private const val STANDS_OUT = 2.0
+
     data class FormChange(val feature: String, val delta: Double, val z: Double, val shots: Int)
 
     private const val MIN_SHOTS_FOR_CHANGE = 6

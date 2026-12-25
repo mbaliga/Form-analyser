@@ -394,7 +394,7 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
         document.segments.forEach { s ->
             Fact(s.segmentKind?.label(sport) ?: s.kind, SportSummary.minutes(s.durationS))
         }
-        Records(document.counted) { vm.changeCounted(session, it) }
+        Records(document.counted, canAdd = true) { vm.changeCounted(session, it) }
         document.reviews.forEach { FilmedReview(it) }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
         Row {
