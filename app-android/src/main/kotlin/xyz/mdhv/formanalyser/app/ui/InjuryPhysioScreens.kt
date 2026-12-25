@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -199,12 +202,16 @@ fun InjuryEditScreen(
         rememberSaveable(existing?.id) { mutableStateOf(existing?.mechanism ?: "OVERUSE") }
     var status by rememberSaveable(existing?.id) { mutableStateOf(existing?.status ?: "ACTIVE") }
     var notes by rememberSaveable(existing?.id) { mutableStateOf(existing?.notes ?: "") }
+    val today = remember { LocalDate.now().toString() }
+    var since by rememberSaveable(existing?.id) { mutableStateOf(existing?.onset ?: today) }
+    var choosingDay by rememberSaveable { mutableStateOf(false) }
     val dirty =
         regions != JsonLists.decode(existing?.regionsJson).toSet() ||
             severity != (existing?.severity ?: 1) ||
             mechanism != (existing?.mechanism ?: "OVERUSE") ||
             status != (existing?.status ?: "ACTIVE") ||
-            notes != (existing?.notes ?: "")
+            notes != (existing?.notes ?: "") ||
+            since != (existing?.onset ?: today)
     val leave = rememberDiscardGuard(dirty, onDone)
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteDoc by rememberSaveable { mutableStateOf<String?>(null) }
@@ -294,6 +301,11 @@ fun InjuryEditScreen(
         HyleSegmented(listOf("ACUTE", "OVERUSE", "UNKNOWN"), mechanism, { it.lowercase() }) {
             mechanism = it
         }
+        HyleSectionHeader("Since")
+        TextButton(onClick = { choosingDay = true }) {
+            Text(LocalDate.parse(since).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) + "  >")
+        }
+        if (choosingDay) DayDialog(LocalDate.parse(since), last = LocalDate.now(), onClose = { choosingDay = false }) { since = it.toString() }
         HyleSectionHeader("Status")
         HyleSegmented(listOf("ACTIVE", "RECOVERING", "RESOLVED"), status, { it.lowercase() }) {
             status = it
@@ -416,6 +428,7 @@ fun InjuryEditScreen(
                         mechanism,
                         status,
                         notes.ifBlank { null },
+                        LocalDate.parse(since),
                     )
                     onDone()
                 },

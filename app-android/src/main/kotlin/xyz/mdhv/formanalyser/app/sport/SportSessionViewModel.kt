@@ -3,6 +3,8 @@ package xyz.mdhv.formanalyser.app.sport
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -203,12 +205,15 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Changes what was said about a finished session. */
-    fun change(session: PastSession, partSeconds: List<Int>, effort: Int?, note: String) {
+    fun change(session: PastSession, partSeconds: List<Int>, effort: Int?, note: String, movedDays: Long = 0) {
         val document = session.document.copy(
             segments = session.document.segments.mapIndexed { i, s -> s.copy(durationS = partSeconds.getOrElse(i) { s.durationS }) },
             note = cleanNote(note),
         )
-        writeThen("Changed.", session.entity.id, session.entity.startedAtEpochMs, document, effort)
+        // The same time of day on the other date, also across a clock change.
+        val startedAt = Instant.ofEpochMilli(session.entity.startedAtEpochMs).atZone(ZoneId.systemDefault())
+            .plusDays(movedDays).toInstant().toEpochMilli()
+        writeThen("Changed.", session.entity.id, startedAt, document, effort)
     }
 
     /** Corrects or removes a bout, round or climb of a finished session. */

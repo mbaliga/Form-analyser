@@ -144,7 +144,7 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                         "${capture.durationMs / 1000}s · ${capture.sizeBytes / (1024 * 1024).coerceAtLeast(1)} MB · private on this device",
                         color = Hyle.OnSurfaceDim,
                     )
-                    TextButton(onClick = { vm.deleteRawVideo(capture.id) }) { Text("Delete raw video", color = Hyle.Danger) }
+                    DeleteWithQuestion("this video", label = "Delete raw video") { vm.deleteRawVideo(capture.id) }
                 }
             }
         }
@@ -211,6 +211,7 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                 shot = shot,
                 onScore = { vm.setScore(shot.id, it) },
                 onBaseline = { vm.toggleBaseline(shot.id, it) },
+                onNotAShot = { vm.removeShot(shot.id) },
                 onReplay = media.firstOrNull { it.id == shot.captureMediaId }?.let { capture ->
                     {
                         selectedMediaId = capture.id
@@ -272,6 +273,7 @@ private fun ShotCard(
     shot: ShotView,
     onScore: (Double?) -> Unit,
     onBaseline: (Boolean) -> Unit,
+    onNotAShot: () -> Unit,
     onReplay: (() -> Unit)?,
 ) {
     var scoreText by
@@ -327,6 +329,7 @@ private fun ShotCard(
                     Switch(checked = shot.isBaseline, onCheckedChange = onBaseline)
                 }
             }
+            DeleteWithQuestion("shot ${shot.index + 1}", "Its angles and score go too.", label = "Not a shot", onDelete = onNotAShot)
         }
     }
 }

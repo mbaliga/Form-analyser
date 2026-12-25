@@ -51,7 +51,8 @@ class PoseRecorder(
     var firstFrameAtMs: Long? = null
         private set
 
-    private val landmarker: PoseLandmarker? = runCatching {
+    // Read from the camera screen on: people who never film should not wait for it at every start.
+    private val opened = lazy { runCatching {
         PoseLandmarker.createFromOptions(
             context,
             PoseLandmarker.PoseLandmarkerOptions.builder()
@@ -62,7 +63,8 @@ class PoseRecorder(
         )
     }.onFailure { error ->
         Log.e(TAG, "Unable to initialize the bundled pose model", error)
-    }.getOrNull()
+    }.getOrNull() }
+    private val landmarker: PoseLandmarker? by opened
 
     val isAvailable: Boolean get() = landmarker != null
 
@@ -140,7 +142,9 @@ class PoseRecorder(
         return PoseSequence(snapshot, fps)
     }
 
-    fun close() = landmarker?.close()
+    fun close() {
+        if (opened.isInitialized()) landmarker?.close()
+    }
 
     private fun com.google.mediapipe.tasks.components.containers.NormalizedLandmark.toLandmark(): Landmark =
         Landmark(x().toDouble(), y().toDouble(), z().toDouble(), visibility().orElse(1.0f).toDouble())

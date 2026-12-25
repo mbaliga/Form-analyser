@@ -91,6 +91,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             INJURY,
             DOCUMENT,
             PRACTICE,
+            RIG,
         }
     }
 
@@ -112,6 +113,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             _retracted.value =
                 withContext(Dispatchers.IO) {
                     val a = repo.currentAthlete() ?: return@withContext emptyList()
+                    repo.retiredRigs(a.id).map { Retracted(it.id, Retracted.Kind.RIG, "Bow", it.name) } +
                     repo.retractedSessions(a.id).map {
                         Retracted(
                             it.id,
@@ -183,6 +185,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     Retracted.Kind.PAIN -> repo.body.restorePainLog(item.id)
                     Retracted.Kind.INJURY -> repo.body.restoreInjury(item.id)
                     Retracted.Kind.DOCUMENT -> repo.body.restoreDocument(item.id)
+                    Retracted.Kind.RIG -> repo.restoreRig(item.id)
                     Retracted.Kind.PRACTICE -> repo.restoreSportSession(item.id)
                 }
             }

@@ -331,13 +331,15 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         }
         TextButton(onClick = leave, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         if (existing != null) {
-            OutlinedButton(
-                onClick = {
+            var deleting by rememberSaveable { mutableStateOf(false) }
+            if (deleting) DeleteQuestion(existing.name, "Settings, Data can bring it back. Rounds shot with it keep their weight.", { deleting = false }) {
                     vm.delete(existing) { ok ->
                         if (ok) onDone()
                         else note = "Can't delete the active or last rig — activate another first."
                     }
-                },
+            }
+            OutlinedButton(
+                onClick = { deleting = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Delete rig")
@@ -433,7 +435,7 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
                     .format(java.util.Date(clip.videoStartedAtMs)),
                 subtitle = "${clip.durationMs / 1000} s / ${(clip.sizeBytes / (1024 * 1024)).coerceAtLeast(1)} MB",
                 trailing = {
-                    TextButton(onClick = { vm.deleteClip(clip) }) { Text("Delete", color = Hyle.Danger) }
+                    DeleteWithQuestion("this video") { vm.deleteClip(clip) }
                 },
             )
         }

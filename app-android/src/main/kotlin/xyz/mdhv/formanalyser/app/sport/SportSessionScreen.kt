@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
@@ -201,6 +204,7 @@ internal fun Fact(name: String, value: String, modifier: Modifier = Modifier) {
 
 // --- during a session ---
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Live(
     vm: SportSessionViewModel,
@@ -212,10 +216,13 @@ private fun Live(
 ) {
     val now = rememberNow(!live.clock.isPaused)
     val total = SportSummary.clock(live.clock.totalMs(now))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BigFigure(total, "Session time $total", Modifier.weight(1f), size = 40)
-        QuietButton(if (live.clock.isPaused) "Resume" else "Pause", onClick = vm::togglePause)
-        QuietButton("Finish", onClick = onFinish)
+    // The buttons go under the time where the two don't fit side by side.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        BigFigure(total, "Session time $total", size = 40)
+        Row {
+            QuietButton(if (live.clock.isPaused) "Resume" else "Pause", onClick = vm::togglePause)
+            QuietButton("Finish", onClick = onFinish)
+        }
     }
     SegmentStrip(vm, sport, live, now)
     if (live.clock.current == SegmentKind.MAIN) {
@@ -348,7 +355,9 @@ private fun History(vm: SportSessionViewModel, sport: Sport, state: SportSession
     Column {
         Label("Sessions")
         if (state.history.isEmpty()) Text("Your sessions will be listed here.", color = Hyle.OnSurfaceDim)
-        state.history.forEach { PastRow(vm, sport, it) }
+        var shown by rememberSaveable { mutableIntStateOf(20) }
+        state.history.take(shown).forEach { PastRow(vm, sport, it) }
+        if (state.history.size > shown) QuietButton("Show more") { shown += 50 }
     }
 }
 
@@ -402,7 +411,14 @@ private fun ChangePast(vm: SportSessionViewModel, sport: Sport, session: PastSes
     var seconds by rememberSaveable { mutableStateOf(segments.map { it.durationS }) }
     var effort by rememberSaveable { mutableStateOf(session.entity.perceivedEffortRpe) }
     var note by rememberSaveable { mutableStateOf(session.document.note.orEmpty()) }
+    val startedOn = remember(session.entity.id) {
+        Instant.ofEpochMilli(session.entity.startedAtEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+    var day by rememberSaveable { mutableStateOf(startedOn.toString()) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (choosing) DayDialog(LocalDate.parse(day), last = LocalDate.now(), onClose = { choosing = false }) { day = it.toString() }
     Column(Modifier.padding(start = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        QuietButton("${LocalDate.parse(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))}  >") { choosing = true }
         segments.forEachIndexed { i, s ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.segmentKind?.label(sport) ?: s.kind, color = Hyle.OnBackground, modifier = Modifier.weight(1f))
@@ -418,7 +434,7 @@ private fun ChangePast(vm: SportSessionViewModel, sport: Sport, session: PastSes
         EffortAndNote(effort, { effort = it }, note, { note = it })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             QuietButton("Save changes") {
-                vm.change(session, seconds, effort, note)
+                vm.change(session, seconds, effort, note, ChronoUnit.DAYS.between(startedOn, LocalDate.parse(day)))
                 onDone()
             }
             QuietButton("Cancel", onClick = onDone)

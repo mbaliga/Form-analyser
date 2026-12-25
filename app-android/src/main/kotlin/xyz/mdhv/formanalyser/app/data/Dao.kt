@@ -59,6 +59,9 @@ interface SessionDao {
     )
     suspend fun addEnd(sessionId: String, seconds: Int, shots: Int)
 
+    @Query("UPDATE sessions SET arrowsActual = :arrows WHERE id = :sessionId")
+    suspend fun setArrows(sessionId: String, arrows: Int)
+
     @Query(
         "UPDATE sessions SET postCheckinId = :postCheckinId, " +
             "durationS = :durationS, arrowsActual = :arrowsActual WHERE id = :sessionId"
@@ -99,7 +102,6 @@ interface RigDao {
         markActive(rigId)
     }
 
-    @Query("DELETE FROM rig WHERE id = :rigId") suspend fun delete(rigId: String)
 }
 
 @Dao
@@ -127,6 +129,8 @@ interface ShotDao {
             "AND sessionId IN (SELECT id FROM sessions WHERE deletedAt IS NULL)"
     )
     suspend fun scoredShots(athleteId: String): List<ShotEntity>
+
+    @Query("DELETE FROM shots WHERE id = :shotId") suspend fun delete(shotId: String)
 
     @Query("UPDATE shots SET score = :score WHERE id = :shotId")
     suspend fun setScore(shotId: String, score: Double?)

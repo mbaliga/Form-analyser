@@ -198,17 +198,22 @@ internal fun DayDialog(day: LocalDate, last: LocalDate? = null, onClose: () -> U
 
 /** One stray tap may not take what was logged. */
 @Composable
-private fun DeleteWithQuestion(what: String, after: String = "It can't be brought back.", onDelete: () -> Unit) {
+internal fun DeleteWithQuestion(what: String, after: String = "It can't be brought back.", label: String = "Delete", onDelete: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }) { Text("Delete", color = Hyle.Danger) }
-    if (asking) AlertDialog(
-        onDismissRequest = { asking = false },
+    TextButton(onClick = { asking = true }) { Text(label, color = Hyle.Danger) }
+    if (asking) DeleteQuestion(what, after, { asking = false }, onDelete)
+}
+
+@Composable
+internal fun DeleteQuestion(what: String, after: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
         title = { Text("Delete $what?") },
         text = { Text(after) },
         confirmButton = {
-            TextButton(onClick = { asking = false; onDelete() }) { Text("Delete", color = Hyle.Danger) }
+            TextButton(onClick = { onClose(); onDelete() }) { Text("Delete", color = Hyle.Danger) }
         },
-        dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep it") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Keep it") } },
     )
 }
 

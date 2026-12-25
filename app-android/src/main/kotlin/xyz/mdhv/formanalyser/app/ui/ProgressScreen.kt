@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import xyz.mdhv.formanalyser.app.sport.SportSummary
@@ -192,7 +194,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 i.title,
                 subtitle = i.kind + (i.note?.let { " · $it" } ?: ""),
                 trailing = {
-                    TextButton(onClick = { vm.deleteIntervention(i.id) }) { Text("Delete", color = Hyle.Danger) }
+                    DeleteWithQuestion(i.title) { vm.deleteIntervention(i.id) }
                 },
             )
         }
@@ -402,9 +404,14 @@ private fun EditGoalDialog(goal: GoalEntity, onDismiss: () -> Unit, onSave: (Str
         onDismissRequest = onDismiss,
         title = { Text("Edit goal") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("Goal") })
-                OutlinedTextField(target, { target = it }, label = { Text("Target") })
+                OutlinedTextField(
+                    target,
+                    { target = it.replace(',', '.') },
+                    label = { Text("Target") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
                 OutlinedTextField(unit, { unit = it }, label = { Text("Unit") })
             }
         },
@@ -456,7 +463,12 @@ private fun GoalDialog(
                     }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Goal") })
-                OutlinedTextField(target, { target = it }, label = { Text("Target") })
+                OutlinedTextField(
+                    target,
+                    { target = it.replace(',', '.') },
+                    label = { Text("Target") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
                 OutlinedTextField(unit, { unit = it }, label = { Text("Unit") })
             }
         },

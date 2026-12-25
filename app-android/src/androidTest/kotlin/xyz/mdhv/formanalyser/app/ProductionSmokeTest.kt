@@ -1643,13 +1643,18 @@ class ProductionSmokeTest {
         // controller time to settle instead of treating an empty active-window tree as dismissal.
         val deadline = SystemClock.uptimeMillis() + 20_000
         var denyAttempts = 0
+        val startedAt = SystemClock.uptimeMillis()
         var lastDenyAttemptAt = 0L
         var backSent = false
         while (SystemClock.uptimeMillis() < deadline) {
             instrumentation.waitForIdleSync()
             val roots = accessibilityRoots(instrumentation)
             val activeRoot = rootInActiveWindowOrNull(instrumentation)
+            // The app shows its own denied screen for a moment before the system asks, so that screen
+            // only counts once the prompt has been answered or has had time to come.
+            val settled = denyAttempts > 0 || SystemClock.uptimeMillis() - startedAt > 4_000
             if (
+                settled && roots.none { containsText(it, "Allow Crocodyl to take pictures and record video?") } &&
                 activeRoot != null && (
                     containsText(activeRoot, "Grant camera") ||
                         containsText(activeRoot, "Camera access is blocked. Allow it in app settings to analyse form.") ||

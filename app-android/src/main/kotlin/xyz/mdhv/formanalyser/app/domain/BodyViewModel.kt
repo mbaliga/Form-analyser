@@ -164,6 +164,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         mechanism: String,
         status: String,
         notes: String?,
+        since: LocalDate,
     ) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
@@ -172,7 +173,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     InjuryEntity(
                         id = existing?.id ?: UUID.randomUUID().toString(),
                         athleteId = athlete.id,
-                        onset = existing?.onset ?: LocalDate.now().toString(),
+                        onset = since.toString(),
                         regionsJson = JsonLists.encode(regions),
                         severity = severity,
                         mechanism = mechanism,

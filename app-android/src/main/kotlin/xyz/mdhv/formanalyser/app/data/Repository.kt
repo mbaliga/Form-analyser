@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.data
 
+import xyz.mdhv.formanalyser.app.domain.Tuning
 import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,13 @@ class Repository internal constructor(private val db: AppDatabase) {
 
     suspend fun restoreSportSession(id: String) = sportSessions.restore(id)
 
+    /** Takes out something that was read as a shot and wasn't. A confirmed count that matched follows. */
+    suspend fun removeShot(sessionId: String, shotId: String) = db.withTransaction {
+        val found = shots.countForSession(sessionId)
+        shots.delete(shotId)
+        if (sessions.byId(sessionId)?.arrowsActual == found) sessions.setArrows(sessionId, shots.countForSession(sessionId))
+    }
+
     suspend fun shotCount(sessionId: String): Int = shots.countForSession(sessionId)
 
     suspend fun finishSession(
@@ -80,6 +88,7 @@ class Repository internal constructor(private val db: AppDatabase) {
     // --- Rigs (Phase 1) ---
     fun rigsFor(athleteId: String): Flow<List<RigEntity>> = rigs.observeForAthlete(athleteId)
 
+    /** Every bow, the deleted ones too, because old rounds still need their name and weight. */
     suspend fun rigsOnce(athleteId: String): List<RigEntity> = rigs.forAthleteOnce(athleteId)
 
     suspend fun activeRig(athleteId: String): RigEntity? = rigs.activeForAthlete(athleteId)
@@ -91,13 +100,20 @@ class Repository internal constructor(private val db: AppDatabase) {
     suspend fun setActiveRig(athleteId: String, rigId: String) = rigs.setActive(athleteId, rigId)
 
     /**
-     * Refuses to delete the active rig or the last remaining rig — caller activates another first.
+     * Puts a bow out of sight, for [restoreRig] to bring back. Refuses to delete the active rig or the last remaining rig — caller activates another first.
      */
     suspend fun deleteRig(rig: RigEntity): Boolean {
         if (rig.active) return false
-        if (rigs.countForAthlete(rig.athleteId) <= 1) return false
-        rigs.delete(rig.id)
+        if (rigsOnce(rig.athleteId).count { !Tuning.isRetired(it) } <= 1) return false
+        rigs.upsert(Tuning.retired(rig, System.currentTimeMillis()))
         return true
+    }
+
+    suspend fun retiredRigs(athleteId: String): List<RigEntity> = rigsOnce(athleteId).filter(Tuning::isRetired)
+
+    suspend fun restoreRig(id: String) {
+        val a = currentAthlete() ?: return
+        rigsOnce(a.id).firstOrNull { it.id == id }?.let { rigs.upsert(Tuning.retired(it, null)) }
     }
 
     suspend fun ensureAthlete(id: String, name: String, bodyMassKg: Double): AthleteEntity {

@@ -29,7 +29,8 @@ class RigsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val a = withContext(Dispatchers.IO) { repo.currentAthlete() }
             _athlete.value = a
-            if (a != null) _rigs.value = withContext(Dispatchers.IO) { repo.rigsOnce(a.id) }
+            if (a != null) _rigs.value =
+                withContext(Dispatchers.IO) { repo.rigsOnce(a.id).filterNot(Tuning::isRetired) }
         }
     }
 

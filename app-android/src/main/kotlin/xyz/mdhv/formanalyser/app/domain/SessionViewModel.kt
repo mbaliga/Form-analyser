@@ -553,6 +553,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What was read as a shot and wasn't leaves the session's figures. */
+    fun removeShot(shotId: String) {
+        val sid = currentSessionId ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.removeShot(sid, shotId) }
+            refresh()
+        }
+    }
+
     fun toggleBaseline(shotId: String, isBaseline: Boolean) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.setBaseline(shotId, isBaseline) }

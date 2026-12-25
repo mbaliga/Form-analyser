@@ -60,8 +60,7 @@ fun <T> HyleSegmented(
                     .selectable(selected = isSel, role = Role.RadioButton) { onSelect(opt) }
                     .padding(horizontal = 8.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
                 textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )

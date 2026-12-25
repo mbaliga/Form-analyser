@@ -99,6 +99,8 @@ data class RigTuning(
     val sightMarks: Map<Int, String> = emptyMap(),
     /** The draw weights this bow had before, each until the moment it was changed, oldest first. */
     val pastWeights: List<PastWeight> = emptyList(),
+    /** When the bow was deleted. It is kept, out of sight, because old rounds need its weight. */
+    val retiredAtMs: Long? = null,
 ) {
     /**
      * Bridge to the core-equipment [TuningSpec] for math/validation. Built through
@@ -198,6 +200,11 @@ object Tuning {
             drawLengthMm = drawLengthMm,
         )
     }
+
+    fun isRetired(rig: RigEntity): Boolean = parseFull(rig.tuningJson).retiredAtMs != null
+
+    fun retired(rig: RigEntity, atMs: Long?): RigEntity =
+        rig.copy(tuningJson = encodeFull(parseFull(rig.tuningJson).copy(retiredAtMs = atMs)))
 
     /** The bow's weight at [atMs], which for an old round is the one it had then. */
     fun effectivePoundage(rig: RigEntity, drawLengthMm: Int?, atMs: Long): EffectivePoundage? {

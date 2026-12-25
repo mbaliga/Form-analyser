@@ -61,7 +61,9 @@ class WellnessAssembler(private val repo: Repository) {
             SessionLoad(
                 date = epochToDate(s.startedAtEpochMs),
                 arrows = arrows,
-                sessionPoundageLbs = s.drawWeightLbs.takeIf { it > 0.0 },
+                // A bow whose weight was filled in later had it then too.
+                sessionPoundageLbs = s.drawWeightLbs.takeIf { it > 0.0 }
+                    ?: rigs[s.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm, s.startedAtEpochMs)?.lbs },
                 durationMin = s.durationS?.let { it / 60.0 },
                 // Effort for this time is already in the practice it was filmed during.
                 rpe = post?.rpe.takeUnless { coveredByPractice(s.startedAtEpochMs, practices) },

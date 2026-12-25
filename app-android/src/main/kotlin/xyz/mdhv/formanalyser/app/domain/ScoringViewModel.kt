@@ -130,6 +130,12 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         return@action { copy(snapshot = s, completionMessage = null) }
     }
 
+    /** Back to the list. The card stays as it is. */
+    fun closeCard() = action {
+        val cards = repo.recent(ALL_CARDS)
+        return@action { copy(snapshot = null, recent = cards, completionMessage = null) }
+    }
+
     fun openScorecard(id: String) = action {
         val s = repo.snapshot(id)
         return@action { copy(snapshot = s, completionMessage = null) }

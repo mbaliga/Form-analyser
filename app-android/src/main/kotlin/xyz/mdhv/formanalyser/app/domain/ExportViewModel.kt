@@ -441,7 +441,11 @@ class ExportViewModel @JvmOverloads constructor(
             1 -> " One document could not be read, so only its title and date are in the file."
             else -> " $lost documents could not be read, so only their titles and dates are in the file."
         }
-        return "Exported ${payloads.size} table(s), $rows row(s) to a ${if (signed) ".croc" else ".crocbak"} archive.$missing"
+        // Reading a file back holds it in memory, so there is a size it refuses.
+        val tooBig = rows > MAX_ARCHIVE_ROWS || rowCounts.values.any { it > MAX_TABLE_ROWS } ||
+            payloads.values.any { it.size > MAX_ENTRY_BYTES } || payloads.values.sumOf { it.size.toLong() } > MAX_ARCHIVE_BYTES
+        val warning = if (tooBig) " This history is too large to be imported again, so keep this phone's copy." else ""
+        return "Exported ${payloads.size} table(s), $rows row(s) to a ${if (signed) ".croc" else ".crocbak"} archive.$missing$warning"
     }
 
     /**
@@ -1087,6 +1091,8 @@ class ExportViewModel @JvmOverloads constructor(
             if (sqlName in RetractionRegistry.parents) predicates += "deletedAt IS NULL"
             // A pause that came from a life event would give the event away.
             if (sqlName == "hiatus") predicates += "lifeEventId IS NULL"
+            // A deleted bow is marked in its own details; see Tuning.retired.
+            if (sqlName == "rig") predicates += "(tuningJson IS NULL OR tuningJson NOT LIKE '%\"retiredAtMs\":%')"
             for (ref in RetractionRegistry.ownedRefs(sqlName)) {
                 predicates +=
                     "NOT EXISTS (SELECT 1 FROM `${ref.parent}` p WHERE p.id = `$sqlName`.`${ref.column}` AND p.deletedAt IS NOT NULL)"

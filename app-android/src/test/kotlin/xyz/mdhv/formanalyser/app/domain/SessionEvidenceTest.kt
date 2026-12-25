@@ -148,6 +148,36 @@ class SessionEvidenceTest {
     }
 
     @Test
+    fun aDeletedBowStillWeighsInOldRoundsAndCanComeBack() = runBlocking {
+        fun bow(id: String, active: Boolean) = xyz.mdhv.formanalyser.app.data.RigEntity(
+            id, "a", id, "RECURVE", Tuning.encodeFull(RigTuning(otfLbs = 36.0)), active, now,
+        )
+        repo.upsertRig(bow("old", active = false))
+        assertEquals("The last bow stays", false, repo.deleteRig(bow("old", active = false)))
+        repo.upsertRig(bow("new", active = true))
+        assertEquals(true, repo.deleteRig(bow("old", active = false)))
+        assertEquals(listOf("old"), repo.retiredRigs("a").map { it.id })
+        assertEquals(36.0, Tuning.effectivePoundage(repo.rigsOnce("a").first { it.id == "old" }, null, now)!!.lbs, 0.0)
+        repo.restoreRig("old")
+        assertEquals(emptyList<String>(), repo.retiredRigs("a").map { it.id })
+    }
+
+    @Test
+    fun whatWasNotAShotLeavesTheSessionAndItsCount() = runBlocking {
+        db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
+        db.shotDao().insertAll((0..2).map { xyz.mdhv.formanalyser.app.data.ShotEntity("shot$it", "s", "a", it, "{}", null, false) })
+        repo.removeShot("s", "shot1")
+        assertEquals(listOf("shot0", "shot2"), repo.shotsOnce("s").map { it.id })
+        assertNull(repo.sessionById("s")!!.arrowsActual)
+        repo.finishSession("s", null, 60, 2)
+        repo.removeShot("s", "shot0")
+        assertEquals(1, repo.sessionById("s")!!.arrowsActual)
+        repo.finishSession("s", null, 60, 6)
+        repo.removeShot("s", "shot2")
+        assertEquals("A count the athlete set stays", 6, repo.sessionById("s")!!.arrowsActual)
+    }
+
+    @Test
     fun aClipCanBeFoundAndDeletedAfterItsSessionWas() = runBlocking {
         db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
         repo.saveCaptureMedia(clip("clip", "s"))

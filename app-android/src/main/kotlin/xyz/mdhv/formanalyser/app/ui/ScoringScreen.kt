@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +47,8 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
     val snapshot = state.snapshot
     val haptic = rememberHaptics()
     var chooser by rememberSaveable { mutableStateOf(false) }
+    var fromList by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fromList && snapshot != null) { fromList = false; vm.closeCard() }
     var custom by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var contextOpen by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +174,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                         // Without this the list was inert and ScoringViewModel.openScorecard had no
                         // caller: an interrupted card could only be resumed via Quick score, and a
                         // finished one could not be reviewed at all.
-                        modifier = Modifier.fillMaxWidth().clickable { vm.openScorecard(s.id) },
+                        modifier = Modifier.fillMaxWidth().clickable { fromList = true; vm.openScorecard(s.id) },
                     )
                 }
             }

@@ -101,4 +101,22 @@ class ExportViewModelQueryTest {
             }
         }
     }
+
+    @Test
+    fun aDeletedBowStaysHome() {
+        SQLiteDatabase.create(null).use { database ->
+            database.execSQL("CREATE TABLE `rig` (id TEXT NOT NULL, tuningJson TEXT)")
+            database.insertOrThrow("rig", null, ContentValues().apply { put("id", "bare") })
+            listOf("kept" to RigTuning(otfLbs = 30.0), "deleted" to RigTuning(otfLbs = 30.0, retiredAtMs = 1)).forEach { (id, tuning) ->
+                database.insertOrThrow("rig", null, ContentValues().apply {
+                    put("id", id)
+                    put("tuningJson", Tuning.encodeFull(tuning))
+                })
+            }
+            database.rawQuery(ExportViewModel.tableDumpQuery("rig") + " ORDER BY id", null).use { cursor ->
+                val ids = generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }.toList()
+                assertEquals(listOf("bare", "kept"), ids)
+            }
+        }
+    }
 }

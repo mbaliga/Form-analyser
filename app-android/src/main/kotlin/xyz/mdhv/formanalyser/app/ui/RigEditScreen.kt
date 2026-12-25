@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +70,9 @@ fun AdvancedTuningSection(
     onChange: (RigTuning) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable(initial) { mutableStateOf(!isAdvancedEmpty(initial)) }
+    var expanded by rememberSaveable { mutableStateOf(!isAdvancedEmpty(initial)) }
+    // Opens once there is something in it, and never folds shut under someone typing.
+    LaunchedEffect(isAdvancedEmpty(initial)) { if (!isAdvancedEmpty(initial)) expanded = true }
     var adv by remember(initial) { mutableStateOf(initial) }
 
     fun update(next: RigTuning) {
