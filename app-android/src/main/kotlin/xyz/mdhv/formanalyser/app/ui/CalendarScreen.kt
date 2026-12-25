@@ -67,7 +67,7 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "$month",
+                month.format(DateTimeFormatter.ofPattern("LLLL yyyy")),
                 style = MaterialTheme.typography.headlineMedium,
                 color = Hyle.OnBackground,
             )

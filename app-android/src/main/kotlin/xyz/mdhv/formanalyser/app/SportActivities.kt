@@ -21,12 +21,15 @@ abstract class SportSessionActivity(private val sport: Sport) : ComponentActivit
         setContent {
             val prefs = remember { AppPrefs(this) }
             val theme by prefs.themeMode.collectAsState(initial = ThemeMode.SYSTEM.name)
-            FormAnalyserTheme(ThemeMode.fromStorage(theme)) { SportSessionScreen(sport, ::finish) }
+            FormAnalyserTheme(ThemeMode.fromStorage(theme)) { SportSessionScreen(sport, intent.getStringExtra(SESSION), ::finish) }
         }
     }
 
     companion object {
-        fun intent(context: Context, sport: Sport): Intent = Intent(
+        private const val SESSION = "session"
+
+        /** [sessionId] is the past session to show opened. */
+        fun intent(context: Context, sport: Sport, sessionId: String? = null): Intent = Intent(
             context,
             when (sport) {
                 Sport.ARCHERY -> ArcheryPracticeActivity::class.java
@@ -34,7 +37,7 @@ abstract class SportSessionActivity(private val sport: Sport) : ComponentActivit
                 Sport.MUAY_THAI -> MuayThaiActivity::class.java
                 Sport.CLIMBING -> BoulderingActivity::class.java
             },
-        )
+        ).putExtra(SESSION, sessionId)
     }
 }
 

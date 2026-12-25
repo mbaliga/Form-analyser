@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +69,9 @@ private enum class LogType(val label: String, val privateClass: Boolean = false)
 fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     var picked by rememberSaveable { mutableStateOf<LogType?>(null) }
+    // Going back to the types keeps what was typed, for when the form is opened again.
+    val forms = rememberSaveableStateHolder()
+    BackHandler(enabled = picked != null) { picked = null }
     val hiatusOffer by vm.hiatusOfferFor.collectAsState()
     val recent by vm.recentCheckins.collectAsState()
 
@@ -114,6 +119,7 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
             }
         } else {
             val open = picked
+            forms.SaveableStateProvider(open?.name.orEmpty()) {
             when (open) {
                 LogType.CHECKIN -> CheckinForm(vm, onDone)
                 LogType.REST -> RestForm(vm, onDone)
@@ -126,6 +132,7 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                 LogType.MEDICATION -> MedicationForm(vm, onDone)
                 LogType.EVENT -> EventForm(vm, onDone)
                 null -> {}
+            }
             }
             LoggedEntries(vm, open)
             TextButton(onClick = { picked = null }) { Text("Back to types") }
@@ -332,7 +339,7 @@ private fun RestForm(vm: WellnessViewModel, onDone: () -> Unit) {
 @Composable
 private fun MoodForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var mood by rememberSaveable { mutableStateOf<Int?>(null) }
-    var tags by remember { mutableStateOf(setOf<String>()) }
+    var tags by rememberSaveable { mutableStateOf(setOf<String>()) }
     var note by rememberSaveable { mutableStateOf("") }
     HyleFiveScale("Mood", mood, "Very low", "Very good") { mood = it }
     HyleChipFlow {

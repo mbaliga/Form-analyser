@@ -211,7 +211,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             onDismissRequest = { historyRegion = null },
             title = { Text(bodyRegionDisplayName(r)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (history.isEmpty()) Text("No pain logged here.")
                     history.take(10).forEach {
                         Row(
@@ -367,7 +367,7 @@ private fun PainDial(region: String, onSave: (Int, List<String>) -> Unit, onDism
         onDismissRequest = onDismiss,
         title = { Text(bodyRegionDisplayName(region)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Intensity")
                 HyleStepper(intensity, { intensity = it }, 0..10)
                 HyleChipFlow {

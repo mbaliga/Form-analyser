@@ -477,7 +477,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 val normalized = HandednessNormalizer.normalize(window, handed)
                 val analysis = ArcheryAnalyzer.analyzeWithSpans(normalized)
-                val offset = repo.shotsOnce(sid).size
+                val offset = repo.shotsOnce(sid).maxOfOrNull { it.indexInSession + 1 } ?: 0
                 repo.saveShots(
                     analysis.features.mapIndexed { i, f ->
                         val span = analysis.spans.getOrNull(i)

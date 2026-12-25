@@ -154,7 +154,7 @@ private fun PracticeRow(row: Practice, onOpenReview: (String) -> Unit, onOpenCar
                 SportSummary.minutes(row.session.durationSeconds),
             ).joinToString(" / "),
             onClick = Sport.fromId(row.session.sportId)?.let { sport ->
-                { context.startActivity(SportSessionActivity.intent(context, sport)) }
+                { context.startActivity(SportSessionActivity.intent(context, sport, row.session.id)) }
             },
         )
     }

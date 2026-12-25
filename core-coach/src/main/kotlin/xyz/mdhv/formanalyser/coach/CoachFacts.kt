@@ -17,7 +17,7 @@ data class ShotLoadSummary(
 }
 
 /** Time spent on one sport. Opponents, notes and results stay out of it. */
-data class PracticeSummary(val sport: String, val sessions28d: Int, val minutes28d: Int)
+data class PracticeSummary(val sport: String, val sessions28d: Int, val minutes28d: Int, val sessions7d: Int, val minutes7d: Int)
 
 /** The athlete's active bow setup, for tuning-aware coaching. */
 data class RigSummary(
@@ -107,7 +107,9 @@ object Grounding {
             )
         }
         if (facts.practice.isNotEmpty()) {
-            val text = facts.practice.joinToString("; ") { "${it.sport} ${it.sessions28d} sessions / ${it.minutes28d} min" }
+            val text = facts.practice.joinToString("; ") {
+                "${it.sport} ${it.sessions28d} sessions / ${it.minutes28d} min (7d: ${it.sessions7d} sessions / ${it.minutes7d} min)"
+            }
             out += FactLine("practice", "Practice in 28d: $text", PrivacyClass.SHAREABLE)
         }
         facts.streak?.let { s ->

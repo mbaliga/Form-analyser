@@ -326,9 +326,11 @@ private fun ShotCard(
                         val cleaned = raw.filter { it.isDigit() }.take(2)
                         scoreText = cleaned
                         val v = cleaned.toIntOrNull()
-                        onScore(if (v != null && v in 0..10) v.toDouble() else null)
+                        // A number that can't be a score changes nothing.
+                        if (v == null || v <= 10) onScore(v?.toDouble())
                     },
                     label = { Text("Score 0–10") },
+                    isError = (scoreText.toIntOrNull() ?: 0) > 10,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.width(140.dp),
                 )

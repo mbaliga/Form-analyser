@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.sport
 
+import xyz.mdhv.formanalyser.app.ui.DeleteWithQuestion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -218,7 +219,7 @@ private fun CardsAndUndo(vm: SportSessionViewModel, bout: Bout, state: BoutState
             QuietButton(if (cardsOpen) "Hide cards" else "Cards") { cardsOpen = !cardsOpen }
             QuietButton("End bout") { leaving = !leaving }
         } else {
-            QuietButton("Discard", onClick = vm::dropBout)
+            DeleteWithQuestion("this bout", label = "Discard") { vm.dropBout() }
         }
     }
     if (cardsOpen && state.phase != BoutPhase.FINISHED) {

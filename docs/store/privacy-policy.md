@@ -147,7 +147,7 @@ network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/
   chose, and a factsheet built from your own logs: training-load
   counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, your bow set-up (name, type, draw
   weight, draw length), how your latest filmed archery session differed from your baseline (average angles and times, never the video) and hours since your last check-in, depending on what you have logged.
-  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-140; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:24-28,46-52,58-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:364-407 -->
+  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-142; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:24-28,46-52,58-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:365-408 -->
 - **Your health goes only if you say so.** Your readiness with its reasons (which can reflect sleep,
   energy, soreness, pain and injuries), your active injuries, and medication taken in the last four
   weeks are sent only while "Share health facts" is on. It is off until you switch it on.

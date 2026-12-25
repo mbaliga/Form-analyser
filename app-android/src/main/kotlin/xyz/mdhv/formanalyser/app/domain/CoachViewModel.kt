@@ -353,12 +353,13 @@ class CoachViewModel(
             shots7d = v7.sumOf { it.arrows },
             sessions28d = v28.size,
             shots28d = v28.sumOf { it.arrows },
-        )
+        ).takeIf { it.shots28d > 0 }
 
         val practice = repo.allSportSessions(id).filter { it.startedAtEpochMs >= d28 }
             .groupBy { Sport.fromId(it.sportId) }
             .mapNotNull { (sport, group) ->
-                sport?.let { PracticeSummary(it.label, group.size, group.sumOf { p -> p.durationSeconds } / 60) }
+                sport?.let { PracticeSummary(it.label, group.size, group.sumOf { p -> p.durationSeconds } / 60,
+                        group.count { p -> p.startedAtEpochMs >= d7 }, group.filter { p -> p.startedAtEpochMs >= d7 }.sumOf { p -> p.durationSeconds } / 60) }
             }
 
         val injuries = repo.body.activeInjuries(id).map {

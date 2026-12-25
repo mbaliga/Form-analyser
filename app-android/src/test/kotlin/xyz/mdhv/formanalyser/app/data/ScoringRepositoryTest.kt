@@ -119,8 +119,10 @@ class ScoringRepositoryTest {
     }
 
     @Test
-    fun anUnfinishedCardComesBackFinishedWhileAnotherIsOpen() {
-        runBlocking {
+    fun anUnfinishedCardComesBackFinishedWhileAnotherIsOpen() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
             val first = repository.quickStart()
             repository.recordNumeric(first.session.id, ArrowScore(9))
             repository.deleteScorecard(first.session.id)

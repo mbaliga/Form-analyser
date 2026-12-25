@@ -274,7 +274,8 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                                 vm::recordPlot,
                             )
                             Text(
-                                "Tap where each arrow is. Its ring is scored from there.",
+                                "Tap where each arrow is. Its ring is scored from there." +
+                                    if (card.round.distanceMeters <= 25) " This scores as recurve: indoors with a compound, only the inner ring is a 10." else "",
                                 color = Hyle.OnSurfaceDim,
                             )
                             if (card.arrows.lastOrNull()?.plot?.let { EndScan.isLineCutter(it.radius) } == true)
@@ -611,7 +612,11 @@ private fun Ends(ends: List<EndSummary>, faceLayout: FaceLayout, editable: Boole
         AlertDialog(
             onDismissRequest = { changing = null },
             title = { Text("What did it score?") },
-            text = { Keypad(ScoreInput.keypad(faceLayout), { onReplace(id, it); changing = null }, enabled = true) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Keypad(ScoreInput.keypad(faceLayout), { onReplace(id, it); changing = null }, enabled = true)
+                }
+            },
             confirmButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
         )
     }

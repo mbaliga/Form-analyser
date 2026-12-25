@@ -56,7 +56,7 @@ import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 
 /** One screen for every sport: start, record, finish, look back. */
 @Composable
-fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
+fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Unit) {
     val vm: SportSessionViewModel = viewModel()
     val state by vm.state.collectAsState()
     var filming by rememberSaveable { mutableStateOf(false) }
@@ -90,7 +90,10 @@ fun SportSessionScreen(sport: Sport, onBack: () -> Unit) {
             }
             if (state.ready) {
                 when {
-                    live == null -> Idle(vm, sport, state)
+                    live == null -> {
+                        state.history.firstOrNull { it.entity.id == openedId }?.let { PastRow(vm, sport, it, startsOpen = true) }
+                        Idle(vm, sport, state)
+                    }
                     finishing -> Finish(vm, sport, live, state.saving) {
                         finishing = false
                         vm.keepGoing()
@@ -362,8 +365,8 @@ private fun History(vm: SportSessionViewModel, sport: Sport, state: SportSession
 }
 
 @Composable
-private fun PastRow(vm: SportSessionViewModel, sport: Sport, session: PastSession) {
-    var open by rememberSaveable(session.entity.id) { mutableStateOf(false) }
+private fun PastRow(vm: SportSessionViewModel, sport: Sport, session: PastSession, startsOpen: Boolean = false) {
+    var open by rememberSaveable(session.entity.id) { mutableStateOf(startsOpen) }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(session.entity.startedAtEpochMs))
     Column(Modifier.fillMaxWidth()) {
         Column(
