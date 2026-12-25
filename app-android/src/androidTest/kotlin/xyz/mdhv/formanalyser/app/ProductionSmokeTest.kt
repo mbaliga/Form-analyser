@@ -602,7 +602,7 @@ class ProductionSmokeTest {
                     instrumentation,
                     "Understand what changes performance. No projections, no causal shortcuts.",
                 )
-                assertTextEventually(instrumentation, "A complete scored round will establish your first baseline.")
+                assertTextEventually(instrumentation, "Finish a scored round to see it here.")
 
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Context")
