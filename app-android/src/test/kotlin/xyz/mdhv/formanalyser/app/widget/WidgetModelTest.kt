@@ -502,12 +502,17 @@ class WidgetModelTest {
     @Test
     fun aWriteRedrawsOnlyTheWidgetsThatReadIt() {
         assertEquals(
-            setOf(WidgetKind.LAST_SCORECARD, WidgetKind.THIS_WEEK, WidgetKind.QUICK_START),
+            "Readiness counts scored rounds as training",
+            setOf(WidgetKind.LAST_SCORECARD, WidgetKind.THIS_WEEK, WidgetKind.QUICK_START, WidgetKind.READINESS),
             WidgetTables.kindsFor(setOf("score_arrow")),
         )
         assertEquals(setOf(WidgetKind.READINESS), WidgetTables.kindsFor(setOf("checkin")))
         assertEquals(setOf(WidgetKind.NEXT_PHYSIO), WidgetTables.kindsFor(setOf("physio_session")))
-        assertEquals(setOf(WidgetKind.ACTIVE_RIG, WidgetKind.LAST_SCORECARD), WidgetTables.kindsFor(setOf("rig")))
+        assertEquals(setOf(WidgetKind.READINESS), WidgetTables.kindsFor(setOf("pain_log")))
+        assertEquals(
+            setOf(WidgetKind.ACTIVE_RIG, WidgetKind.LAST_SCORECARD, WidgetKind.READINESS),
+            WidgetTables.kindsFor(setOf("rig")),
+        )
         assertEquals(WidgetKind.entries.toSet(), WidgetTables.kindsFor(setOf("athletes")))
         assertTrue(WidgetTables.kindsFor(setOf("mood_entry", "cycle_entry", "document")).isEmpty())
         assertEquals(WidgetKind.entries.toSet(), WidgetTables.byKind.keys)
