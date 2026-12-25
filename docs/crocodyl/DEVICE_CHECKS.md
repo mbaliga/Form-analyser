@@ -17,6 +17,10 @@ checked by anyone yet. Tick it off on a real phone before the first upload.
 - [ ] Film two sessions from the same spot and one from another. Choose "Same as last time" and "New" to match,
       and check which shots each review counts in its baseline.
 - [ ] Left-handed: the live angle should follow the arm that holds the bow.
+- [ ] Home, "All practice": open an old filmed session and an old scorecard. Settings, Capture should list every
+      kept video, and delete one.
+- [ ] Mark the arrows on a photo of a triple face. Pinch to look closer. Can you put a mark where the arrow is?
+- [ ] Save sight marks for two distances on a bow, close the app, and find them again.
 
 ## Coach
 Needs a key from one of the four companies. Each question costs about a cent or less.
