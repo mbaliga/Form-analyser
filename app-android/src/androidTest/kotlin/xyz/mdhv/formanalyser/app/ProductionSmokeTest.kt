@@ -1019,6 +1019,9 @@ class ProductionSmokeTest {
             // The pose library is built for 64-bit ARM only. CI also runs this with the app installed as
             // ARM, and there the bundled model has to start.
             val canRead = System.getProperty("os.arch").orEmpty().let { it == "aarch64" || it.startsWith("arm64") }
+            if (InstrumentationRegistry.getArguments().getString("arm") == "true") {
+                assertTrue("The app was meant to run as ARM, but runs as ${System.getProperty("os.arch")}", canRead)
+            }
             scrollScreenUntilText(
                 instrumentation,
                 if (canRead) "No archer detected — frame the full body, side-on."
