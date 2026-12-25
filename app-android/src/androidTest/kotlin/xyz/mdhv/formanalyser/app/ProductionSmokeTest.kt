@@ -1259,7 +1259,18 @@ class ProductionSmokeTest {
     }
 
     private fun rootInActiveWindowOrNull(instrumentation: android.app.Instrumentation): AccessibilityNodeInfo? =
-        runCatching { instrumentation.uiAutomation.rootInActiveWindow }.getOrNull()
+        runCatching {
+            // While the camera runs, a changed button text can go unannounced, and the framework then
+            // keeps answering with the old one. Once a second, read the screen afresh.
+            val now = SystemClock.uptimeMillis()
+            if (android.os.Build.VERSION.SDK_INT >= 34 && now - lastFreshReadAt > 1_000) {
+                lastFreshReadAt = now
+                instrumentation.uiAutomation.clearCache()
+            }
+            instrumentation.uiAutomation.rootInActiveWindow
+        }.getOrNull()
+
+    private var lastFreshReadAt = 0L
 
     /** A failed step, with a small picture of the screen at that moment left in the device log. */
     private fun failedStep(instrumentation: android.app.Instrumentation, message: String): AssertionError {
