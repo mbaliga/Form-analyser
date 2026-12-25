@@ -49,7 +49,7 @@ import xyz.mdhv.formanalyser.model.ui.DockLayout
 import xyz.mdhv.formanalyser.model.ui.DockMode
 import kotlin.math.pow
 
-/** Crocodyl's Recurve adaptation of Bocal's two-level floating arc dock. */
+/** Crocodyl's adaptation of Bocal's two-level floating arc dock. */
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun ArcNavigationDock(
@@ -139,8 +139,8 @@ private fun ArcStage(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = "Current sport: Recurve" }
-                .testTag("nav-context-recurve"),
+                .semantics { contentDescription = "Crocodyl navigation" }
+                .testTag("nav-context"),
         ) {
             val unit = size.width / 400f
             val lower = Path().apply {
@@ -188,7 +188,7 @@ private fun ArcStage(
                 letterSpacing = .11f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             }
-            val contextText = "RECURVE  ·  ${shownContext.uppercase()}"
+            val contextText = shownContext.uppercase()
             val pathLength = android.graphics.PathMeasure(labelPath, false).length
             val textOffset = ((pathLength - paint.measureText(contextText)) / 2f).coerceAtLeast(0f)
             drawContext.canvas.nativeCanvas.drawTextOnPath(contextText, labelPath, textOffset, 3f * unit, paint)

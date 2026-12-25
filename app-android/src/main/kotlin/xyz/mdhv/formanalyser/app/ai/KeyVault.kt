@@ -20,9 +20,13 @@ import xyz.mdhv.formanalyser.coach.Provider
  */
 class KeyVault(private val context: Context) {
 
-    private val aead: Aead by lazy {
+    private var opened: Aead? = null
+
+    private fun aead(): Aead = opened ?: open().also { opened = it }
+
+    private fun open(): Aead {
         AeadConfig.register()
-        AndroidKeysetManager.Builder()
+        return AndroidKeysetManager.Builder()
             .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
             .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
             .withMasterKeyUri(MASTER_KEY_URI)
@@ -43,7 +47,14 @@ class KeyVault(private val context: Context) {
             clearKey(provider)
             return
         }
-        val ciphertext = aead.encrypt(key.toByteArray(Charsets.UTF_8), provider.name.toByteArray(Charsets.UTF_8))
+        fun encrypt() = aead().encrypt(key.toByteArray(Charsets.UTF_8), provider.name.toByteArray(Charsets.UTF_8))
+        val ciphertext = runCatching { encrypt() }.recoverCatching { opened = null; encrypt() }.getOrElse {
+            // The key these were locked with is gone, so none of them can be read again. Start over.
+            context.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+            store.edit().clear().commit()
+            opened = null
+            encrypt()
+        }
         val encoded = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
         store.edit().putString(prefKey(provider), encoded).apply()
     }
@@ -53,7 +64,7 @@ class KeyVault(private val context: Context) {
         val encoded = store.getString(prefKey(provider), null) ?: return null
         return runCatching {
             val ciphertext = Base64.decode(encoded, Base64.NO_WRAP)
-            val plaintext = aead.decrypt(ciphertext, provider.name.toByteArray(Charsets.UTF_8))
+            val plaintext = aead().decrypt(ciphertext, provider.name.toByteArray(Charsets.UTF_8))
             String(plaintext, Charsets.UTF_8)
         }.getOrNull()
     }

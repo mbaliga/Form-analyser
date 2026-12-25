@@ -52,13 +52,13 @@ internal fun LiveSession.with(c: Counted) =
 internal fun SessionDocument.with(c: Counted) =
     copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
 
-/** A corrected score decides who won, unless the bout was stopped before either reached its target. */
+/** A corrected score decides who won, unless the bout was stopped before either reached its target. Level stays level, or with whoever had priority. */
 internal fun BoutRecord.corrected(mine: Int, theirs: Int): BoutRecord {
     if (mine == myScore && theirs == theirScore) return this
     val target = BoutFormat.fromId(format)?.target
     val won = when {
-        winner == null && (target == null || maxOf(mine, theirs) < target) -> null
-        mine == theirs -> winner
+        winner == null && target != null && maxOf(mine, theirs) < target -> null
+        mine == theirs -> winner.takeIf { target != null }
         mine > theirs -> "me"
         else -> "them"
     }

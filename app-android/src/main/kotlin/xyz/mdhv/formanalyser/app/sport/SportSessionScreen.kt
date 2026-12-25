@@ -148,7 +148,7 @@ private fun AddPast(vm: SportSessionViewModel) {
         Label("When")
         val day = LocalDate.now().minusDays(daysAgo.toLong())
         QuietButton(if (daysAgo == 0) "Today  >" else "${day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))}  >") { choosing = true }
-        if (choosing) DayDialog(day, { choosing = false }) {
+        if (choosing) DayDialog(day, last = LocalDate.now(), onClose = { choosing = false }) {
             daysAgo = ChronoUnit.DAYS.between(it, LocalDate.now()).toInt().coerceIn(0, 3650)
         }
         Label("How long")

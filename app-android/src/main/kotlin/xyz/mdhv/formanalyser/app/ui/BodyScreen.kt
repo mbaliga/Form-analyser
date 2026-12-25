@@ -242,7 +242,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         if (exercises.isEmpty()) "Saving marks today's session as done." else "Tick what you did.",
                         color = Hyle.OnSurfaceDim,

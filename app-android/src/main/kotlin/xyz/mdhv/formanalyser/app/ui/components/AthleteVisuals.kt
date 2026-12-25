@@ -116,7 +116,7 @@ fun CrocodylHero(
                         Modifier.weight(1f).fillMaxWidth(.88f),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("CROCODYL  /  RECURVE", color = Hyle.RadiumGreen, fontSize = 10.sp, letterSpacing = 1.7.sp)
+                        Text("CROCODYL  /  ARCHERY", color = Hyle.RadiumGreen, fontSize = 10.sp, letterSpacing = 1.7.sp)
                         Text(
                             "Find your rhythm.",
                             style = MaterialTheme.typography.headlineMedium,

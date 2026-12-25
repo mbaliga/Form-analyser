@@ -52,8 +52,8 @@ import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
 
 private class ReplayRequest(val ms: Long)
 
-/** Where the player is in the list: after the title, the baseline line and what to work on. */
-private const val PLAYER_ITEM = 3
+/** Where the player is in the list: after the title, the baseline line, the caution, correcting and what to work on. */
+private const val PLAYER_ITEM = 5
 
 @Composable
 fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {

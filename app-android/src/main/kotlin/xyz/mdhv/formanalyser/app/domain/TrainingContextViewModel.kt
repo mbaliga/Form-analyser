@@ -15,6 +15,9 @@ class TrainingContextViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AthleteFeatureRepository(app)
     private val _defaults = MutableStateFlow<SessionDefaults?>(null)
     val defaults: StateFlow<SessionDefaults?> = _defaults
-    fun load() { viewModelScope.launch { _defaults.value = withContext(Dispatchers.IO) { repo.smartDefaults() } } }
-    fun remember(defaults: SessionDefaults, pinSetup: Boolean) { viewModelScope.launch { withContext(Dispatchers.IO) { val pins = if (pinSetup) setOf("discipline", "rig", "venue", "distance", "target", "arrows", "round", "intent") else emptySet(); repo.saveDefaults(defaults, pins) }; _defaults.value = defaults } }
+    private val _pinned = MutableStateFlow(false)
+    /** Whether the last setup was pinned. Read before [defaults], so both are known together. */
+    val pinned: StateFlow<Boolean> = _pinned
+    fun load() { viewModelScope.launch { _pinned.value = withContext(Dispatchers.IO) { repo.setupIsPinned() }; _defaults.value = withContext(Dispatchers.IO) { repo.smartDefaults() } } }
+    fun remember(defaults: SessionDefaults, pinSetup: Boolean) { viewModelScope.launch { withContext(Dispatchers.IO) { val pins = if (pinSetup) setOf("discipline", "rig", "venue", "distance", "target", "arrows", "round", "intent") else emptySet(); repo.saveDefaults(defaults, pins) }; _pinned.value = pinSetup; _defaults.value = defaults } }
 }

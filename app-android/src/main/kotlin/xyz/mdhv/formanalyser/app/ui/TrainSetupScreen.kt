@@ -50,6 +50,7 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
     var intent by rememberSaveable { mutableStateOf("") }
     var selectedRound by rememberSaveable { mutableStateOf<String?>(null) }
     var pinSetup by rememberSaveable { mutableStateOf(false) }
+    val pinned by contextVm.pinned.collectAsState()
     var advanced by rememberSaveable { mutableStateOf(false) }
     var override by rememberSaveable { mutableStateOf<Handedness?>(null) }
     var preGate by rememberSaveable { mutableStateOf(false) }
@@ -62,6 +63,7 @@ fun TrainSetupScreen(vm: SessionViewModel, onStarted: () -> Unit, onManageRigs: 
             venue = d.venue.orEmpty()
             intent = d.trainingIntent.orEmpty()
             selectedRound = d.roundId
+            pinSetup = pinned
             applied = true
         }
     }
@@ -255,7 +257,7 @@ private fun RangeSetupPanel() {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("RANGE SETUP  /  OLYMPIC RECURVE", color = Hyle.RadiumGreen, style = MaterialTheme.typography.labelSmall)
+                Text("RANGE SETUP", color = Hyle.RadiumGreen, style = MaterialTheme.typography.labelSmall)
                 Text("New session", color = Hyle.OnBackground, style = MaterialTheme.typography.headlineMedium)
             }
             Text("Set your distance, then focus on the shot.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodySmall)

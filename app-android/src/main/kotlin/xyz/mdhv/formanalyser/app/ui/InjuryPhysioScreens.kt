@@ -104,7 +104,7 @@ private fun decodePhysioExercises(
  * than popping the stack, so its arrow lands here too.
  */
 @Composable
-private fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
+internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
     var asking by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = dirty) { asking = true }
     if (asking)
@@ -213,6 +213,7 @@ fun InjuryEditScreen(
     // Saved, because Android can rebuild this screen while the camera is in front of it.
     var pendingCapture by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    var refused by rememberSaveable { mutableStateOf(false) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null && existing != null) {
@@ -259,7 +260,10 @@ fun InjuryEditScreen(
     val requestCameraPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startCameraCapture()
-            else cameraError = "Camera permission is needed to capture a document photo."
+            else {
+                cameraError = "Camera permission is needed to capture a document photo."
+                refused = true
+            }
         }
     fun captureDocument() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -356,6 +360,7 @@ fun InjuryEditScreen(
                 Text("Take document photo")
             }
             cameraError?.let { Text(it, color = Hyle.Danger) }
+            if (refused && cameraError != null) TextButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
         }
 
         // Save is gated on a region, and used to be the ONLY control here — so an athlete who

@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -170,9 +171,15 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
 /** Asks for a day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DayDialog(day: LocalDate, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
+internal fun DayDialog(day: LocalDate, last: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
     // The picker counts days in UTC, whatever the phone's time zone.
-    val picker = rememberDatePickerState(day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val picker = rememberDatePickerState(
+        day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) =
+                last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        },
+    )
     DatePickerDialog(
         onDismissRequest = onClose,
         confirmButton = {
@@ -474,7 +481,7 @@ private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
         )
     }
     if (choosing) {
-        DayDialog(LocalDate.parse(day), { choosing = false }) { day = it.toString() }
+        DayDialog(LocalDate.parse(day), onClose = { choosing = false }) { day = it.toString() }
     }
     Button(
         onClick = {

@@ -44,7 +44,7 @@ fun SettingsStreakScreen(vm: WellnessViewModel) {
     val openHiatus by vm.openHiatus.collectAsState()
     val planned = plannedCsv.split(',').map { it.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Streak & rest", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         HyleSectionHeader("Planned rest days")
         HyleDayChips(planned) { d ->

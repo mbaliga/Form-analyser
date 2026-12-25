@@ -220,23 +220,31 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
     var marked by
         rememberSaveable(existing?.id) {
             mutableStateOf(
-                t.markedLbs?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-                    ?: ""
+                t.markedLbs.plain()
             )
         }
     var otf by
         rememberSaveable(existing?.id) {
             mutableStateOf(
-                t.otfLbs?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-                    ?: ""
+                t.otfLbs.plain()
             )
         }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     // Phase 4: the full tuning spec (advanced fields). Basics stay the source of truth in the
     // fields
     // above and are re-stamped onto this value at save time; here we only carry the advanced setup.
-    var sightMarks by remember(existing?.id) { mutableStateOf(Tuning.parseFull(existing?.tuningJson).sightMarks) }
-    var adv by remember(existing?.id) { mutableStateOf(Tuning.parseFull(existing?.tuningJson)) }
+    // Kept as text, so turning the phone keeps what was typed.
+    val savedJson = remember(existing?.id) { Tuning.encodeFull(Tuning.parseFull(existing?.tuningJson)) }
+    var advJson by rememberSaveable(existing?.id) { mutableStateOf(savedJson) }
+    val adv = remember(advJson) { Tuning.parseFull(advJson) }
+    val shown = listOf(name, bow.name, riser, marked, otf, advJson)
+    val first = remember(existing?.id) {
+        listOf(
+            existing?.name ?: "My bow", BowType.fromStorage(existing?.bowType).name, (t.riserLengthIn ?: 25.0).toInt(),
+            t.markedLbs.plain(), t.otfLbs.plain(), savedJson,
+        )
+    }
+    val leave = rememberDiscardGuard(dirty = shown != first && (rigId == null || existing != null), onLeave = onDone)
 
     Column(
         Modifier.col().verticalScroll(rememberScrollState()),
@@ -281,7 +289,7 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
 
-        SightMarks(sightMarks) { sightMarks = it }
+        SightMarks(adv.sightMarks) { advJson = Tuning.encodeFull(adv.copy(sightMarks = it)) }
 
         // Phase 4 advanced tuning (collapsible). Live effective poundage (measured OTF, else
         // marked)
@@ -295,7 +303,8 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
                     if (bow == BowType.COMPOUND) null else riser.toDouble(),
                     bow,
                 ),
-            onChange = { adv = it },
+            // The editor starts from the marks it was opened with; the ones above are newer.
+            onChange = { advJson = Tuning.encodeFull(it.copy(sightMarks = adv.sightMarks)) },
         )
 
         val poundageValid = PoundageValidation.isValidInput(marked) && PoundageValidation.isValidInput(otf)
@@ -311,7 +320,6 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
                         markedLbs = marked.toDoubleOrNull(),
                         riserLengthIn = if (bow == BowType.COMPOUND) null else riser.toDouble(),
                         otfLbs = otf.toDoubleOrNull(),
-                        sightMarks = sightMarks,
                     )
                 vm.saveRig(existing?.id, name, bow, Tuning.encodeFull(full))
                 onDone()
@@ -321,6 +329,7 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         ) {
             Text("Save")
         }
+        TextButton(onClick = leave, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         if (existing != null) {
             OutlinedButton(
                 onClick = {
@@ -336,6 +345,8 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         }
     }
 }
+
+private fun Double?.plain(): String = this?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }.orEmpty()
 
 /** The sight setting for each distance, kept with the bow it belongs to. */
 @Composable

@@ -215,7 +215,7 @@ private fun DatabaseLoadingScreen() {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
-                "CROCODYL  /  RECURVE",
+                "CROCODYL",
                 color = Hyle.RadiumGreen,
                 style = MaterialTheme.typography.labelMedium,
                 letterSpacing = 2.sp,

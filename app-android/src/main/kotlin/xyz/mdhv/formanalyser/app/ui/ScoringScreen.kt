@@ -392,7 +392,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
             onDismissRequest = { chooser = false },
             title = { Text("Choose round") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RoundPack.builtIns.forEach { r ->
                         TextButton(
                             onClick = {
@@ -888,14 +888,9 @@ private fun CustomRoundDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onStart(
-                        n,
-                        d.toIntOrNull() ?: 18,
-                        f.toIntOrNull() ?: 40,
-                        a.toIntOrNull() ?: 3,
-                        e.toIntOrNull() ?: 10,
-                    )
-                }
+                    onStart(n.ifBlank { "Custom practice" }, d.toInt(), f.toInt(), a.toInt(), e.toInt())
+                },
+                enabled = listOf(d, f, a, e).all { (it.toIntOrNull() ?: 0) > 0 },
             ) {
                 Text("Start")
             }

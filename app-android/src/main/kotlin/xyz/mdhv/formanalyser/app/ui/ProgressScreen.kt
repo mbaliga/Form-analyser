@@ -503,7 +503,7 @@ private fun PlanDialog(
         onDismissRequest = onDismiss,
         title = { Text("Training plan") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(t, { t = it }, label = { Text("Title") })
                 OutlinedTextField(p, { p = it }, label = { Text("Phase") })
                 OutlinedTextField(f, { f = it }, label = { Text("Focus") })
@@ -536,7 +536,7 @@ private fun InterventionDialog(onDismiss: () -> Unit, onSave: (String, String, S
         onDismissRequest = onDismiss,
         title = { Text("Record change") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(k, { k = it }, label = { Text("Kind") })
                 OutlinedTextField(t, { t = it }, label = { Text("Title") })
                 OutlinedTextField(n, { n = it }, label = { Text("Note") })

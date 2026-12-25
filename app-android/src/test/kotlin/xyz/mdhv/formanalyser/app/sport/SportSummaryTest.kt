@@ -84,6 +84,9 @@ class SportSummaryTest {
         assertEquals("them", bout("a", "me").corrected(3, 5).winner)
         assertEquals("me", bout("a", "me").corrected(5, 3).winner)
         assertEquals(null, bout("a", null).copy(myScore = 2, theirScore = 1).corrected(2, 3).winner)
+        val open = bout("a", null).copy(format = "practice", myScore = 3, theirScore = 3)
+        assertEquals("me", open.corrected(4, 3).winner)
+        assertEquals(null, open.corrected(4, 3).corrected(3, 3).winner)
     }
 
     @Test

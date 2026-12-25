@@ -528,7 +528,7 @@ class ProductionSmokeTest {
                 assertTextEventually(instrumentation, "Home")
                 assertTextEventually(instrumentation, "Train")
                 assertTextEventually(instrumentation, "Score")
-                assertTextEventually(instrumentation, "Current sport: Recurve")
+                assertTextEventually(instrumentation, "Crocodyl navigation")
                 assertTextEventually(instrumentation, "Quick add")
                 assertTextEventually(instrumentation, "Settings")
                 assertTextEventually(instrumentation, "Progress")
@@ -583,7 +583,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 assertTextAbsent(instrumentation, "Crocodyl")
                 assertTextEventually(instrumentation, "Find your rhythm.")
                 assertTextEventually(instrumentation, "ACTIVE RIG")
@@ -619,7 +619,7 @@ class ProductionSmokeTest {
 
                 clickBottomTabEventually(instrumentation, "Home")
                 // Home keeps its place, and the label sits above the heading, so scroll to the label.
-                scrollScreenUntilText(instrumentation, "CROCODYL  /  RECURVE", forward = false)
+                scrollScreenUntilText(instrumentation, "CROCODYL  /  ARCHERY", forward = false)
                 assertTextEventually(instrumentation, "Find your rhythm.")
 
                 scrollScreenUntilText(instrumentation, "Score", forward = false)
@@ -645,7 +645,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Body & recovery")
                 clickTextEventually(instrumentation, "Injuries")
@@ -680,7 +680,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Body & recovery")
                 clickTextEventually(instrumentation, "Physio")
@@ -714,7 +714,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -744,7 +744,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -776,7 +776,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Injuries")
                 scrollScreenUntilText(instrumentation, "Log injury", forward = true)
@@ -808,7 +808,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickBottomTabEventually(instrumentation, "Body")
                 clickTextEventually(instrumentation, "Physio")
                 scrollScreenUntilText(instrumentation, "New physio plan", forward = true)
@@ -850,7 +850,7 @@ class ProductionSmokeTest {
         try {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use {
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 waitForAthlete(scoringRepository)
                 val athlete = runBlocking { repository.currentAthlete() }
                 assertNotNull("The main shell did not initialize a training profile", athlete)
@@ -1008,7 +1008,7 @@ class ProductionSmokeTest {
                 }
                 return found
             }
-            assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+            assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
             clickBottomTabEventually(instrumentation, "Train")
             clickTextEventually(instrumentation, "WA Recurve 70 m · 72 arrows")
             clickTextEventually(instrumentation, "Start recording")
@@ -1069,7 +1069,7 @@ class ProductionSmokeTest {
         }
         // The session has to stay within reach, however much is done after it.
         ActivityScenario.launch(MainActivity::class.java).use {
-            assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+            assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
             scrollScreenUntilText(instrumentation, "All practice  >", forward = true)
             clickTextEventually(instrumentation, "All practice  >")
             assertTextEventually(instrumentation, "Practice")
@@ -1092,7 +1092,7 @@ class ProductionSmokeTest {
             runBlocking { prefs.setOnboarded(true) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 waitForAthlete(repository)
                 // Avoid resuming or changing an athlete's pre-existing card on shared/local test devices.
                 assumeTrue("Quick Score smoke requires no pre-existing active scorecard", runBlocking { repository.resumeActive() == null })
@@ -1133,7 +1133,7 @@ class ProductionSmokeTest {
             // A new Activity gets a new ViewModel; the screen must resume the persisted card.
             ActivityScenario.launch(MainActivity::class.java).use {
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
-                assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
                 clickTextEventually(instrumentation, "Score")
                 assertTextEventually(instrumentation, expectedSummary)
             }
@@ -1414,7 +1414,7 @@ class ProductionSmokeTest {
     ) {
         val root = rootInActiveWindowOrNull(instrumentation)
             ?: throw failedStep(instrumentation, "Primary navigation is not accessible")
-        val dock = root.findVisibleTextNode("Current sport: Recurve")
+        val dock = root.findVisibleTextNode("Crocodyl navigation")
             ?: throw failedStep(instrumentation, "Could not locate the Bocal arc navigation stage")
         val bounds = Rect().also(dock::getBoundsInScreen)
         val seatX = mapOf("Home" to 46.8f, "Train" to 123.6f, "Progress" to 200f, "Body" to 276.4f, "Calendar" to 353.2f)

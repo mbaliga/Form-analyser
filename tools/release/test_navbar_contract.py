@@ -20,7 +20,8 @@ def bottom_bar_source() -> str:
 class NavbarContractTest(unittest.TestCase):
     def test_mobile_nav_uses_bocal_curved_stage_and_five_tabs(self) -> None:
         source = bottom_bar_source()
-        self.assertIn('"RECURVE  ·  ${shownContext.uppercase()}"', source)
+        self.assertIn('val contextText = shownContext.uppercase()', source)
+        self.assertNotIn('RECURVE', source, "the dock serves four sports")
         self.assertIn("drawTextOnPath(contextText", source)
         self.assertIn("dockSeat(18f, 50.79f", source)
         self.assertIn("rotationZ = -11.37f", source)
