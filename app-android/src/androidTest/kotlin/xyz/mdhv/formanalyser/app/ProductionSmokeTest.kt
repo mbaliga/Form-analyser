@@ -26,6 +26,7 @@ import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -54,6 +55,7 @@ import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.CheckinEntity
+import xyz.mdhv.formanalyser.app.data.DocumentEntity
 import xyz.mdhv.formanalyser.app.data.InjuryEntity
 import xyz.mdhv.formanalyser.app.data.PainLogEntity
 import xyz.mdhv.formanalyser.app.data.ScoreSessionEntity
@@ -62,6 +64,8 @@ import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.ai.AiSettings
 import xyz.mdhv.formanalyser.app.domain.ExportViewModel
 import xyz.mdhv.formanalyser.app.exchange.AndroidKeyProvider
+import xyz.mdhv.formanalyser.app.vault.Vault
+import xyz.mdhv.formanalyser.exchange.ExportTier
 
 /**
  * Small on-device contract for the release-critical app boundary.
@@ -187,6 +191,8 @@ class ProductionSmokeTest {
                 )
             }
 
+            viewModel.setTier(ExportTier.FULL)
+            ExportViewModel.HealthGroup.entries.forEach { viewModel.setGrant(it, true) }
             viewModel.export(uri)
             val outcome = withTimeout(30_000) { viewModel.outcome.first { it != null }!! }
             assertTrue("Synthetic signed export failed: ${outcome.message}", outcome.ok)
@@ -239,6 +245,52 @@ class ProductionSmokeTest {
             destination.delete()
             database.close()
             context.deleteDatabase(testDatabaseName)
+        }
+    }
+
+    @Test
+    fun aDocumentTravelsWithAnExportAndOpensOnTheOtherSide() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val application = context.applicationContext as android.app.Application
+        val suffix = UUID.randomUUID().toString()
+        val names = listOf("document-from-$suffix.db", "document-to-$suffix.db")
+        val (from, to) = names.map { Room.databaseBuilder(context, AppDatabase::class.java, it).build() }
+        val vault = Vault(context)
+        val id = "document-$suffix"
+        val content = ByteArray(200_000) { (it * 31).toByte() }
+        val destination = File(File(context.cacheDir, "share").apply { mkdirs() }, "document-$suffix.croc")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destination)
+        try {
+            val stored = vault.encrypt(content.inputStream(), id)
+            from.bodyDao().insertDocument(
+                DocumentEntity(id, "athlete-$suffix", 1L, "Scan", "image/jpeg", stored.encPath, stored.sha256, stored.sizeBytes),
+            )
+            val sender = ExportViewModel(application, from)
+            sender.setTier(ExportTier.FULL)
+            sender.setGrant(ExportViewModel.HealthGroup.DOCUMENTS, true)
+            sender.export(uri)
+            val sent = withTimeout(30_000) { sender.outcome.first { it != null }!! }
+            assertTrue(sent.message, sent.ok)
+
+            // The other phone has neither the row nor the file.
+            assertTrue(vault.delete(stored.encPath))
+            val receiver = ExportViewModel(application, to)
+            receiver.inspectImport(uri)
+            withTimeout(30_000) { while (receiver.importPreview.value == null && receiver.importOutcome.value == null) delay(50) }
+            assertNotNull(receiver.importOutcome.value?.message, receiver.importPreview.value)
+            receiver.importInspected()
+            val taken = withTimeout(30_000) { receiver.importOutcome.first { it != null }!! }
+            assertTrue(taken.message, taken.ok)
+
+            val row = to.bodyDao().documentById(id)!!
+            val opened = vault.decryptToView(row.encPath, id, "jpg")
+            assertTrue("The document came back changed", content.contentEquals(opened.readBytes()))
+        } finally {
+            destination.delete()
+            vault.discardOrphan(id)
+            vault.wipeViewCache()
+            listOf(from, to).forEach { it.close() }
+            names.forEach(context::deleteDatabase)
         }
     }
 

@@ -119,8 +119,9 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchTo(kind: SegmentKind) = edit { it.copy(clock = it.clock.switchTo(kind, now())) }
 
-    fun togglePause() = edit {
-        it.copy(clock = if (it.clock.isPaused) it.clock.resume(now()) else it.clock.pause(now()))
+    /** A bout or round under way stops too, and starts again only when asked to. */
+    fun togglePause() {
+        if (state.value.live?.clock?.isPaused == true) keepGoing() else pauseToFinish()
     }
 
     /** Stops every clock, so time spent on the finish screen is not trained time. */
@@ -133,7 +134,7 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Back from the finish screen. A bout or round starts again only when asked to. */
+    /** Runs the practice clock again. A bout or round starts again only when asked to. */
     fun keepGoing() = edit { it.copy(clock = it.clock.resume(now())) }
 
     /** For a session that was left running overnight. */

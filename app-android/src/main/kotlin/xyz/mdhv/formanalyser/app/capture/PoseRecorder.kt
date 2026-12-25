@@ -134,8 +134,9 @@ class PoseRecorder(
     fun stop(): PoseSequence? {
         val snapshot = frameBuffer.stop()
         if (snapshot.size < 2) return null
-        val durationSec = (snapshot.last().tNanos - snapshot.first().tNanos) / 1e9
-        val fps = if (durationSec > 0) (snapshot.size - 1) / durationSec else 30.0
+        // The usual gap between frames. An average would count time out of view as slow filming.
+        val gap = snapshot.zipWithNext { a, b -> b.tNanos - a.tNanos }.sorted().let { it[it.size / 2] }
+        val fps = if (gap > 0) 1e9 / gap else 30.0
         return PoseSequence(snapshot, fps)
     }
 

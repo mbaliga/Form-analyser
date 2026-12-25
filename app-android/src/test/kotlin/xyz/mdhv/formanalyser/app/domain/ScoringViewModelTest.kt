@@ -70,6 +70,22 @@ class ScoringViewModelTest {
     }
 
     @Test
+    fun aCardFinishedEarlyCanBeReopenedAndFilled() {
+        viewModel.quickStart()
+        viewModel.state.awaitUntil { it.snapshot != null && !it.saving }
+        viewModel.recordToken("9")
+        viewModel.state.awaitUntil { it.snapshot!!.card.total == 9 && !it.saving }
+        viewModel.finish()
+        viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }
+
+        viewModel.reopen()
+        viewModel.state.awaitUntil { it.snapshot!!.session.status == "ACTIVE" && !it.saving }
+        viewModel.recordToken("8")
+        val state = viewModel.state.awaitUntil { it.snapshot!!.card.total == 17 }
+        assertNull(state.snapshot!!.session.completedAt)
+    }
+
+    @Test
     fun endScanCandidate_neverMovesTheTotalUntilAHumanConfirmsIt() {
         viewModel.quickStart()
         viewModel.state.awaitUntil { it.snapshot != null && !it.saving }

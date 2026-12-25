@@ -246,6 +246,17 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             snapshotUnlocked(sessionId)
         }
 
+    /** Opens a finished scorecard again, exactly as it was, unless another one is being scored. */
+    suspend fun reopen(sessionId: String): Snapshot =
+        db.withTransaction {
+            val s = scoring.session(sessionId) ?: error("Score session not found")
+            check(s.deletedAt == null) { "This scorecard was deleted; restore it from Settings → Data to keep scoring." }
+            val open = scoring.activeForAthlete(s.athleteId)
+            check(open == null || open.id == s.id) { "Finish ${open?.roundName} first. Only one scorecard is open at a time." }
+            scoring.reopen(sessionId, System.currentTimeMillis())
+            snapshotUnlocked(sessionId)
+        }
+
     suspend fun finish(sessionId: String): Pair<Snapshot, Int?> =
         db.withTransaction {
             val cur = snapshotUnlocked(sessionId)

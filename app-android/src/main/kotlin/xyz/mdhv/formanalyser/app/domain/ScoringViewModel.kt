@@ -619,6 +619,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun reopen() {
+        val id = _state.value.snapshot?.session?.id ?: return
+        action {
+            val s = repo.reopen(id)
+            return@action { copy(snapshot = s, completionMessage = null) }
+        }
+    }
+
     fun finish() {
         val cur = _state.value.snapshot ?: return
         action {

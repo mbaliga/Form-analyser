@@ -227,13 +227,21 @@ internal object WidgetSource {
         return WidgetContent.QuickStart(open, archer)
     }
 
-    /** When the readiness widget's level next changes on its own: its check-in going stale. */
+    /** When the readiness widget's level next changes on its own: a check-in or pain log it uses going stale. */
     suspend fun readinessStaleAtMs(context: Context): Long? {
         val db = WidgetDatabase.openOrNull(context) ?: return null
         return runCatching {
             val athlete = db.athleteDao().firstOrNull() ?: return null
+            val now = System.currentTimeMillis()
+            val pain = db.bodyDao().painSince(
+                athlete.id,
+                now - xyz.mdhv.formanalyser.wellness.WellnessConstants.STALENESS_H * 3_600_000L,
+            )
             ReadinessTiming.staleAtMs(
-                WellnessAssembler(Repository(db)).checkinEvidence(athlete.id).oldestAtMs,
+                listOfNotNull(
+                    WellnessAssembler(Repository(db)).checkinEvidence(athlete.id, now).oldestAtMs,
+                    pain.minOfOrNull { it.ts },
+                ).minOrNull(),
                 xyz.mdhv.formanalyser.wellness.WellnessConstants.STALENESS_H,
             )
         }.getOrNull()

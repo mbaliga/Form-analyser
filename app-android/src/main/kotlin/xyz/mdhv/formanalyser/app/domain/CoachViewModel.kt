@@ -379,7 +379,7 @@ class CoachViewModel(
             checkinAgeHours = checkinAgeHours,
             formDeltas = formDeltas(sessions),
             // MEDICAL — rides behind an explicit per-request grant in Redaction.
-            medications = repo.wellness.medicationNames(),
+            medications = repo.wellness.medicationNames(d28),
             // PRIVATE — never reaches a cloud/export; Redaction gates it.
             moodNote = repo.wellness.latestNote(id),
         )

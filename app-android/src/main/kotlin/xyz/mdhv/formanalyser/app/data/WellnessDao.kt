@@ -108,8 +108,9 @@ interface WellnessDao {
     @Query("SELECT * FROM medication_entry ORDER BY ts DESC")
     suspend fun allMedications(): List<MedicationEntity>
 
-    @Query("SELECT DISTINCT name FROM medication_entry ORDER BY name")
-    suspend fun medicationNames(): List<String>
+    /** What was actually taken since [fromTs]. An old or skipped dose is not a current medication. */
+    @Query("SELECT DISTINCT name FROM medication_entry WHERE taken = 1 AND ts >= :fromTs ORDER BY name")
+    suspend fun medicationNames(fromTs: Long): List<String>
 
     // --- events ---
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertEvent(e: EventEntity)

@@ -165,6 +165,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val a = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
             _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
+            // It may have been changed in Settings since this screen was last open.
+            _athleteHandedness.value = Handedness.fromStorage(a.handedness)
         }
     }
 

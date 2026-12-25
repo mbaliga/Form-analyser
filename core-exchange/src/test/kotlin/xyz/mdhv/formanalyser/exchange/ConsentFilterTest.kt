@@ -33,7 +33,7 @@ class ConsentFilterTest {
 
     @Test
     fun `MEDICAL only included in FULL and only with an explicit grant`() {
-        val medical = PrivacyRegistry.medicalTables()
+        val medical = PrivacyRegistry.grantableTables()
         require(medical.isNotEmpty())
 
         // FULL, no grants -> MEDICAL_NEEDS_GRANT
@@ -57,8 +57,16 @@ class ConsentFilterTest {
     }
 
     @Test
+    fun `a training-only export holds nothing about health`() {
+        val included = ConsentFilter.filter(allTables, ExportTier.SHAREABLE_ONLY).included
+        val health = setOf("checkin", "soreness", "injury", "pain_log", "physio_plan", "physio_exercise", "physio_session")
+        assertTrue(included.intersect(health).isEmpty())
+        assertTrue("session" in included)
+    }
+
+    @Test
     fun `partial medical grant includes only the granted table`() {
-        val medical = PrivacyRegistry.medicalTables().toList()
+        val medical = PrivacyRegistry.grantableTables().toList()
         require(medical.size >= 2) { "test assumes >=2 medical tables" }
         val decision = ConsentFilter.filter(
             requestedTables = medical.toSet(),
@@ -98,7 +106,7 @@ class ConsentFilterTest {
         val decision = ConsentFilter.filter(
             requestedTables = allTables,
             tier = ExportTier.FULL,
-            medicalGrants = PrivacyRegistry.medicalTables(),
+            medicalGrants = PrivacyRegistry.grantableTables(),
         )
         for (table in allTables) {
             val includedHere = table in decision.included
@@ -123,7 +131,7 @@ class ConsentFilterTest {
         )
         // MEDICAL tables land under NOT_IN_TIER in the shareable-only tier.
         assertEquals(
-            PrivacyRegistry.medicalTables(),
+            PrivacyRegistry.grantableTables(),
             decision.withheld[WithheldReason.NOT_IN_TIER] ?: emptySet(),
         )
     }

@@ -40,6 +40,7 @@ import xyz.mdhv.formanalyser.app.BuildConfig
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.exchange.AndroidKeyProvider
 import xyz.mdhv.formanalyser.app.exchange.ExchangeTrustStore
+import xyz.mdhv.formanalyser.app.vault.Vault
 import xyz.mdhv.formanalyser.exchange.ConsentDecision
 import xyz.mdhv.formanalyser.exchange.ConsentFilter
 import xyz.mdhv.formanalyser.exchange.CrocEnvelope
@@ -68,6 +69,7 @@ class ExportViewModel @JvmOverloads constructor(
     app: Application,
     private val database: AppDatabase = AppDatabase.get(app),
     private val keyProvider: AndroidKeyProvider = AndroidKeyProvider(),
+    private val vault: Vault = Vault(app),
 ) : AndroidViewModel(app) {
     private val trustStore = ExchangeTrustStore(app)
     private val json = Json {
@@ -104,6 +106,10 @@ class ExportViewModel @JvmOverloads constructor(
         val manifest: CrocbakManifest,
         val tables: Map<String, JsonArray>,
         val signedFingerprint: String? = null,
+        /** The archive on disk, kept only while it holds document files still to be taken in. */
+        val file: File? = null,
+        /** Documents whose own file is in the archive, already checked against its row. */
+        val documentFiles: Set<String> = emptySet(),
     )
 
     private val _tier = MutableStateFlow(ExportTier.SHAREABLE_ONLY)
@@ -132,8 +138,13 @@ class ExportViewModel @JvmOverloads constructor(
 
     private var inspectedArchive: ArchiveBundle? = null
 
-    /** MEDICAL tables the athlete may grant, per the registry (e.g. medication_entry, document). */
-    val medicalTables: List<String> = PrivacyRegistry.medicalTables().sorted()
+    /** What the athlete may add to an export beyond their training, a group at a time. */
+    enum class HealthGroup(val tables: Set<String>) {
+        CHECKINS(setOf("checkin", "soreness")),
+        BODY(setOf("injury", "pain_log", "physio_plan", "physio_exercise", "physio_session")),
+        MEDICATION(setOf("medication_entry")),
+        DOCUMENTS(setOf("document")),
+    }
 
     fun load() {
         if (_fingerprint.value != null) return
@@ -152,9 +163,8 @@ class ExportViewModel @JvmOverloads constructor(
         refreshPreview()
     }
 
-    fun toggleMedicalGrant(table: String) {
-        val cur = _medicalGrants.value
-        _medicalGrants.value = if (table in cur) cur - table else cur + table
+    fun setGrant(group: HealthGroup, on: Boolean) {
+        _medicalGrants.value = if (on) _medicalGrants.value + group.tables else _medicalGrants.value - group.tables
         refreshPreview()
     }
 
@@ -245,7 +255,7 @@ class ExportViewModel @JvmOverloads constructor(
         _busy.value = true
         _importOutcome.value = null
         _importPreview.value = null
-        inspectedArchive = null
+        dropInspected()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -313,7 +323,7 @@ class ExportViewModel @JvmOverloads constructor(
                 onSuccess = { message ->
                     _importOutcome.value = ExportOutcome(true, message)
                     _importPreview.value = null
-                    inspectedArchive = null
+                    dropInspected()
                 },
                 onFailure = {
                     _importOutcome.value =
@@ -323,8 +333,16 @@ class ExportViewModel @JvmOverloads constructor(
         }
     }
 
-    fun cancelImport() {
+    /** The copy in the cache can hold readable documents, so it goes as soon as it is done with. */
+    private fun dropInspected() {
+        inspectedArchive?.file?.delete()
         inspectedArchive = null
+    }
+
+    override fun onCleared() = dropInspected()
+
+    fun cancelImport() {
+        dropInspected()
         _importPreview.value = null
     }
 
@@ -404,6 +422,7 @@ class ExportViewModel @JvmOverloads constructor(
             manifest
         }
 
+        var lost = 0
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(signedManifest.serialize().toByteArray())
@@ -413,11 +432,43 @@ class ExportViewModel @JvmOverloads constructor(
                 zip.write(bytes)
                 zip.closeEntry()
             }
+            payloads["document"]?.let { lost = writeDocumentFiles(zip, it) }
         }
 
         val rows = rowCounts.values.sum()
-        return "Exported ${payloads.size} table(s), $rows row(s) to a ${if (signed) ".croc" else ".crocbak"} archive."
+        val missing = when (lost) {
+            0 -> ""
+            1 -> " One document could not be read, so only its title and date are in the file."
+            else -> " $lost documents could not be read, so only their titles and dates are in the file."
+        }
+        return "Exported ${payloads.size} table(s), $rows row(s) to a ${if (signed) ".croc" else ".crocbak"} archive.$missing"
     }
+
+    /**
+     * Each document's own file, readable, beside its row. The row holds the file's SHA-256 and the
+     * signature covers the row, so a swapped file is caught on the way in. Returns how many are lost.
+     */
+    private fun writeDocumentFiles(zip: ZipOutputStream, documentTable: ByteArray): Int {
+        var lost = 0
+        for (row in json.parseToJsonElement(documentTable.decodeToString()).jsonArray) {
+            val id = row.jsonObject.text("id") ?: continue
+            val plain = row.jsonObject.text("encPath")?.let { runCatching { vault.decryptToView(it, id, "export") }.getOrNull() }
+            if (plain == null) {
+                lost++
+                continue
+            }
+            try {
+                zip.putNextEntry(ZipEntry("$FILE_PREFIX$id"))
+                plain.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            } finally {
+                plain.delete()
+            }
+        }
+        return lost
+    }
+
+    private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /**
      * Generic `SELECT *` dump of a fixed, code-owned table name to a JSON array (bytes + row
@@ -460,10 +511,24 @@ class ExportViewModel @JvmOverloads constructor(
         val input =
             getApplication<Application>().contentResolver.openInputStream(uri)
                 ?: error("cannot open archive")
-        val bytes = input.use { it.readBounded(MAX_ARCHIVE_BYTES) }
-        val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
-        if (first?.toInt()?.toChar() == '{') {
-            val envelope = CrocEnvelope.deserialize(bytes.decodeToString())
+        val file = SafExportPublisher.newStagingFile(getApplication<Application>().cacheDir)
+        try {
+            input.use { source -> file.outputStream().use { source.copyBounded(it, MAX_FILE_BYTES) } }
+            val archive = readArchive(file)
+            if (archive.documentFiles.isEmpty()) file.delete()
+            return archive.copy(file = file.takeIf { archive.documentFiles.isNotEmpty() })
+        } catch (t: Throwable) {
+            file.delete()
+            throw t
+        }
+    }
+
+    private fun readArchive(file: File): ArchiveBundle {
+        val first = file.inputStream().buffered().use { source ->
+            generateSequence { source.read().takeIf { it >= 0 } }.map { it.toChar() }.take(1024).firstOrNull { !it.isWhitespace() }
+        }
+        if (first == '{') {
+            val envelope = CrocEnvelope.deserialize(file.inputStream().use { it.readBounded(MAX_ARCHIVE_BYTES) }.decodeToString())
             require(envelope.payloadType == CrocEnvelope.BACKUP_PAYLOAD) { "unsupported .croc payload" }
             require(envelope.verify()) { "the .croc signature is invalid" }
             val archive = readArchive(java.io.ByteArrayInputStream(envelope.payload()))
@@ -472,22 +537,33 @@ class ExportViewModel @JvmOverloads constructor(
             }
             return archive.copy(signedFingerprint = envelope.senderFingerprint)
         }
-        return readArchive(java.io.ByteArrayInputStream(bytes))
+        return readArchive(file.inputStream())
     }
 
     private fun readArchive(input: InputStream): ArchiveBundle {
         val entries = LinkedHashMap<String, ByteArray>()
+        var tableBytes = 0L
+        val fileHashes = LinkedHashMap<String, String>()
         input.buffered().use { source ->
             ZipInputStream(source).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name
                     require(!entry.isDirectory) { "unexpected directory: $name" }
+                    if (FILE_ENTRY.matches(name)) {
+                        val id = name.removePrefix(FILE_PREFIX)
+                        require(id !in fileHashes && fileHashes.size < MAX_TABLE_ROWS) { "duplicate archive entry: $name" }
+                        fileHashes[id] = zip.sha256Bounded(Vault.MAX_BYTES)
+                        zip.closeEntry()
+                        continue
+                    }
                     require(name == "manifest.json" || TABLE_ENTRY.matches(name)) {
                         "unexpected archive entry: $name"
                     }
                     require(name !in entries) { "duplicate archive entry: $name" }
                     entries[name] = zip.readBounded(MAX_ENTRY_BYTES)
+                    tableBytes += entries.getValue(name).size
+                    require(tableBytes <= MAX_ARCHIVE_BYTES * 4L) { "the archive is too large" }
                     zip.closeEntry()
                 }
             }
@@ -524,7 +600,11 @@ class ExportViewModel @JvmOverloads constructor(
         require(MessageDigest.isEqual(checksum.toByteArray(), manifest.contentChecksum.toByteArray())) {
             "checksum does not match; the archive may be damaged or altered"
         }
-        return ArchiveBundle(manifest, tables, verifiedSignerFingerprint(manifest))
+        val declared = tables["document"].orEmpty().mapNotNull { it as? JsonObject }.associate { it.text("id") to it.text("sha256") }
+        require(fileHashes.all { (id, hash) -> declared[id].equals(hash, ignoreCase = true) }) {
+            "a document file does not match its record"
+        }
+        return ArchiveBundle(manifest, tables, verifiedSignerFingerprint(manifest), documentFiles = fileHashes.keys)
     }
 
     /**
@@ -615,6 +695,45 @@ class ExportViewModel @JvmOverloads constructor(
         )
 
     private fun mergeArchive(archive: ArchiveBundle, adopter: String? = null): String {
+        // Files first: a row must never point at one that didn't make it.
+        val restored = restoreDocumentFiles(archive)
+        try {
+            return mergeRows(archive, adopter, restored)
+        } catch (t: Throwable) {
+            restored.values.forEach { vault.delete(it) }
+            throw t
+        }
+    }
+
+    /** Encrypts the archive's new documents into this phone's vault. Document id to its new path. */
+    private fun restoreDocumentFiles(archive: ArchiveBundle): Map<String, String> {
+        val file = archive.file ?: return emptyMap()
+        val known = HashSet<String>()
+        database.openHelper.readableDatabase.query("SELECT id FROM document").use { while (it.moveToNext()) known += it.getString(0) }
+        val restored = LinkedHashMap<String, String>()
+        try {
+            ZipInputStream(file.inputStream().buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val id = entry.name.removePrefix(FILE_PREFIX)
+                    if (!FILE_ENTRY.matches(entry.name) || id in known || id !in archive.documentFiles) continue
+                    vault.discardOrphan(id)
+                    restored[id] = vault.encrypt(UnclosedStream(zip), id).encPath
+                }
+            }
+        } catch (t: Throwable) {
+            restored.values.forEach { vault.delete(it) }
+            throw t
+        }
+        return restored
+    }
+
+    /** One entry of a zip, read by something that closes what it reads. */
+    private class UnclosedStream(source: InputStream) : java.io.FilterInputStream(source) {
+        override fun close() = Unit
+    }
+
+    private fun mergeRows(archive: ArchiveBundle, adopter: String?, documentPaths: Map<String, String>): String {
         val room = database
         var inserted = 0L
         var kept = 0L
@@ -647,7 +766,11 @@ class ExportViewModel @JvmOverloads constructor(
                             skippedRetracted++
                             continue
                         }
-                        val own = adopt(logical, row, adopter, hasActiveRig) ?: continue
+                        val adopted = adopt(logical, row, adopter, hasActiveRig) ?: continue
+                        val own =
+                            if (logical != "document") adopted
+                            // The path is this phone's own, never the other one's. Empty: no file came along.
+                            else JsonObject(adopted + ("encPath" to JsonPrimitive(documentPaths[row.text("id")].orEmpty())))
                         val names = own.keys.toList()
                         val statement =
                             statements.getOrPut(names) { db.compileStatement(insertStatement(sqlName, names)) }
@@ -864,6 +987,32 @@ class ExportViewModel @JvmOverloads constructor(
         return JsonObject(obj)
     }
 
+    private fun InputStream.copyBounded(out: OutputStream, limit: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            require(total <= limit) { "the file is too large" }
+            out.write(buffer, 0, read)
+        }
+    }
+
+    private fun InputStream.sha256Bounded(limit: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            require(total <= limit) { "archive entry is too large" }
+            digest.update(buffer, 0, read)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun InputStream.readBounded(limit: Int): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -945,6 +1094,9 @@ class ExportViewModel @JvmOverloads constructor(
         }
 
         private val TABLE_ENTRY = Regex("tables/[a-z0-9_]+\\.json")
+        private const val FILE_PREFIX = "files/"
+        private val FILE_ENTRY = Regex("files/[A-Za-z0-9_-]{1,128}")
+        private const val MAX_FILE_BYTES = 1024L * 1024 * 1024
         private const val MAX_ENTRY_BYTES = 32 * 1024 * 1024
         private const val MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 

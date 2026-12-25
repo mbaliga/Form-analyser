@@ -66,7 +66,7 @@ object Redaction {
     /** Decide a single fact. Returns null when kept, or the reason string when withheld. */
     private fun withholdReason(privacy: PrivacyClass, policy: RedactionPolicy): String? = when (privacy) {
         PrivacyClass.SHAREABLE -> null
-        PrivacyClass.MEDICAL -> if (policy.medicalGrant) null else R_MEDICAL_GRANT
+        PrivacyClass.HEALTH, PrivacyClass.MEDICAL -> if (policy.medicalGrant) null else R_MEDICAL_GRANT
         PrivacyClass.PRIVATE -> when (policy.destination) {
             CoachDestination.CLOUD -> R_CLOUD_PRIVATE
             CoachDestination.EXPORT -> R_EXPORT_PRIVATE

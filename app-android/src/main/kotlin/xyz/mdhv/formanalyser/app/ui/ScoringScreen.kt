@@ -33,7 +33,7 @@ import xyz.mdhv.formanalyser.scoring.EndScan
 import xyz.mdhv.formanalyser.scoring.RoundPack
 import xyz.mdhv.formanalyser.scoring.FaceLayout
 import xyz.mdhv.formanalyser.scoring.ScoreInput
-import xyz.mdhv.formanalyser.scoring.SetMatchSummary
+import xyz.mdhv.formanalyser.scoring.SetMatchSummary.Winner
 
 @Composable
 fun ScoringScreen(vm: ScoringViewModel) {
@@ -283,20 +283,18 @@ fun ScoringScreen(vm: ScoringViewModel) {
                     ) {
                         Text("Undo")
                     }
-                    Button(
-                        onClick = {
-                            haptic(HapticCue.COMPLETE)
-                            vm.finish()
-                        },
-                        enabled = canScore,
-                    ) {
-                        Text(
-                            when {
-                                !open -> "Finished"
-                                card.isComplete() -> "Finish"
-                                else -> "Save practice"
-                            }
-                        )
+                    if (open) {
+                        Button(
+                            onClick = {
+                                haptic(HapticCue.COMPLETE)
+                                vm.finish()
+                            },
+                            enabled = canScore,
+                        ) {
+                            Text(if (card.isComplete()) "Finish" else "Finish early")
+                        }
+                    } else {
+                        OutlinedButton(onClick = vm::reopen, enabled = !state.saving) { Text("Reopen") }
                     }
                 }
             }
@@ -336,7 +334,7 @@ fun ScoringScreen(vm: ScoringViewModel) {
                 )
             }
             if (card.round.scoringKind.name == "SET_MATCH")
-                item { MatchControls(card.pendingOpponentEndIndex, vm, match, canScore) }
+                item { MatchControls(card.pendingOpponentEndIndex, vm, card.opponentEndTotals, card.isTiedAfterAllSets, card.shootOffWinner, canScore) }
             state.completionMessage?.let { msg ->
                 item { Card(Modifier.fillMaxWidth()) { Text(msg, Modifier.padding(16.dp)) } }
             }
@@ -679,10 +677,13 @@ private fun EndScanPanel(
 private fun MatchControls(
     pendingEnd: Int?,
     vm: ScoringViewModel,
-    summary: xyz.mdhv.formanalyser.scoring.SetMatchSummary?,
+    recorded: Map<Int, Int>,
+    tied: Boolean,
+    shootOff: Winner?,
     enabled: Boolean,
 ) {
     var total by rememberSaveable(pendingEnd) { mutableStateOf("") }
+    var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (pendingEnd != null) {
             OutlinedTextField(
@@ -701,17 +702,47 @@ private fun MatchControls(
                 Text("Record opponent")
             }
         }
-        if (summary?.completedSets == 5 && summary.athleteSetPoints == summary.opponentSetPoints) {
-            Text("Shoot-off winner")
+        // A mistyped total can be put right for as long as the match is open.
+        if (enabled) {
+            recorded.toSortedMap().forEach { (end, points) ->
+                TextButton(onClick = { correcting = end }) { Text("Opponent, set ${end + 1}: $points  >") }
+            }
+        }
+        correcting?.let { end ->
+            var fixed by rememberSaveable(end) { mutableStateOf(recorded[end]?.toString().orEmpty()) }
+            AlertDialog(
+                onDismissRequest = { correcting = null },
+                title = { Text("Opponent, set ${end + 1}") },
+                text = { OutlinedTextField(fixed, { fixed = it.filter(Char::isDigit).take(2) }, label = { Text("Total") }) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            fixed.toIntOrNull()?.let { vm.setOpponentEndTotal(end, it) }
+                            correcting = null
+                        },
+                        enabled = fixed.toIntOrNull() in 0..30,
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { correcting = null }) { Text("Cancel") } },
+            )
+        }
+        if (tied) {
+            Text(
+                when (shootOff) {
+                    null -> "Shoot-off winner"
+                    Winner.ATHLETE -> "Shoot-off won. Tap to change"
+                    Winner.OPPONENT -> "Shoot-off lost. Tap to change"
+                },
+            )
             Row {
                 TextButton(
-                    onClick = { vm.setShootOffWinner(SetMatchSummary.Winner.ATHLETE) },
+                    onClick = { vm.setShootOffWinner(Winner.ATHLETE) },
                     enabled = enabled,
                 ) {
                     Text("Athlete")
                 }
                 TextButton(
-                    onClick = { vm.setShootOffWinner(SetMatchSummary.Winner.OPPONENT) },
+                    onClick = { vm.setShootOffWinner(Winner.OPPONENT) },
                     enabled = enabled,
                 ) {
                     Text("Opponent")

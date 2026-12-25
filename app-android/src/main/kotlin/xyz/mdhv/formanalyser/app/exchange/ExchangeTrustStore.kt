@@ -22,7 +22,7 @@ class ExchangeTrustStore(context: Context) {
 
     private fun key(athleteId: String): String = "athlete_${athleteId}"
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "crocodyl_exchange_trust"
     }
 }

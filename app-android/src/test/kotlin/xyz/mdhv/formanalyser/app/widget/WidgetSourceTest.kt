@@ -331,13 +331,13 @@ class WidgetSourceTest {
     fun readinessWithNoCheckinSaysSoWhereverTheLevelIsShown() = runBlocking {
         seedAthlete()
         val content = load(WidgetKind.READINESS) as WidgetContent.Readiness
-        // The cascade has nothing to lower the level with, so it reads Ready...
-        assertEquals(ReadinessMark.READY, content.model.mark)
+        // No answer is never a good sign...
+        assertEquals(ReadinessMark.NO_DATA, content.model.mark)
         assertNull(content.model.checkin)
         // ...and every layout that shows it says that no check-in is behind it.
         for (size in WidgetSize.entries) {
             val drawn = texts(content, WidgetKind.READINESS, size)
-            assertTrue("$size: $drawn", drawn.any { it.contains("● Ready") })
+            assertTrue("$size: $drawn", drawn.any { it.contains("Not enough data") })
             assertTrue("$size: $drawn", drawn.any { it.contains("No check-in logged") })
         }
     }

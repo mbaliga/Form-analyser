@@ -8,6 +8,7 @@ import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import com.google.crypto.tink.streamingaead.StreamingAeadConfig
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 
 /**
@@ -38,7 +39,11 @@ class Vault(private val context: Context) {
     data class Encrypted(val encPath: String, val sha256: String, val sizeBytes: Long)
 
     /** Stream-encrypt [source] into the vault. AD = the document row id. Max 25 MB. */
-    fun encryptFrom(source: Uri, documentId: String): Encrypted {
+    fun encryptFrom(source: Uri, documentId: String): Encrypted =
+        encrypt(requireNotNull(context.contentResolver.openInputStream(source)) { "cannot open source" }, documentId)
+
+    /** The same for bytes already at hand. Closes [source]. */
+    fun encrypt(source: InputStream, documentId: String): Encrypted {
         require(documentId.matches(SAFE_COMPONENT)) { "Invalid document id" }
         val outFile = File(vaultDir(), documentId)
         check(!outFile.exists()) { "Document already exists" }
@@ -46,8 +51,7 @@ class Vault(private val context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         try {
-            context.contentResolver.openInputStream(source).use { input ->
-                requireNotNull(input) { "cannot open source" }
+            source.use { input ->
                 streamingAead.newEncryptingStream(
                     stagingFile.outputStream(),
                     documentId.toByteArray(),
@@ -117,6 +121,12 @@ class Vault(private val context: Context) {
                 }
             }
             .getOrDefault(false)
+
+    /** Clears a file left behind under an id that no document has any more. */
+    fun discardOrphan(documentId: String) {
+        require(documentId.matches(SAFE_COMPONENT)) { "Invalid document id" }
+        File(vaultDir(), documentId).delete()
+    }
 
     fun wipeViewCache() {
         runCatching { viewDir().listFiles()?.forEach { it.delete() } }

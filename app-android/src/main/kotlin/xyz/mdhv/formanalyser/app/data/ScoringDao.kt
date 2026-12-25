@@ -136,6 +136,11 @@ interface ScoringDao {
     suspend fun finish(sessionId: String, roundComplete: Boolean, completedAt: Long)
 
     @Query(
+        "UPDATE score_session SET status = 'ACTIVE', roundComplete = 0, completedAt = NULL, updatedAt = :at WHERE id = :sessionId"
+    )
+    suspend fun reopen(sessionId: String, at: Long)
+
+    @Query(
         "SELECT * FROM score_session WHERE athleteId = :athleteId AND status = 'FINISHED' AND deletedAt IS NULL ORDER BY completedAt ASC"
     )
     suspend fun completedForAthlete(athleteId: String): List<ScoreSessionEntity>

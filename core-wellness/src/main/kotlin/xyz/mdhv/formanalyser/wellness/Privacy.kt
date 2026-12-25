@@ -3,6 +3,8 @@ package xyz.mdhv.formanalyser.wellness
 /** Data-model-wide privacy law (spec §3.5.4). */
 enum class PrivacyClass {
     SHAREABLE,
+    /** What the athlete wrote down about their body. Leaves only when picked for that export. */
+    HEALTH,
     MEDICAL,
     PRIVATE,
 }
@@ -41,8 +43,8 @@ object PrivacyRegistry {
         put("session_default", PrivacyClass.SHAREABLE)
         put("sport_session", PrivacyClass.SHAREABLE)
         // Phase 2 — wellness + life layer
-        put("checkin", PrivacyClass.SHAREABLE)
-        put("soreness", PrivacyClass.SHAREABLE)
+        put("checkin", PrivacyClass.HEALTH)
+        put("soreness", PrivacyClass.HEALTH)
         put("rest_day", PrivacyClass.SHAREABLE)
         put("hiatus", PrivacyClass.SHAREABLE)
         put("event", PrivacyClass.SHAREABLE)
@@ -51,11 +53,11 @@ object PrivacyRegistry {
         put("cycle_entry", PrivacyClass.PRIVATE)
         put("medication_entry", PrivacyClass.MEDICAL)
         // Phase 3 — body layer
-        put("pain_log", PrivacyClass.SHAREABLE)
-        put("injury", PrivacyClass.SHAREABLE)
-        put("physio_plan", PrivacyClass.SHAREABLE)
-        put("physio_exercise", PrivacyClass.SHAREABLE)
-        put("physio_session", PrivacyClass.SHAREABLE)
+        put("pain_log", PrivacyClass.HEALTH)
+        put("injury", PrivacyClass.HEALTH)
+        put("physio_plan", PrivacyClass.HEALTH)
+        put("physio_exercise", PrivacyClass.HEALTH)
+        put("physio_session", PrivacyClass.HEALTH)
         put("document", PrivacyClass.MEDICAL)
     }
 
@@ -63,6 +65,10 @@ object PrivacyRegistry {
 
     /** Tables that must never appear in any export tier. */
     fun privateTables(): Set<String> = byTable.filterValues { it == PrivacyClass.PRIVATE }.keys
+
+    /** Tables that leave only when the athlete picks them for that export. */
+    fun grantableTables(): Set<String> =
+        byTable.filterValues { it == PrivacyClass.MEDICAL || it == PrivacyClass.HEALTH }.keys
 
     /** Tables gated behind the per-item medical ceremony. */
     fun medicalTables(): Set<String> = byTable.filterValues { it == PrivacyClass.MEDICAL }.keys

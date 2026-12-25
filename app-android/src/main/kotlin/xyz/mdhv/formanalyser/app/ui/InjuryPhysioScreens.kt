@@ -607,6 +607,7 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
     var loaded by remember(documentId) { mutableStateOf(false) }
     var file by remember { mutableStateOf<File?>(null) }
     var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(documentId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(documentId) {
@@ -614,13 +615,22 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
         loaded = true
         val d = doc ?: return@LaunchedEffect
         scope.launch {
-            val f = vm.openDocument(d)
+            val f =
+                try {
+                    vm.openDocument(d)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                    return@launch
+                }
             file = f
             bitmap =
                 when {
                     d.mime.contains("pdf") -> renderPdfFirstPage(f)
                     else -> android.graphics.BitmapFactory.decodeFile(f.absolutePath)
                 }
+            failed = bitmap == null
         }
     }
 
@@ -640,13 +650,19 @@ fun DocumentViewerScreen(vm: BodyViewModel, documentId: String, onClose: () -> U
                 contentDescription = doc?.title,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (doc?.mime?.contains("pdf") == true) Text("Only the first page is shown here.", color = Hyle.OnSurfaceDim)
         } else if (loaded && doc == null) {
             Text(
                 "This document is not available. If you deleted it, restore it from Settings → Data.",
                 color = Hyle.OnSurfaceDim,
             )
+        } else if (failed) {
+            Text(
+                "This phone doesn't have the file behind this record, or can't show it. The record itself is safe.",
+                color = Hyle.OnSurfaceDim,
+            )
         } else {
-            Text("Decrypting…", color = Hyle.OnSurfaceDim)
+            Text("Opening…", color = Hyle.OnSurfaceDim)
         }
         Button(
             onClick = {

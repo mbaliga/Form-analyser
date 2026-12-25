@@ -18,7 +18,7 @@ enum class ExportTier(val includableClasses: Set<PrivacyClass>) {
      * Shareable data plus MEDICAL tables — but each MEDICAL table still requires an explicit
      * per-item grant from the confirmation ceremony (see [ConsentFilter]). PRIVATE stays excluded.
      */
-    FULL(setOf(PrivacyClass.SHAREABLE, PrivacyClass.MEDICAL));
+    FULL(setOf(PrivacyClass.SHAREABLE, PrivacyClass.HEALTH, PrivacyClass.MEDICAL));
 
     /** Whether this tier could ever include the given class (ignoring the per-item medical grant). */
     fun allows(privacyClass: PrivacyClass): Boolean = privacyClass in includableClasses

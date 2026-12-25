@@ -55,7 +55,7 @@ class WellnessAssembler(private val repo: Repository) {
         val loads = sessions.map { s ->
             // The same count as Progress; see TrainingVolume.
             val arrows = maxOf(s.arrowsActual ?: repo.shotCount(s.id), linkedArrows[s.id] ?: 0).takeIf { it > 0 }
-            val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }
+            val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }?.takeIf { it.deletedAt == null }
             SessionLoad(
                 date = epochToDate(s.startedAtEpochMs),
                 arrows = arrows,

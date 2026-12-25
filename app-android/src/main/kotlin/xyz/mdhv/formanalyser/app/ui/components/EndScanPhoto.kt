@@ -30,11 +30,27 @@ import kotlin.math.hypot
 import xyz.mdhv.formanalyser.app.data.ScoringRepository
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
+import xyz.mdhv.formanalyser.scoring.FaceCalibration
 import xyz.mdhv.formanalyser.scoring.FaceLayout
 import xyz.mdhv.formanalyser.scoring.PlotPoint
 import xyz.mdhv.formanalyser.scoring.scoreFromPlot
 
-private data class NormalizedTap(val x: Float, val y: Float)
+internal data class NormalizedTap(val x: Float, val y: Float)
+
+/**
+ * Where [tap] is on the whole face, from the face's own centre and edge marks. The edge is a ring at
+ * [edgeRadius] of the whole face, which on a triple is the 6 and not the 1. Null when it is so far
+ * off that it can't be an arrow in this face.
+ */
+internal fun plotOf(tap: NormalizedTap, marks: List<NormalizedTap>, faceIndex: Int, edgeRadius: Double): PlotPoint? {
+    val centre = marks[0]
+    val edge = marks[1]
+    val whole = hypot(edge.x - centre.x, edge.y - centre.y).coerceAtLeast(.001f) / edgeRadius
+    val x = (tap.x - centre.x) / whole
+    val y = (centre.y - tap.y) / whole
+    val limit = 1.5 * edgeRadius
+    return if (x in -limit..limit && y in -limit..limit) PlotPoint(x, y, faceIndex) else null
+}
 
 /**
  * Human-calibrated End Scan. A target photo is calibrated with centre + outer-ring taps, after
@@ -51,8 +67,14 @@ fun EndScanPhoto(
 ) {
     val context = LocalContext.current
     var uri by remember { mutableStateOf<Uri?>(null) }
-    var taps by remember(uri) { mutableStateOf<List<NormalizedTap>>(emptyList()) }
+    // Each face of a triple has its own centre and edge, so its marks are kept apart.
+    var marks by remember(uri) { mutableStateOf<Map<Int, List<NormalizedTap>>>(emptyMap()) }
     var faceIndex by remember(uri) { mutableIntStateOf(0) }
+    var tooFar by remember(uri) { mutableStateOf(false) }
+    val taps = marks[faceIndex].orEmpty()
+    val arrowTotal = marks.values.sumOf { (it.size - 2).coerceAtLeast(0) }
+    // The outermost ring printed on the face: the 1 on a full face, the 6 on a triple.
+    val edgeRadius = (11 - FaceCalibration.defaultBoundaryScore(faceLayout)) / 10.0
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
         if (picked != null) {
             runCatching {
@@ -67,7 +89,16 @@ fun EndScanPhoto(
     val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) {
             uri?.let { selected ->
-                context.contentResolver.openInputStream(selected)?.use(BitmapFactory::decodeStream)
+                runCatching {
+                    // No bigger than the screen needs: a full-size camera photo can take all the memory there is.
+                    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(selected)?.use { BitmapFactory.decodeStream(it, null, size) }
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = 1
+                        while (maxOf(size.outWidth, size.outHeight) / inSampleSize > 4096) inSampleSize *= 2
+                    }
+                    context.contentResolver.openInputStream(selected)?.use { BitmapFactory.decodeStream(it, null, options) }
+                }.getOrNull()
             }
         }
     }
@@ -78,11 +109,14 @@ fun EndScanPhoto(
                 Text(if (uri == null) "Choose target photo" else "Replace photo")
             }
             if (taps.isNotEmpty()) {
-                OutlinedButton(onClick = { taps = taps.dropLast(1) }, enabled = enabled) { Text("Undo tap") }
+                OutlinedButton(onClick = { marks = marks + (faceIndex to taps.dropLast(1)) }, enabled = enabled) { Text("Undo tap") }
             }
         }
         if (faceLayout != FaceLayout.SINGLE) {
-            HyleSegmented(listOf(0, 1, 2), faceIndex, { "Face ${it + 1}" }) { faceIndex = it }
+            HyleSegmented(listOf(0, 1, 2), faceIndex, { "Face ${it + 1}" }) {
+                faceIndex = it
+                tooFar = false
+            }
         }
         val image = bitmap
         if (image != null) {
@@ -97,12 +131,13 @@ fun EndScanPhoto(
                     contentScale = ContentScale.Crop,
                 )
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(enabled, taps, maxArrows) {
+                    Modifier.fillMaxSize().pointerInput(enabled, marks, faceIndex, maxArrows) {
                         if (!enabled) return@pointerInput
                         detectTapGestures { point ->
-                            val arrowCount = (taps.size - 2).coerceAtLeast(0)
-                            if (taps.size < 2 || arrowCount < maxArrows) {
-                                taps = taps + NormalizedTap(point.x / size.width, point.y / size.height)
+                            val tap = NormalizedTap(point.x / size.width, point.y / size.height)
+                            tooFar = taps.size >= 2 && plotOf(tap, taps, faceIndex, edgeRadius) == null
+                            if (!tooFar && (taps.size < 2 || arrowTotal < maxArrows)) {
+                                marks = marks + (faceIndex to taps + tap)
                             }
                         }
                     }
@@ -135,7 +170,7 @@ fun EndScanPhoto(
                         when (taps.size) {
                             0 -> "1 · TAP TARGET CENTRE"
                             1 -> "2 · TAP OUTER RING EDGE"
-                            else -> "3 · TAP EACH ARROW (${taps.size - 2}/$maxArrows)"
+                            else -> "3 · TAP EACH ARROW ($arrowTotal/$maxArrows)"
                         },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         color = Hyle.OnBackground,
@@ -144,18 +179,20 @@ fun EndScanPhoto(
                     )
                 }
             }
-            val arrowTaps = taps.drop(2)
+            if (tooFar) {
+                Text(
+                    if (faceLayout == FaceLayout.SINGLE) "That's well off the target. Enter a miss under Numbers."
+                    else "That's well off face ${faceIndex + 1}. Choose the face you're marking first.",
+                    color = Hyle.Warning,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Button(
                 onClick = {
-                    val centre = taps[0]
-                    val edge = taps[1]
-                    val radius = hypot(edge.x - centre.x, edge.y - centre.y).coerceAtLeast(.001f)
-                    val proposals = arrowTaps.map { arrow ->
-                        val plot = PlotPoint(
-                            x = ((arrow.x - centre.x) / radius).toDouble(),
-                            y = ((centre.y - arrow.y) / radius).toDouble(),
-                            faceIndex = faceIndex,
-                        )
+                    val plots = marks.toSortedMap().flatMap { (face, faceTaps) ->
+                        faceTaps.drop(2).mapNotNull { plotOf(it, faceTaps, face, edgeRadius) }
+                    }
+                    val proposals = plots.map { plot ->
                         val score = scoreFromPlot(plot, faceLayout)
                         ScoringRepository.EndScanCandidate(
                             points = score.points,
@@ -165,12 +202,12 @@ fun EndScanPhoto(
                         )
                     }
                     onCandidates(proposals)
-                    taps = emptyList()
+                    marks = emptyMap()
                 },
-                enabled = enabled && taps.size >= 3,
+                enabled = enabled && arrowTotal > 0,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Create ${arrowTaps.size} review candidate${if (arrowTaps.size == 1) "" else "s"}")
+                Text(if (arrowTotal == 1) "Review 1 arrow" else "Review $arrowTotal arrows")
             }
         } else {
             Text(

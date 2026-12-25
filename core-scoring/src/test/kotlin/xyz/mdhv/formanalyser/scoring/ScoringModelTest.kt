@@ -152,6 +152,11 @@ class ScoringModelTest {
         assertEquals(5, resolved.opponentSetPoints)
         assertEquals(SetMatchSummary.Winner.ATHLETE, resolved.winner)
         assertTrue(card.isComplete())
+        // The wrong button is one tap from right.
+        assertEquals(
+            SetMatchSummary.Winner.OPPONENT,
+            card.withShootOffWinner(SetMatchSummary.Winner.OPPONENT).setMatchSummary()?.winner,
+        )
     }
 
     @Test
