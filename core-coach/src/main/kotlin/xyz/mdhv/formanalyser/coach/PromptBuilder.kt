@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.coach
 
+import xyz.mdhv.formanalyser.wellness.PrivacyClass
+
 /**
  * The structured coaching tasks the app offers. Deliberately closed — there is NO open free-chat
  * intent. Every prompt is a data-grounded task over the athlete's own (redacted) facts.
@@ -57,6 +59,9 @@ object PromptBuilder {
         val user = buildString {
             append("ATHLETE FACTS:\n")
             append(redacted.factsheet)
+            if (redacted.withheld.any { it.privacy == PrivacyClass.HEALTH }) {
+                append("\n- The athlete chose not to share health facts. If the question needs readiness or injuries, say you can't see them.")
+            }
             append("\n\n")
             append(userQuestionFor(intent))
         }

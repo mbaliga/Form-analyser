@@ -164,13 +164,15 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             }
             "Physio" -> {
                 BodyAtlasCanvas(face = face, hatched = physioRegions)
-                plans.forEach { p ->
+                val today = java.time.LocalDate.now().toString()
+                plans.sortedBy { it.endDate != null && it.endDate < today }.forEach { p ->
+                    val ended = p.endDate != null && p.endDate < today
                     HyleListRow(
                         p.title,
-                        subtitle = "${planExercises[p.id]?.size?:0} exercises · ${JsonLists.decode(p.scheduleJson).joinToString()}",
+                        subtitle = if (ended) "Ended ${p.endDate}" else "${planExercises[p.id]?.size?:0} exercises · ${JsonLists.decode(p.scheduleJson).joinToString()}",
                         onClick = { onEditPlan(p.id) },
                         trailing = {
-                            OutlinedButton(onClick = { logPhysioPlan = p.id }) { Text("Log") }
+                            if (!ended) OutlinedButton(onClick = { logPhysioPlan = p.id }) { Text("Log") }
                         },
                     )
                 }

@@ -32,6 +32,9 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val rigId: String?,
     )
 
+    /** One kind of round over time. Different rounds never share a line: their scores don't compare. */
+    data class ScoreSeries(val roundName: String, val max: Int, val points: List<ScorePoint>)
+
     data class VolumePoint(val atMs: Long, val arrows: Int)
 
     data class FormPoint(val atMs: Long, val stability: Double, val sessionId: String)
@@ -55,7 +58,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         val scorePoints: List<ScorePoint> = emptyList(),
         val volumePoints: List<VolumePoint> = emptyList(),
         val formPoints: List<FormPoint> = emptyList(),
-        val scoreTrend: TrendSummary? = null,
+        val scoreSeries: ScoreSeries? = null,
         val formTrend: TrendSummary? = null,
         val arrows28d: Int = 0,
         val sessions28d: Int = 0,
@@ -202,20 +205,7 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
             scores,
             volume.sortedBy { it.atMs },
             form,
-            // Percent of each round's own maximum. Summarising RAW totals fitted one slope across
-            // mixed roundIds, so a stretch of 300-point indoor rounds next to 720-point outdoor
-            // ones moved the headline "pts/day" for reasons that had nothing to do with shooting.
-            // Normalising makes the number comparable, and makes it agree with the chart, which
-            // was already plotting percent.
-            TrendEngine.summarize(
-                scores.map {
-                    MetricObservation(
-                        it.atMs,
-                        100.0 * it.total / it.max.coerceAtLeast(1),
-                        it.roundId + "@" + it.atMs,
-                    )
-                }
-            ),
+            scoreSeries(scores),
             TrendEngine.summarize(
                 form.map { MetricObservation(it.atMs, it.stability, it.sessionId) }
             ),
@@ -338,14 +328,39 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Changes a goal's name and target. What it measures stays, so its progress still fits. */
+    fun editGoal(goal: GoalEntity, title: String, target: Double, unit: String) = mutate {
+        features.saveGoal(
+            existing = goal,
+            metric = GoalMetric.valueOf(goal.metric),
+            title = title,
+            targetValue = target,
+            unit = unit,
+            direction = GoalDirection.valueOf(goal.direction),
+            aggregation = GoalAggregation.valueOf(goal.aggregation),
+            targetAtMs = goal.targetAtMs,
+            baselineValue = goal.baselineValue,
+            scopeKey = goal.scopeKey,
+        )
+        // A new target has to be met again.
+        if (goal.state == GoalState.ACHIEVED.name) features.setGoalState(goal.id, GoalState.ACTIVE)
+    }
+
+    fun deleteIntervention(id: String) = mutate { features.dao.deleteIntervention(id) }
+
+    fun endPlan(id: String) = mutate { features.dao.setPlanState(id, "ARCHIVED", System.currentTimeMillis()) }
+
     fun setGoalState(id: String, s: GoalState) = mutate { features.setGoalState(id, s) }
 
     fun addIntervention(k: String, t: String, n: String?) = mutate {
         features.addIntervention(k, t, n)
     }
 
-    fun savePlan(t: String, p: String, f: String, w: Int?, i: String, r: String?) = mutate {
-        features.upsertPlan(null, t, p, f, LocalDate.now().toString(), null, w, i, r)
+    fun savePlan(existing: TrainingPlanEntity?, t: String, p: String, f: String, w: Int?, r: String?) = mutate {
+        features.upsertPlan(
+            existing, t, p, f,
+            existing?.startDate ?: LocalDate.now().toString(), existing?.endDate, w, existing?.intensity ?: "MIXED", r,
+        )
     }
 
     fun clearError() {
@@ -371,6 +386,13 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** The round shot last, or the last one shot more than once if there is one. */
+        fun scoreSeries(scores: List<ScorePoint>): ScoreSeries? {
+            val rounds = scores.sortedBy { it.atMs }.groupBy { it.roundId }.values.sortedByDescending { it.last().atMs }
+            val shown = rounds.firstOrNull { it.size > 1 } ?: rounds.firstOrNull() ?: return null
+            return ScoreSeries(shown.last().roundName, shown.last().max, shown)
+        }
+
         /**
          * Shot-to-shot consistency across a session, 0–100, averaged over the pose features.
          *

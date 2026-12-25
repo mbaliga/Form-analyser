@@ -82,7 +82,6 @@ class RedactionTest {
     fun `shareable always kept`() {
         for (dest in CoachDestination.values()) {
             val res = Redaction.redact(richFacts(), RedactionPolicy(dest))
-            assertTrue(res.factsheet.contains("Readiness: CAUTION"))
             assertTrue(res.factsheet.contains("ACWR: 1.42"))
             assertTrue(res.kept.any { it.privacy == PrivacyClass.SHAREABLE })
         }
@@ -93,8 +92,21 @@ class RedactionTest {
         val res = Redaction.redact(richFacts(), RedactionPolicy(CoachDestination.CLOUD, medicalGrant = false))
         assertTrue(res.withheld.isNotEmpty())
         assertTrue(res.withheld.all { it.reason.isNotBlank() })
-        // 3 private + 1 medical.
-        assertEquals(4, res.withheld.size)
+        // 3 private, readiness, injuries and medication.
+        assertEquals(6, res.withheld.size)
+    }
+
+    @Test
+    fun `readiness and injuries reach an online model only when health is switched on`() {
+        val off = Redaction.redact(richFacts(), RedactionPolicy(CoachDestination.CLOUD, medicalGrant = false))
+        assertFalse(off.factsheet.contains("rotator_cuff_r") || off.factsheet.contains("Poor sleep"))
+        assertTrue(PromptBuilder.build(CoachIntent.INJURY_AWARE_ADVICE, off).last().content.contains("chose not to share health facts"))
+
+        val on = Redaction.redact(richFacts(), RedactionPolicy(CoachDestination.CLOUD, medicalGrant = true))
+        assertTrue(on.factsheet.contains("rotator_cuff_r") && on.factsheet.contains("Poor sleep"))
+        // Nothing leaves the phone, so a model on it may read them either way.
+        val local = Redaction.redact(richFacts(), RedactionPolicy(CoachDestination.ON_DEVICE, medicalGrant = false))
+        assertTrue(local.factsheet.contains("rotator_cuff_r"))
     }
 
     @Test

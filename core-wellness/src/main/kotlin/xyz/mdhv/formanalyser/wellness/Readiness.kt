@@ -76,6 +76,7 @@ object Readiness {
             input.latestCheckinAgeHours != null && input.latestCheckinAgeHours > K.STALENESS_H -> "No recent check-in"
             input.energy != null -> "Sleep not answered"
             input.sleep != null -> "Energy not answered"
+            input.latestCheckinAgeHours != null -> "No check-in yet today"
             else -> "Energy and sleep not answered"
         }
         if (fired.isEmpty()) {

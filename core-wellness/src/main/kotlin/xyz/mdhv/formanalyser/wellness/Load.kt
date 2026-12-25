@@ -16,6 +16,10 @@ data class SessionLoad(
     val rpe: Double? = null,
     /** False for training with no bow. It adds effort load and says nothing about arrows. */
     val usesBow: Boolean = true,
+    /** Archery of any kind, a timed practice included. */
+    val archery: Boolean = usesBow,
+    /** True when another entry already holds this time and effort. */
+    val effortCountedElsewhere: Boolean = false,
 )
 
 /** Aggregated load for one calendar day (device-local). [complete] is false if any session that
@@ -42,6 +46,29 @@ object LoadModel {
     /** True when this session contributes to the shot-load series (has poundage + arrows). */
     fun isComplete(s: SessionLoad): Boolean =
         resolvePoundageLbs(s) != null && s.arrows != null
+
+    /**
+     * The sessions an arrow comparison can rest on: those after the last one shot with a bow of
+     * unknown weight. Counting that one as nothing would make the next ones look like a jump.
+     */
+    fun arrowSessions(sessions: List<SessionLoad>): List<SessionLoad> {
+        val bow = sessions.filter { it.usesBow && it.arrows != null }
+        val unknown = bow.filter { it.arrows != 0 && resolvePoundageLbs(it) == null }.maxOfOrNull { it.date }
+        return bow.filter { unknown == null || it.date > unknown }
+    }
+
+    /**
+     * The same for effort: only what came after the last session nobody rated. Archery has its arrow
+     * count, so it joins in only while all of it is rated, and never holds the other sports back.
+     */
+    fun effortSessions(sessions: List<SessionLoad>): List<SessionLoad> {
+        fun rated(s: SessionLoad) = s.durationMin != null && s.rpe != null
+        val (archery, others) = sessions.filterNot { it.effortCountedElsewhere }.partition { it.archery }
+        val unknown = others.filterNot(::rated).maxOfOrNull { it.date }
+        val known = others.filter { unknown == null || it.date > unknown }
+        val shooting = archery.filter { unknown == null || it.date > unknown }
+        return if (shooting.all(::rated)) known + shooting else known
+    }
 
     /** Daily aggregation over the dates that actually have sessions, oldest→newest. */
     fun dailyLoads(sessions: List<SessionLoad>): List<DailyLoad> =

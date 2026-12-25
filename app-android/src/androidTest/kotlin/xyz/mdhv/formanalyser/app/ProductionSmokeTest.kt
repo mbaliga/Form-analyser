@@ -428,6 +428,16 @@ class ProductionSmokeTest {
                 assertFalse("Settings wipe did not reset onboarding", prefs.onboarded.first())
                 assertEquals("SYSTEM", prefs.themeMode.first())
                 assertFalse(aiSettings.medicalGrantDefault.first())
+
+                // Without closing the app: every screen has to work on the new stores.
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppDatabase.get(context).athleteDao().upsert(AthleteEntity("wipe-ui-again", "Again", 70.0))
+                }
+                prefs.setOnboarded(true)
+                assertTextEventually(instrumentation, "Find your rhythm.")
+                clickBottomTabEventually(instrumentation, "Settings")
+                assertTextEventually(instrumentation, "Settings")
+                scrollScreenUntilText(instrumentation, "Data", forward = true)
             }
         } finally {
             prefs.setOnboarded(wasOnboarded)

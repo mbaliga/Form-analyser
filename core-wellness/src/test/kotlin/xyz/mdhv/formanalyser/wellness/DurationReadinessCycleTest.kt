@@ -112,6 +112,18 @@ class ReadinessTest {
         assertTrue(healing.reasons.single().contains("knee_r"))
     }
 
+    @Test fun yesterdaysEnergyAndSleepDoNotSpeakForToday() {
+        val hour = 3_600_000L
+        val now = 1_000 * hour
+        val yesterday = CheckinAnswers(now - 24 * hour, energy = 4, sleep = 4, soreRegions = setOf("hand_l"))
+        val evidence = CheckinEvidence.from(listOf(yesterday), now, dayStartMs = now - 8 * hour)
+        assertEquals(null, evidence.energy)
+        assertEquals(null, evidence.sleep)
+        assertEquals(setOf("hand_l"), evidence.soreRegions)
+        val result = Readiness.assess(ReadinessInput(latestCheckinAgeHours = 24.0))
+        assertEquals(ReadinessResult(ReadinessLevel.NO_DATA, listOf("No check-in yet today")), result)
+    }
+
     @Test fun recentPainKeepsItFromSayingReady() {
         val rested = ReadinessInput(energy = 4, sleep = 4)
         val strong = Readiness.assess(rested.copy(recentPain = mapOf("rotator_cuff_r" to 10)))

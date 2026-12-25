@@ -25,12 +25,13 @@ data class CheckinEvidence(
     val oldestAtMs: Long? = null,
 ) {
     companion object {
-        fun from(checkins: List<CheckinAnswers>, nowMs: Long): CheckinEvidence {
+        /** Energy and sleep describe one day, so only answers since [dayStartMs] speak for it. */
+        fun from(checkins: List<CheckinAnswers>, nowMs: Long, dayStartMs: Long = Long.MIN_VALUE): CheckinEvidence {
             val recent = checkins
                 .filter { it.anyAnswer && nowMs - it.atMs <= K.STALENESS_H * 3_600_000L }
                 .sortedByDescending { it.atMs }
-            val energy = recent.firstOrNull { it.energy != null }
-            val sleep = recent.firstOrNull { it.sleep != null }
+            val energy = recent.firstOrNull { it.energy != null && it.atMs >= dayStartMs }
+            val sleep = recent.firstOrNull { it.sleep != null && it.atMs >= dayStartMs }
             // Leaving soreness blank only means "nothing hurts" when the rest was filled in.
             val lastFull = recent.indexOfFirst { it.energy != null && it.sleep != null }
             val sore = (if (lastFull < 0) recent else recent.take(lastFull + 1)).filter { it.soreRegions.isNotEmpty() }

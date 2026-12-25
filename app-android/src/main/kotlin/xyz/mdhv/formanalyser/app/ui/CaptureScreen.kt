@@ -172,8 +172,7 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
             title = { Text("Still recording") },
             text = {
                 Text(
-                    "This capture has not been analysed yet. Leaving now discards everything " +
-                        "filmed since you pressed record."
+                    "Leaving stops the recording. What you filmed so far is kept and analysed."
                 )
             },
             confirmButton = {
@@ -183,7 +182,7 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
                         vm.stopRecordingAndAnalyze()
                     }
                 ) {
-                    Text("Stop and keep")
+                    Text("Stop")
                 }
             },
             dismissButton = {

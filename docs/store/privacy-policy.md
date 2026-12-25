@@ -46,16 +46,16 @@ Crocodyl watches you through the camera to estimate your pose.
 - What is stored from the analysis is derived data: joint angles, timings and the scores computed
   from them, not imagery. <!-- C09: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Entities.kt:63-70; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ArcheryAnalyzer.kt:27-37 -->
 - **Raw video is off by default.** Only if you switch on "Keep raw video" in Settings → Capture does
-  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:347-353; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:446-450 -->
+  Crocodyl record the session to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:347-353; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:445-449 -->
 - That file is written without sound to the app's own storage area (the Movies folder inside the
   app's external files directory, or the app's private files if that is unavailable).
-  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:462-471; app-android/src/main/AndroidManifest.xml:6-18 -->
+  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:461-470; app-android/src/main/AndroidManifest.xml:6-18 -->
 - You choose how long clips are kept: forever (the default), 30 days or 7 days. Expired clips are
   removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39-41; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:354-363; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:134-142 -->
 - You can delete a clip yourself from the Review screen at any time.
   <!-- C13: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ReviewScreen.kt:107; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:460-469; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/Repository.kt:130-135 -->
 - Raw video is never included in an export and is never sent to an AI provider.
-  <!-- C14: core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:30-31; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:1084-1085; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:56-62 -->
+  <!-- C14: core-wellness/src/main/kotlin/xyz/mdhv/formanalyser/wellness/Privacy.kt:30-31; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/ExportViewModel.kt:1084-1085; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:58-67 -->
 - **Filming in fencing, Muay Thai and climbing never saves a picture or a video.** That screen has no
   video recorder at all, whatever the raw-video setting says. The positions of your joints are held
   in memory while you film, turned into a few numbers (for example, how many lunges), and dropped.
@@ -65,7 +65,7 @@ Crocodyl watches you through the camera to estimate your pose.
   the picture, please ask them first, and for anyone under 18, a parent or guardian too.
 - **End Scan** reads a photo of a target into memory so you can mark your arrows. Crocodyl does
   not save that photo and does not send it anywhere.
-  <!-- C15: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/EndScanCapture.kt:19-24; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/components/EndScanPhoto.kt:89-103 -->
+  <!-- C15: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/EndScanCapture.kt:19-24; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/components/EndScanPhoto.kt:104-119 -->
 - A **document photo** (for example a physio report) is taken with your device's camera app into a
   temporary file in Crocodyl's cache, encrypted into the document vault, and the temporary file is
   deleted afterwards. <!-- C16: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:227-253; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/BodyViewModel.kt:253-256,273-298 -->
@@ -119,7 +119,7 @@ stop.
 Widgets make no network request, and Crocodyl keeps no separate copy of your data for them. The only
 file they write holds the app's version number, when the database could not be opened, so that
 widgets stop retrying until you open the app.
-<!-- C73: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:258-285 -->
+<!-- C73: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:261-288 -->
 
 ## What can leave your phone
 
@@ -135,27 +135,30 @@ network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/
   would send, word for word, and sends nothing unless you agree. Later questions to that provider
   send your facts as they stand then, without asking again. You can take your agreement back in
   Settings → AI coach.
-  <!-- C74: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:175-181,205-207; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:207-229; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:172-174 -->
+  <!-- C74: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:175-181,205-207; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:216-238; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:172-174 -->
 - **Only when you tap.** A request is sent only when you press "Ask". Nothing is sent on launch or
   on a schedule: that question and the key test below are the only callers of the app's network code.
-  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:145-151; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:191-217; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:84,150 -->
+  <!-- C30: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:152-158; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:191-217; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:84,150 -->
 - **Key test.** "Test the key" in Settings → AI coach asks the provider which models your key can
   use. It sends only your API key, and only when you press it.
   <!-- C31: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:84,150-156; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:59-81; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:175-179 -->
 - **What is sent.** The model id, fixed coaching instructions, a fixed question for the subject you
-  chose, and a factsheet built from your own logs: readiness level and reasons (which can reflect your check-in sleep, energy and soreness ratings), training-load
-  counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, active injuries as body region and severity, your bow set-up (name, type, draw
+  chose, and a factsheet built from your own logs: training-load
+  counts and how this week compares with recent weeks, sessions and minutes for each sport, streak, your bow set-up (name, type, draw
   weight, draw length), how your latest filmed archery session differed from your baseline (average angles and times, never the video) and hours since your last check-in, depending on what you have logged.
-  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-140; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:22-26,44-50,56-67; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:355-398 -->
+  <!-- C32: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:52-63,88-140; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:24-28,46-52,58-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:355-398 -->
+- **Your health goes only if you say so.** Your readiness with its reasons (which can reflect sleep,
+  energy, soreness, pain and injuries), your active injuries, and medication taken in the last four
+  weeks are sent only while "Share health facts" is on. It is off until you switch it on.
 - **What is never sent to a cloud provider.** The text of your mood notes and life events, your cycle information, opponents' names, the names of climbs and session notes are
-  never included (a life event can only make the readiness reasons say "high-stress window"). <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-71; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:69-75 --> Your medications are included only while you have switched on "Include medications" on the coach screen; that switch is off by default.
-  <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:122-143 -->
+  never included. <!-- C33: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:73-74; core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/CoachFacts.kt:69-75 --> A life event does not change the readiness that is sent either.
+  <!-- C34: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/Redaction.kt:70-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:122-152 -->
   Camera frames, video, photos and documents are never included, and there is no free-typed chat:
   the prompt is the fixed instructions, the factsheet and the fixed question.
-  <!-- C35: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:3-6,56-67 -->
+  <!-- C35: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/PromptBuilder.kt:5-8,58-72 -->
 - **You can see what was held back.** With each answer the coach screen lists the facts that were
   not sent and why.
-  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:364-410; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:187-189 -->
+  <!-- C36: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:373-419; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/CoachViewModel.kt:187-189 -->
 - **On-device model.** If you import a model file and select it, the coach runs on your phone and
   makes no network request.
   <!-- C37: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/OnDeviceLlmClient.kt:46,53-60; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:82-83 -->
@@ -165,7 +168,7 @@ network. <!-- C28: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/
   and the answer itself, and opens it in your own mail app. An answer can repeat facts about you, so
   read the mail first. Nothing goes until you send it.
   [OWNER: state how long you keep these mails.]
-  <!-- C75: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/AnswerReport.kt:24-39; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:280-296,299-341; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SupportMail.kt:12-28 -->
+  <!-- C75: core-coach/src/main/kotlin/xyz/mdhv/formanalyser/coach/AnswerReport.kt:24-39; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CoachScreen.kt:289-305,308-350; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SupportMail.kt:12-28 -->
 - **Links.** "Get a key from" opens the provider's own site in your browser, not in Crocodyl.
   <!-- C76: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/AiSettingsScreen.kt:143-145,287-296 -->
 

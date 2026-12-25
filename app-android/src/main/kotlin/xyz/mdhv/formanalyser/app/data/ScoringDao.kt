@@ -130,13 +130,14 @@ interface ScoringDao {
         updatedAt: Long,
     )
 
+    /** A card finished again after a correction keeps the day it was shot. */
     @Query(
-        "UPDATE score_session SET status = 'FINISHED', roundComplete = :roundComplete, completedAt = :completedAt, updatedAt = :completedAt WHERE id = :sessionId"
+        "UPDATE score_session SET status = 'FINISHED', roundComplete = :roundComplete, completedAt = COALESCE(completedAt, :completedAt), updatedAt = :completedAt WHERE id = :sessionId"
     )
     suspend fun finish(sessionId: String, roundComplete: Boolean, completedAt: Long)
 
     @Query(
-        "UPDATE score_session SET status = 'ACTIVE', roundComplete = 0, completedAt = NULL, updatedAt = :at WHERE id = :sessionId"
+        "UPDATE score_session SET status = 'ACTIVE', roundComplete = 0, updatedAt = :at WHERE id = :sessionId"
     )
     suspend fun reopen(sessionId: String, at: Long)
 

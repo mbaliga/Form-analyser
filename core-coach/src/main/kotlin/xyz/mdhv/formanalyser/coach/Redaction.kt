@@ -51,6 +51,7 @@ data class RedactionResult(
  *
  * Law:
  *  - SHAREABLE — always kept.
+ *  - HEALTH    — readiness and injuries: kept on this phone, and sent on only with the same grant.
  *  - MEDICAL   — kept only when [RedactionPolicy.medicalGrant] is set; withheld otherwise, for ANY
  *                destination (a grant is required even on-device, since a grant is the ceremony).
  *  - PRIVATE   — never kept for CLOUD or EXPORT. For ON_DEVICE, kept only when the athlete has
@@ -66,7 +67,9 @@ object Redaction {
     /** Decide a single fact. Returns null when kept, or the reason string when withheld. */
     private fun withholdReason(privacy: PrivacyClass, policy: RedactionPolicy): String? = when (privacy) {
         PrivacyClass.SHAREABLE -> null
-        PrivacyClass.HEALTH, PrivacyClass.MEDICAL -> if (policy.medicalGrant) null else R_MEDICAL_GRANT
+        PrivacyClass.HEALTH ->
+            if (policy.medicalGrant || policy.destination == CoachDestination.ON_DEVICE) null else R_MEDICAL_GRANT
+        PrivacyClass.MEDICAL -> if (policy.medicalGrant) null else R_MEDICAL_GRANT
         PrivacyClass.PRIVATE -> when (policy.destination) {
             CoachDestination.CLOUD -> R_CLOUD_PRIVATE
             CoachDestination.EXPORT -> R_EXPORT_PRIVATE

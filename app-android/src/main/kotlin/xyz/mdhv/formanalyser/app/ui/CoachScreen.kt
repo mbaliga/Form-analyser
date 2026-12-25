@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,8 +139,17 @@ private fun AskSection(vm: CoachViewModel, models: List<CoachModel>, onOpenKeySe
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Include medications", color = Hyle.OnBackground)
+            Box(Modifier.weight(1f)) {
+                Label(
+                    "Share health facts",
+                    "Today's readiness with its reasons, your injuries, and medication taken in the last four weeks. A model on " +
+                        "this phone reads readiness and injuries either way. Life events, moods and your cycle never go online.",
+                )
+            }
             Switch(checked = medicalGrant, onCheckedChange = { medicalChoice = it })
+        }
+        if (model.kind == ModelKind.CLOUD && !medicalGrant && intent in HEALTH_QUESTIONS) {
+            Text("This question needs your health facts, so the answer will be thin without them.", color = Hyle.OnSurfaceDim)
         }
         // Loading covers the wait for the first word, when there is nothing yet to stop.
         MainButton(
@@ -203,6 +213,8 @@ private fun AskSection(vm: CoachViewModel, models: List<CoachModel>, onOpenKeySe
         }
     }
 }
+
+private val HEALTH_QUESTIONS = setOf(CoachIntent.READINESS_EXPLAINER, CoachIntent.INJURY_AWARE_ADVICE)
 
 /** Shown once per online provider, before anything is sent to it. The facts are the ones it will get. */
 @Composable

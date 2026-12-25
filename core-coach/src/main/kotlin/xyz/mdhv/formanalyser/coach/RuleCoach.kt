@@ -75,14 +75,14 @@ object RuleCoach {
             }
         }
 
-        // 4. Provisional streak → lock it in with a check-in.
+        // 4. Today already counts towards the streak.
         facts.streak?.let { s ->
             if (s.provisionalToday) {
                 out += CoachInsight(
                     "streak_provisional",
                     InsightSeverity.INFO,
-                    "Today keeps your streak alive",
-                    "Your ${s.length}-day streak counts today for now. Train or log a rest day to keep it.",
+                    "Today counts",
+                    if (s.length == 1) "Today is day one of a new streak." else "That makes ${s.length} days in a row.",
                 )
             }
         }

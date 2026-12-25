@@ -329,7 +329,7 @@ class CoachViewModel(
         val id = athlete.id
         val now = System.currentTimeMillis()
 
-        val readiness = assembler.readiness(id)
+        val readiness = assembler.readiness(id, withPrivate = false)
         val acwrVal = assembler.loadRatio(id)
         val streak = assembler.streak(id, prefs.plannedRestDays.first())
 

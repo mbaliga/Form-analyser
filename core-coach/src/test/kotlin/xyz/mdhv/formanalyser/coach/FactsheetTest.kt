@@ -54,7 +54,7 @@ class FactsheetTest {
     }
 
     @Test
-    fun `medications classified MEDICAL and injuries SHAREABLE`() {
+    fun `medications classified MEDICAL and injuries HEALTH`() {
         val lines = Grounding.factLines(
             CoachFacts(
                 medications = listOf("x"),
@@ -62,6 +62,6 @@ class FactsheetTest {
             ),
         )
         assertEquals(PrivacyClass.MEDICAL, lines.first { it.key == "medication" }.privacy)
-        assertEquals(PrivacyClass.SHAREABLE, lines.first { it.key == "injury" }.privacy)
+        assertEquals(PrivacyClass.HEALTH, lines.first { it.key == "injury" }.privacy)
     }
 }

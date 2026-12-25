@@ -200,7 +200,7 @@ internal object WidgetSource {
         // One pass over the load history, shared by the level and the ratio the widget prints.
         val ratio = assembler.loadRatio(athlete.id, today)
         // The level exactly as Home computes it. Its reason strings are dropped here.
-        val result = assembler.readiness(athlete.id, today, nowMs) { ratio }
+        val result = assembler.readiness(athlete.id, today, nowMs, ratio = { ratio })
         val evidence = assembler.checkinEvidence(athlete.id, nowMs)
         val checkin =
             evidence.newestAtMs?.let {
@@ -237,13 +237,16 @@ internal object WidgetSource {
                 athlete.id,
                 now - xyz.mdhv.formanalyser.wellness.WellnessConstants.STALENESS_H * 3_600_000L,
             )
-            ReadinessTiming.staleAtMs(
-                listOfNotNull(
-                    WellnessAssembler(Repository(db)).checkinEvidence(athlete.id, now).oldestAtMs,
-                    pain.minOfOrNull { it.ts },
-                ).minOrNull(),
+            val evidence = WellnessAssembler(Repository(db)).checkinEvidence(athlete.id, now)
+            val old = ReadinessTiming.staleAtMs(
+                listOfNotNull(evidence.oldestAtMs, pain.minOfOrNull { it.ts }).minOrNull(),
                 xyz.mdhv.formanalyser.wellness.WellnessConstants.STALENESS_H,
             )
+            // Energy and sleep speak for one day only.
+            val zone = java.time.ZoneId.systemDefault()
+            val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                .takeIf { evidence.energy != null || evidence.sleep != null }
+            listOfNotNull(old, midnight).minOrNull()
         }.getOrNull()
     }
 

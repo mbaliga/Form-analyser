@@ -92,7 +92,7 @@ object Grounding {
             val lvl = if (level == ReadinessLevel.NO_DATA) "not enough data" else level.name
             val reasons = facts.readinessReasons.takeIf { it.isNotEmpty() }?.joinToString("; ")
             val text = if (reasons != null) "Readiness: $lvl ($reasons)" else "Readiness: $lvl"
-            out += FactLine("readiness", text, PrivacyClass.SHAREABLE)
+            out += FactLine("readiness", text, PrivacyClass.HEALTH)
         }
         facts.acwr?.let { a ->
             out += FactLine("acwr", "ACWR: ${fmt2(a)} (${LoadRatio.phrase(a)}; not a measure of injury risk)", PrivacyClass.SHAREABLE)
@@ -116,7 +116,7 @@ object Grounding {
         }
         if (facts.activeInjuries.isNotEmpty()) {
             val text = facts.activeInjuries.joinToString("; ") { "${it.regions.joinToString(",")} (severity ${it.severity})" }
-            out += FactLine("injury", "Active injuries: $text", PrivacyClass.SHAREABLE)
+            out += FactLine("injury", "Active injuries: $text", PrivacyClass.HEALTH)
         }
         facts.rig?.let { r ->
             val bits = buildList {

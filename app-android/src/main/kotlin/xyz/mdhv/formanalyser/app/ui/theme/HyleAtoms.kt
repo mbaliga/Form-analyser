@@ -3,6 +3,7 @@ package xyz.mdhv.formanalyser.app.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +54,7 @@ fun <T> HyleSegmented(
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSel) Hyle.Accent.copy(alpha = 0.25f) else Hyle.SurfaceVariant)
-                    .clickable { onSelect(opt) }
+                    .selectable(selected = isSel, role = Role.RadioButton) { onSelect(opt) }
                     .padding(horizontal = 8.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,

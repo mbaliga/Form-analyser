@@ -248,23 +248,19 @@ private fun LoadView(
         )
     }
     // Weekly bars: shot-load summed per ISO week, last 8 weeks.
-    val wf = WeekFields.of(Locale.getDefault())
-    val weekly =
-        loads
-            .groupBy {
-                it.date.get(wf.weekBasedYear()) * 100 + it.date.get(wf.weekOfWeekBasedYear())
-            }
-            .toSortedMap()
-            .values
-            .map {
-                wk ->
-                WeeklyLoad(
-                    shotLoad = wk.sumOf { it.shotLoad },
-                    srpeLoad = wk.sumOf { it.srpeLoad },
-                    incompleteShotLoad = wk.any { !it.complete },
-                )
-            }
-            .takeLast(8)
+    val firstDay = WeekFields.of(Locale.getDefault()).dayOfWeek()
+    val thisWeek = LocalDate.now().with(firstDay, 1)
+    val firstWeek = loads.minOfOrNull { it.date }?.with(firstDay, 1)
+    // A week off is an empty bar, not a missing one.
+    val weekly = if (firstWeek == null) emptyList() else
+        generateSequence(maxOf(firstWeek, thisWeek.minusWeeks(7))) { it.plusWeeks(1) }.takeWhile { !it.isAfter(thisWeek) }.map { week ->
+            val wk = loads.filter { !it.date.isBefore(week) && it.date.isBefore(week.plusWeeks(1)) }
+            WeeklyLoad(
+                shotLoad = wk.sumOf { it.shotLoad },
+                srpeLoad = wk.sumOf { it.srpeLoad },
+                incompleteShotLoad = wk.any { !it.complete },
+            )
+        }.toList()
     if (weekly.isEmpty()) {
         Text("Your training weeks will show up here.", color = Hyle.OnSurfaceDim)
         return

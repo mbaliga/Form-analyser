@@ -43,7 +43,9 @@ class WellnessAssembler(private val repo: Repository) {
     private fun epochToDate(ms: Long): LocalDate =
         Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-    suspend fun dailyLoads(athleteId: String): List<DailyLoad> {
+    suspend fun dailyLoads(athleteId: String): List<DailyLoad> = LoadModel.dailyLoads(sessionLoads(athleteId))
+
+    private suspend fun sessionLoads(athleteId: String): List<SessionLoad> {
         val sessions = repo.allSessions(athleteId)
         val practices = repo.allSportSessions(athleteId)
         val rounds = repo.scoredRounds(athleteId)
@@ -52,7 +54,7 @@ class WellnessAssembler(private val repo: Repository) {
         val linkedArrows = linked.groupBy({ it.linkedSessionId }, { it.arrows }).mapValues { it.value.sum() }
         val drawLengthMm = repo.currentAthlete()?.drawLengthMm
         val rigs = repo.rigsOnce(athleteId).associateBy { it.id }
-        val loads = sessions.map { s ->
+        return sessions.map { s ->
             // The same count as Progress; see TrainingVolume.
             val arrows = maxOf(s.arrowsActual ?: repo.shotCount(s.id), linkedArrows[s.id] ?: 0).takeIf { it > 0 }
             val post = s.postCheckinId?.let { repo.wellness.checkinById(it) }?.takeIf { it.deletedAt == null }
@@ -63,6 +65,7 @@ class WellnessAssembler(private val repo: Repository) {
                 durationMin = s.durationS?.let { it / 60.0 },
                 // Effort for this time is already in the practice it was filmed during.
                 rpe = post?.rpe.takeUnless { coveredByPractice(s.startedAtEpochMs, practices) },
+                effortCountedElsewhere = coveredByPractice(s.startedAtEpochMs, practices),
             )
         } + ownRounds.map { r ->
             SessionLoad(
@@ -71,7 +74,6 @@ class WellnessAssembler(private val repo: Repository) {
                 sessionPoundageLbs = rigs[r.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm)?.lbs },
             )
         } + practices.map(::practiceLoad)
-        return LoadModel.dailyLoads(loads)
     }
 
     private fun practiceLoad(p: SportSessionEntity) = SessionLoad(
@@ -81,16 +83,17 @@ class WellnessAssembler(private val repo: Repository) {
         durationMin = p.durationSeconds / 60.0,
         rpe = p.perceivedEffortRpe?.toDouble(),
         usesBow = false,
+        archery = p.sportId == Sport.ARCHERY.id,
     )
 
     suspend fun acwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
-        Acwr.compute(dailyLoads(athleteId), today)
+        Acwr.compute(LoadModel.dailyLoads(LoadModel.arrowSessions(sessionLoads(athleteId))), today)
 
     /** The sRPE secondary lane (Acwr.computeSrpe) over the same daily loads -- see the Load view's
      * sRPE lane. Kept as its own call (rather than folding into [acwr]) so a screen that only
      * wants the shot-load ratio never pays for or depends on the sRPE one. */
     suspend fun srpeAcwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
-        Acwr.computeSrpe(dailyLoads(athleteId), today)
+        Acwr.computeSrpe(LoadModel.dailyLoads(LoadModel.effortSessions(sessionLoads(athleteId))), today)
 
     /**
      * This week against the weeks before, or null until there is enough history. The higher of two
@@ -98,9 +101,11 @@ class WellnessAssembler(private val repo: Repository) {
      * worth knowing, and neither hides the other.
      */
     suspend fun loadRatio(athleteId: String, today: LocalDate = LocalDate.now()): Double? {
-        val loads = dailyLoads(athleteId)
+        val sessions = sessionLoads(athleteId)
+        val arrows = LoadModel.dailyLoads(LoadModel.arrowSessions(sessions))
+        val effort = LoadModel.dailyLoads(LoadModel.effortSessions(sessions))
         fun AcwrSeries.settled() = if (warmupComplete) latest?.acwr else null
-        return listOfNotNull(Acwr.compute(loads, today).settled(), Acwr.computeSrpe(loads, today).settled()).maxOrNull()
+        return listOfNotNull(Acwr.compute(arrows, today).settled(), Acwr.computeSrpe(effort, today).settled()).maxOrNull()
     }
 
     /** Every day with training of any kind on it: filmed, timed or scored. */
@@ -163,23 +168,28 @@ class WellnessAssembler(private val repo: Repository) {
         val answers = repo.wellness.checkinsSince(athleteId, from).filterNot { it.skipped }.map {
             CheckinAnswers(it.ts, it.energy, it.sleep, repo.wellness.sorenessFor(it.id).toSet())
         }
-        return CheckinEvidence.from(answers, nowMs)
+        return CheckinEvidence.from(answers, nowMs, dayStart(nowMs))
     }
 
+    private fun dayStart(ms: Long): Long =
+        epochToDate(ms).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
     /**
-     * [ratio] lets a caller that also shows the ratio (the home-screen readiness widget) pass what
+     * [withPrivate] false leaves out what comes from entries that never leave this phone, for a
+     * caller that may send the result on. [ratio] lets a caller that also shows the ratio (the home-screen readiness widget) pass what
      * [loadRatio] gave it, instead of reading every session's load twice.
      */
     suspend fun readiness(
         athleteId: String,
         today: LocalDate = LocalDate.now(),
         nowMs: Long = System.currentTimeMillis(),
+        withPrivate: Boolean = true,
         ratio: suspend () -> Double? = { loadRatio(athleteId, today) },
     ): ReadinessResult {
         val hiatus = repo.wellness.openHiatus() != null
         val acwrVal = ratio()
         val checkin = checkinEvidence(athleteId, nowMs)
-        val lifeImpact = repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact }
+        val lifeImpact = if (withPrivate) repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact } else null
         val injuries = repo.body.activeInjuries(athleteId).map {
             InjurySummary(regions = JsonLists.decode(it.regionsJson), severity = it.severity)
         }

@@ -1,6 +1,9 @@
 package xyz.mdhv.formanalyser.app.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +55,18 @@ internal fun plotOf(tap: NormalizedTap, marks: List<NormalizedTap>, faceIndex: I
     return if (x in -limit..limit && y in -limit..limit) PlotPoint(x, y, faceIndex) else null
 }
 
+/** Cameras store a sideways picture and a note on how to turn it. */
+private fun upright(bitmap: Bitmap, exif: ExifInterface?): Bitmap {
+    val degrees =
+        when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> return bitmap
+        }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees) }, true)
+}
+
 /**
  * Human-calibrated End Scan. A target photo is calibrated with centre + outer-ring taps, after
  * which arrow taps are converted to exact normalized target coordinates and provisional ring
@@ -98,6 +113,7 @@ fun EndScanPhoto(
                         while (maxOf(size.outWidth, size.outHeight) / inSampleSize > 4096) inSampleSize *= 2
                     }
                     context.contentResolver.openInputStream(selected)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?.let { upright(it, context.contentResolver.openInputStream(selected)?.use(::ExifInterface)) }
                 }.getOrNull()
             }
         }

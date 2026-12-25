@@ -546,6 +546,7 @@ private fun NavGraphBuilder.settingsGraph(
         // stayed put and the tree happened to recompose when the onboarding pref flipped. Return
         // the athlete to Home explicitly and clear the stack behind them — after a wipe, every
         // entry above Home refers to records that no longer exist.
+        val context = LocalContext.current
         SettingsDataScreen(
             settings,
             {
@@ -553,6 +554,12 @@ private fun NavGraphBuilder.settingsGraph(
                     popUpTo(Routes.HOME) { inclusive = true }
                     launchSingleTop = true
                 }
+                // Everything still in memory was built on the erased database and keys, so start over.
+                generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                    .filterIsInstance<ComponentActivity>().firstOrNull()?.let {
+                        it.viewModelStore.clear()
+                        it.recreate()
+                    }
             },
             { nav.navigate(Routes.S_EXPORT) },
         )

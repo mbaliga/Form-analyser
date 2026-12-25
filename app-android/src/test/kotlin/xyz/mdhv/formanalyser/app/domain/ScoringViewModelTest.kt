@@ -76,13 +76,15 @@ class ScoringViewModelTest {
         viewModel.recordToken("9")
         viewModel.state.awaitUntil { it.snapshot!!.card.total == 9 && !it.saving }
         viewModel.finish()
-        viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }
+        val shot = viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }.snapshot!!.session.completedAt
 
         viewModel.reopen()
         viewModel.state.awaitUntil { it.snapshot!!.session.status == "ACTIVE" && !it.saving }
         viewModel.recordToken("8")
-        val state = viewModel.state.awaitUntil { it.snapshot!!.card.total == 17 }
-        assertNull(state.snapshot!!.session.completedAt)
+        viewModel.state.awaitUntil { it.snapshot!!.card.total == 17 && !it.saving }
+        viewModel.finish()
+        val again = viewModel.state.awaitUntil { it.snapshot!!.session.status == "FINISHED" && !it.saving }
+        assertEquals("The day it was shot stays", shot, again.snapshot!!.session.completedAt)
     }
 
     @Test

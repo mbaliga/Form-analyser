@@ -89,7 +89,7 @@ fun AiSettingsScreen() {
         PhoneModel(settings)
 
         HyleSectionHeader("What a model may read")
-        ToggleRow("Medications", medical) { scope.launch { settings.setMedicalGrantDefault(it) } }
+        ToggleRow("Health facts: readiness, injuries, medication", medical) { scope.launch { settings.setMedicalGrantDefault(it) } }
         ToggleRow("Mood notes, on this phone only", !keepPrivate) { scope.launch { settings.setKeepPrivate(!it) } }
 
         Usage(settings)

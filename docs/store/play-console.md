@@ -53,13 +53,13 @@ the user chooses: a question to an online AI model.**
 |---|---|
 | Does the app collect user data, meaning send it to the developer? | **No.** The developer runs no server. Everything is processed and stored on the device. A report about an AI answer is a mail the user sends from their own mail app. [OWNER: confirm against the live form that such a mail is not collection by the app.] |
 | Does the app share user data with third parties? | **Yes, optionally and only when the user asks.** If the user enters their own API key for an AI provider and asks the coach a question, a redacted factsheet goes to that provider. The first time, the app shows the exact facts and asks for agreement; it can be taken back in Settings. Play counts a transfer to a third party as sharing. [OWNER: confirm this classification against the live Data safety form.] |
-| Data types shared | **Health & fitness info** (training load, sessions and minutes for each sport, readiness, injury regions and severity; medications only while the user has switched on "Include medications" on the coach screen) and **App activity** (session and shot counts, streak). [OWNER: map these to the exact data types on the live form.] |
+| Data types shared | **Health & fitness info** (training load, sessions and minutes for each sport; readiness, injury regions and severity, and recent medication only while the user has switched on "Share health facts" on the coach screen) and **App activity** (session and shot counts, streak). [OWNER: map these to the exact data types on the live form.] |
 | Recipients | Only the provider the user chose: `https://api.anthropic.com`, `https://api.openai.com`, `https://generativelanguage.googleapis.com` or `https://api.deepseek.com`. |
 | Is the sharing optional? | **Yes.** The app, including its offline rule coach and the on-device model option, works fully without it. |
 | Encrypted in transit? | **Yes.** HTTPS only; cleartext traffic is disabled. |
 | Deletion? | **Yes, in the app.** Per-item delete (kept under Settings → Data → Recently deleted until restored; documents can then be erased permanently) and Settings → Data → Wipe everything. |
 
-Never shared, whatever the settings: the text of mood notes and life events, and cycle information (a life event can only add "high-stress window" to the readiness reasons); opponents' names and session notes; camera frames,
+Never shared, whatever the settings: the text of mood notes and life events, and cycle information; opponents' names and session notes; camera frames,
 raw video, photos and documents. Exports are files the user saves or shares themselves; the app
 sends them nowhere. They are signed, **not encrypted**.
 
