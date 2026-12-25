@@ -83,7 +83,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _practice.value = withContext(Dispatchers.IO) {
                 val a = repo.currentAthlete() ?: return@withContext emptyList()
-                (repo.allSessions(a.id).map { Practice.Filmed(it) } +
+                (repo.trainedSessions(a.id).map { Practice.Filmed(it) } +
                         repo.allSportSessions(a.id).map { Practice.Played(it) } +
                         repo.scoredRounds(a.id).map { Practice.Scored(it) })
                     .sortedByDescending { it.atMs }
@@ -103,7 +103,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _running.value = Sport.entries.filter { prefs.liveSession(it).first() != null }.toSet()
             if (a != null) {
                 _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
-                _recent.value = withContext(Dispatchers.IO) { repo.recentSessions(a.id, 5) }
+                _recent.value = withContext(Dispatchers.IO) { repo.trainedSessions(a.id).takeLast(5).asReversed() }
                 _recentSport.value = withContext(Dispatchers.IO) { repo.allSportSessions(a.id).take(5) }
                 _recentRounds.value =
                     withContext(Dispatchers.IO) { repo.scoredRounds(a.id).filter { it.linkedSessionId == null }.takeLast(5) }

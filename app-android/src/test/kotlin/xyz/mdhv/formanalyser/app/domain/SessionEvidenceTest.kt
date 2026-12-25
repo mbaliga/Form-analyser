@@ -134,6 +134,20 @@ class SessionEvidenceTest {
     }
 
     @Test
+    fun aRestoredSessionStillHoldsItsScorecard() = runBlocking {
+        db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
+        val scoring = xyz.mdhv.formanalyser.app.data.ScoringRepository(db)
+        val card = scoring.start(xyz.mdhv.formanalyser.scoring.RoundPack.customPractice("one", "One", 18, 40, 1, 1)).session.id
+        scoring.recordNumeric(card, xyz.mdhv.formanalyser.scoring.ArrowScore(9))
+        scoring.finish(card)
+        scoring.setLinkedFormSession(card, "s")
+        repo.deleteSession("s")
+        assertNull("On its own while the session is gone", repo.scoredRounds("a").single().linkedSessionId)
+        repo.restoreSession("s")
+        assertEquals("s", repo.scoredRounds("a").single().linkedSessionId)
+    }
+
+    @Test
     fun aClipCanBeFoundAndDeletedAfterItsSessionWas() = runBlocking {
         db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
         repo.saveCaptureMedia(clip("clip", "s"))

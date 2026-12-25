@@ -192,16 +192,4 @@ interface ScoringDao {
         "SELECT COUNT(*) FROM score_session WHERE linkedFormSessionId = :formSessionId AND deletedAt IS NULL"
     )
     suspend fun linkedCardCount(formSessionId: String): Int
-
-    /**
-     * Detach every scorecard pointing at a capture session that is being deleted.
-     *
-     * Deleting a training session must not take its scores with it: the arrows and the totals are
-     * separate evidence the athlete recorded by hand, and they survive on their own. As with
-     * [setLinkedFormSession], `updatedAt` is left alone so this does not reorder "Recent".
-     */
-    @Query(
-        "UPDATE score_session SET linkedFormSessionId = NULL WHERE linkedFormSessionId = :formSessionId"
-    )
-    suspend fun clearLinksTo(formSessionId: String)
 }

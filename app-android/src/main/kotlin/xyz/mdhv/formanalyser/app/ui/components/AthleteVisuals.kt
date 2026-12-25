@@ -72,7 +72,7 @@ fun CrocodylHero(
         val stackedActions = compactWidth || largeFont
         Box(
             Modifier.fillMaxWidth()
-                .height(if (largeFont) 360.dp else if (compactWidth) 288.dp else 260.dp)
+                .heightIn(min = if (largeFont) 360.dp else if (compactWidth) 288.dp else 260.dp)
                 .clip(RoundedCornerShape(30.dp))
                 .background(HeroFallbackBrush)
                 .border(1.dp, Hyle.HairlineStrong, RoundedCornerShape(30.dp)),
@@ -81,12 +81,12 @@ fun CrocodylHero(
                 Image(
                     bitmap = it,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.matchParentSize(),
                     contentScale = ContentScale.Crop,
                 )
             }
             Box(
-                Modifier.fillMaxSize().background(
+                Modifier.matchParentSize().background(
                     Brush.horizontalGradient(
                         colorStops = arrayOf(
                             0f to Color(0xff08090d).copy(alpha = .86f),
@@ -97,7 +97,7 @@ fun CrocodylHero(
                 )
             )
             Box(
-                Modifier.fillMaxSize().background(
+                Modifier.matchParentSize().background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
                         .58f to Color.Transparent,
@@ -106,7 +106,9 @@ fun CrocodylHero(
                 )
             )
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth()
+                    .heightIn(min = if (largeFont) 360.dp else if (compactWidth) 288.dp else 260.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {

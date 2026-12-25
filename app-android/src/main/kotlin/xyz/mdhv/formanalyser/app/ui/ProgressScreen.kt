@@ -214,6 +214,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
     if (goalOpen)
         GoalDialog(
             onDismiss = { goalOpen = false },
+            shoots = s.archer,
             rounds = goalRounds,
             onSave = { m, t, v, u, d, a, round ->
                 goalOpen = false
@@ -350,7 +351,7 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds
                 )
             }
             Text(
-                "${g.entity.metric.replace('_',' ')} · ${g.entity.aggregation}" +
+                GoalMetric.valueOf(g.entity.metric).label +
                     if (!g.entity.metric.isPerRound()) "" else " · " + (g.entity.scopeKey?.let { rounds[it] ?: it } ?: "any round"),
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.bodySmall,
@@ -369,6 +370,22 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds
             }
         }
     }
+}
+
+private val GoalMetric.label get() = when (this) {
+    GoalMetric.ROUND_TOTAL -> "Round score"
+    GoalMetric.ARROW_AVERAGE -> "Average arrow"
+    GoalMetric.VOLUME_ARROWS -> "Arrows shot"
+    GoalMetric.FORM_STABILITY -> "Steady form"
+    GoalMetric.TRAINING_SESSIONS -> "Training sessions"
+    GoalMetric.PHYSIO_ADHERENCE -> "Physio done"
+}
+
+private val GoalMetric.unit get() = when (this) {
+    GoalMetric.ROUND_TOTAL, GoalMetric.ARROW_AVERAGE, GoalMetric.FORM_STABILITY -> "pts"
+    GoalMetric.VOLUME_ARROWS -> "arrows"
+    GoalMetric.TRAINING_SESSIONS -> "sessions"
+    GoalMetric.PHYSIO_ADHERENCE -> "%"
 }
 
 /** Scores of different rounds do not compare, so a goal on one names it. */
@@ -405,15 +422,17 @@ private fun EditGoalDialog(goal: GoalEntity, onDismiss: () -> Unit, onSave: (Str
 
 @Composable
 private fun GoalDialog(
+    shoots: Boolean,
     rounds: List<Pair<String, String>>,
     onDismiss: () -> Unit,
     onSave: (GoalMetric, String, Double, String, GoalDirection, GoalAggregation, String?) -> Unit,
 ) {
     var round by rememberSaveable { mutableStateOf(rounds.firstOrNull()?.first) }
-    var metric by rememberSaveable { mutableStateOf(GoalMetric.ROUND_TOTAL) }
+    val metrics = GoalMetric.entries.filter { shoots || it == GoalMetric.TRAINING_SESSIONS || it == GoalMetric.PHYSIO_ADHERENCE }
+    var metric by rememberSaveable { mutableStateOf(metrics.first()) }
     var title by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf("pts") }
+    var unit by rememberSaveable { mutableStateOf(metrics.first().unit) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New goal") },
@@ -423,11 +442,11 @@ private fun GoalDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Metric")
-                GoalMetric.entries.forEach { m ->
+                metrics.forEach { m ->
                     FilterChip(
                         metric == m,
-                        { metric = m },
-                        label = { Text(m.name.replace('_', ' ')) },
+                        { metric = m; unit = m.unit },
+                        label = { Text(m.label) },
                     )
                 }
                 if (metric.name.isPerRound()) {

@@ -155,8 +155,14 @@ class CoachViewModel(
 
             val assembled = withContext(Dispatchers.IO) { assembleFacts() }
             facts = assembled
-            _intents.value =
-                if (assembled?.formDeltas.isNullOrEmpty()) CoachIntent.entries - CoachIntent.FORM_CUE else CoachIntent.entries
+            val shoots = Sport.ARCHERY in AppPrefs(getApplication()).sports.first()
+            _intents.value = CoachIntent.entries.filter {
+                when (it) {
+                    CoachIntent.FORM_CUE -> !assembled?.formDeltas.isNullOrEmpty()
+                    CoachIntent.TUNING_SUGGESTION -> shoots
+                    else -> true
+                }
+            }
             if (_intent.value !in _intents.value) _intent.value = CoachIntent.SESSION_DEBRIEF
             _insights.value = assembled?.let { RuleCoach.insights(it) } ?: emptyList()
             _loaded.value = true

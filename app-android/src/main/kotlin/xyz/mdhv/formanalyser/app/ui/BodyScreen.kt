@@ -101,8 +101,10 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
         ) {
             face = it
         }
-        HyleSegmented(listOf("Context", "Today", "History", "Injuries", "Physio"), view, { it }) {
-            view = it
+        HyleChipFlow {
+            listOf("Context", "Today", "History", "Injuries", "Physio").forEach {
+                FilterChip(view == it, { view = it }, label = { Text(it) })
+            }
         }
         when (view) {
             "Context" ->

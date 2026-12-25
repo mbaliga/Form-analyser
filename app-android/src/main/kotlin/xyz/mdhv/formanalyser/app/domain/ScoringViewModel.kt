@@ -533,6 +533,14 @@ class ScoringViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun replaceArrow(arrowId: String, token: String) {
+        val id = _state.value.snapshot?.session?.id ?: return
+        action {
+            val s = repo.replaceArrow(id, arrowId, ScoreInput.parse(token))
+            return@action { copy(snapshot = s) }
+        }
+    }
+
     fun setOpponentEndTotal(e: Int, t: Int) {
         val id = _state.value.snapshot?.session?.id ?: return
         action {

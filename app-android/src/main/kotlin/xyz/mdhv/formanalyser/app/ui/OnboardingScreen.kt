@@ -173,7 +173,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit) {
                     NumberField(if (s.bowType == BowType.COMPOUND) "Peak weight (lbs)" else "Marked poundage (lbs)", s.markedLbsInput) { raw -> vm.update { it.copy(markedLbsInput = raw) } }
                     NumberField("On-the-fingers poundage (lbs, measured)", s.otfLbsInput) { raw -> vm.update { it.copy(otfLbsInput = raw) } }
                     if (!PoundageValidation.isValidInput(s.markedLbsInput) || !PoundageValidation.isValidInput(s.otfLbsInput)) {
-                        Text("Poundage must be greater than 0 lbs, or left blank.", color = Hyle.Danger)
+                        Text("Poundage must be between 1 and 120 lbs, or left blank.", color = Hyle.Danger)
                     }
                     val marked = s.markedLbs
                     if (s.bowType != BowType.COMPOUND && s.otfLbs == null && marked != null && s.drawLengthSet) {
@@ -210,7 +210,7 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
-            val cleaned = raw.filter { it.isDigit() || it == '.' }
+            val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
             onChange(cleaned)
         },
         label = { Text(label) },

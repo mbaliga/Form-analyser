@@ -139,6 +139,28 @@ class ScoringRepositoryTest {
     }
 
     @Test
+    fun anEarlierArrowCanBeCorrectedWithoutTouchingTheOthers() = runBlocking {
+        withDatabase { database, _ ->
+            seedAthlete(database)
+            val repository = ScoringRepository(database)
+            val card = repository.start(RoundPack.customPractice("fix", "Fix", 18, 40, 3, 2)).session.id
+            listOf(10, 1, 8, 7).forEach { repository.recordNumeric(card, ArrowScore(it)) }
+            val wrong = repository.snapshot(card).card.arrows[1].id
+            repository.replaceArrow(card, wrong, ArrowScore(9))
+            val fixed = repository.snapshot(card)
+            assertEquals(listOf(10, 9, 8, 7), fixed.card.arrows.map { it.score.points })
+            assertEquals(34, fixed.session.total)
+            repository.recordNumeric(card, ArrowScore(6))
+            assertEquals(5, repository.snapshot(card).card.arrows.size)
+
+            repository.finish(card)
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { repository.replaceArrow(card, fixed.card.arrows[0].id, ArrowScore(5)) }
+            }
+        }
+    }
+
+    @Test
     fun aRoundFinishedLateKeepsTheDayItWasShot() = runBlocking {
         withDatabase { database, _ ->
             seedAthlete(database)

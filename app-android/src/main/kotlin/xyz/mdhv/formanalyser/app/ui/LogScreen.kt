@@ -106,7 +106,7 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
                                     .joinToString(" · ")
                                     .ifEmpty { null },
                         trailing = {
-                            DeleteWithQuestion("this check-in") { vm.deleteCheckin(c.id) }
+                            DeleteWithQuestion("this check-in", "Settings, Data can bring it back.") { vm.deleteCheckin(c.id) }
                         },
                     )
                 }
@@ -167,15 +167,37 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
     }
 }
 
-/** Nothing logged here can be brought back, so one stray tap may not take it. */
+/** Asks for a day. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeleteWithQuestion(what: String, onDelete: () -> Unit) {
+internal fun DayDialog(day: LocalDate, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
+    // The picker counts days in UTC, whatever the phone's time zone.
+    val picker = rememberDatePickerState(day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    picker.selectedDateMillis?.let { onDay(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    onClose()
+                }
+            ) { Text("Choose") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    ) {
+        DatePicker(picker)
+    }
+}
+
+/** One stray tap may not take what was logged. */
+@Composable
+private fun DeleteWithQuestion(what: String, after: String = "It can't be brought back.", onDelete: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
     TextButton(onClick = { asking = true }) { Text("Delete", color = Hyle.Danger) }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Delete $what?") },
-        text = { Text("It can't be brought back.") },
+        text = { Text(after) },
         confirmButton = {
             TextButton(onClick = { asking = false; onDelete() }) { Text("Delete", color = Hyle.Danger) }
         },
@@ -452,24 +474,7 @@ private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
         )
     }
     if (choosing) {
-        // The picker counts days in UTC, whatever the phone's time zone.
-        val picker = rememberDatePickerState(LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { choosing = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        picker.selectedDateMillis?.let {
-                            day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
-                        }
-                        choosing = false
-                    }
-                ) { Text("Choose") }
-            },
-            dismissButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
-        ) {
-            DatePicker(picker)
-        }
+        DayDialog(LocalDate.parse(day), { choosing = false }) { day = it.toString() }
     }
     Button(
         onClick = {

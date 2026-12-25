@@ -95,7 +95,7 @@ private fun ClimbSetup(vm: SportSessionViewModel, last: ClimbRecord?, open: List
 }
 
 @Composable
-private fun GradeStrip(scale: GradeScale, grade: String, onSelect: (String) -> Unit) {
+internal fun GradeStrip(scale: GradeScale, grade: String, onSelect: (String) -> Unit) {
     // One line, because the grades run in order. Opens near the grade climbed last.
     val scroll = rememberScrollState(((scale.rank(grade) ?: 0) - 2).coerceAtLeast(0) * GRADE_STEP_PX)
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

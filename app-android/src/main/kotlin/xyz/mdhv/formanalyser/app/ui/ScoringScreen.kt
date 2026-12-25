@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,7 +31,9 @@ import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleChipFlow
 import xyz.mdhv.formanalyser.app.ui.theme.HyleListRow
 import xyz.mdhv.formanalyser.app.ui.theme.rememberHaptics
+import xyz.mdhv.formanalyser.scoring.ArrowScore
 import xyz.mdhv.formanalyser.scoring.EndScan
+import xyz.mdhv.formanalyser.scoring.EndSummary
 import xyz.mdhv.formanalyser.scoring.RoundPack
 import xyz.mdhv.formanalyser.scoring.FaceLayout
 import xyz.mdhv.formanalyser.scoring.ScoreInput
@@ -279,7 +282,7 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                "Ring-only input stays SHOT_INFERRED; Crocodyl does not invent exact target coordinates.",
+                                "For someone calling the arrows. Only the ring is kept, not where on it the arrow landed.",
                                 color = Hyle.OnSurfaceDim,
                             )
                             Keypad(
@@ -330,6 +333,9 @@ fun ScoringScreen(vm: ScoringViewModel, cardId: String? = null) {
                         OutlinedButton(onClick = vm::reopen, enabled = !state.saving) { Text("Reopen") }
                     }
                 }
+            }
+            if (card.arrows.isNotEmpty()) item {
+                Ends(card.ends(), editable = open && !state.saving, onReplace = vm::replaceArrow)
             }
             grouping?.let { g ->
                 item {
@@ -585,6 +591,42 @@ private fun sessionDay(atMs: Long): String =
     Instant.ofEpochMilli(atMs)
         .atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+
+/** Every arrow by end, so the card can be checked. Tapping an arrow of an open card changes it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Ends(ends: List<EndSummary>, editable: Boolean, onReplace: (String, String) -> Unit) {
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    changing?.let { id ->
+        AlertDialog(
+            onDismissRequest = { changing = null },
+            title = { Text("What did it score?") },
+            text = { Keypad(ScoreInput.keypad, { onReplace(id, it); changing = null }, enabled = true) },
+            confirmButton = { TextButton(onClick = { changing = null }) { Text("Cancel") } },
+        )
+    }
+    Column {
+        ends.forEach { end ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${end.endIndex + 1}", Modifier.widthIn(min = 28.dp), color = Hyle.OnSurfaceDim)
+                FlowRow(Modifier.weight(1f)) {
+                    end.arrows.forEach { arrow ->
+                        val token = arrow.score.token()
+                        Box(
+                            Modifier.sizeIn(minWidth = 40.dp, minHeight = 48.dp)
+                                .clickable(enabled = editable, onClickLabel = "Change") { changing = arrow.id }
+                                .semantics { contentDescription = "End ${end.endIndex + 1}, arrow ${arrow.arrowIndex + 1}: $token" },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(token, color = Hyle.OnBackground) }
+                    }
+                }
+                Text("${end.total}", color = Hyle.OnBackground, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+private fun ArrowScore.token() = if (isX) "X" else if (points == 0) "M" else "$points"
 
 @Composable
 private fun Keypad(tokens: List<String>, onToken: (String) -> Unit, enabled: Boolean) {

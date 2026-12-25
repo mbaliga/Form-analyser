@@ -167,7 +167,7 @@ private fun dayText(m: xyz.mdhv.formanalyser.app.domain.DayMarks?): String =
         "session".takeIf { m?.session == true },
         "rest day".takeIf { m?.rest == true },
         "check-in".takeIf { m?.checkin == true },
-        "event".takeIf { m?.event == true },
+        m?.events?.joinToString(", ")?.ifEmpty { null },
         "on pause".takeIf { m?.hiatus == true },
     ).joinToString(", ").ifEmpty { "nothing logged" }
 

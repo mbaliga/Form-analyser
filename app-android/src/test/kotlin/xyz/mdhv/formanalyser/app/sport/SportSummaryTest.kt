@@ -78,4 +78,29 @@ class SportSummaryTest {
         assertEquals("0:00", SportSummary.countdown(0))
         assertEquals("1:02:03", SportSummary.clock(3_723_000))
     }
+
+    @Test
+    fun `a corrected score decides who won, unless the bout was stopped early`() {
+        assertEquals("them", bout("a", "me").corrected(3, 5).winner)
+        assertEquals("me", bout("a", "me").corrected(5, 3).winner)
+        assertEquals(null, bout("a", null).copy(myScore = 2, theirScore = 1).corrected(2, 3).winner)
+    }
+
+    @Test
+    fun `a corrected climb keeps no flash after more than one try or without a send`() {
+        val climb = ClimbRecord("c", "boulder", "v", "V4", result = "sent", ascent = "flash")
+        val flash = xyz.mdhv.crocodyl.bouldering.Ascent.FLASH
+        assertEquals("flash", climb.corrected("V5", 1, "sent", flash).ascent)
+        assertEquals(null, climb.corrected("V5", 2, "sent", flash).ascent)
+        assertEquals(null, climb.corrected("V5", 1, "not_sent", flash).ascent)
+        assertEquals("A cleared grade keeps the old one", "V4", climb.corrected(" ", 1, "sent", flash).grade)
+    }
+
+    @Test
+    fun `a round taken out is not missing from the plan`() {
+        val rounds = List(3) { RoundRecord("pads", 180) }
+        val document = SessionDocument(rounds = rounds, plannedRounds = 5)
+        assertEquals(4, document.with(document.counted.copy(rounds = rounds.drop(1))).plannedRounds)
+        assertEquals(0, document.with(document.counted.copy(rounds = emptyList())).plannedRounds)
+    }
 }

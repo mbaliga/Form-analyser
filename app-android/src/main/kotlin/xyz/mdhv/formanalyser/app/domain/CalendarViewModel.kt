@@ -25,6 +25,7 @@ data class DayMarks(
     val rest: Boolean = false,
     val checkin: Boolean = false,
     val event: Boolean = false,
+    val events: List<String> = emptyList(),
     val hiatus: Boolean = false,
 )
 
@@ -67,7 +68,7 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
                 val checkins = repo.wellness.checkinsSince(athlete.id, 0L)
                     .map { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }.toSet()
                 val events = repo.wellness.recentEvents(500)
-                    .map { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }.toSet()
+                    .groupBy({ Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }, { it.title })
                 val hiatuses = repo.wellness.allHiatuses().map {
                     LocalDate.parse(it.startDate) to (it.endDate?.let(LocalDate::parse) ?: today)
                 }
@@ -90,6 +91,7 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
                                 rest = d in rests,
                                 checkin = d in checkins,
                                 event = d in events,
+                                events = events[d].orEmpty(),
                                 hiatus = hiatuses.any { (s, e) -> !d.isBefore(s) && !d.isAfter(e) },
                             ),
                         )

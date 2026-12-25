@@ -63,6 +63,10 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
     val correlations by vm.correlations.collectAsState()
     val preview by vm.deletionPreview.collectAsState()
     val media by vm.captureMedia.collectAsState()
+    val postPending by vm.postPending.collectAsState()
+    postPending?.let { pending ->
+        PostCheckinSheet(pending, onSave = vm::savePostCheckin, onSkip = vm::skipPostCheckin)
+    }
     var player by remember { mutableStateOf<VideoView?>(null) }
     var selectedMediaId by remember { mutableStateOf<String?>(null) }
     // A new object each time, so pressing Replay on the same shot again replays it again.
@@ -98,8 +102,19 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
             Label(
                 msg,
                 "Angles come from one camera beside you, so they are estimates: good for spotting a change, not for " +
-                    "measuring a joint. How shots are found has not been tested against range footage yet, so some " +
-                    "can be missed or counted twice. The baseline only uses shots filmed from this camera spot.",
+                    "measuring a joint. The baseline only uses shots filmed from this camera spot.",
+            )
+        }
+
+        item {
+            TextButton(onClick = vm::askHowItWent) { Text("Correct time, arrows and effort  >") }
+        }
+
+        item {
+            Text(
+                "Finding shots in a film is new and still being tested, so some can be missed or counted twice.",
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
 

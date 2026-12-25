@@ -26,7 +26,7 @@ class CaptureOutcomeTest {
 
     @Test
     fun everyRecordingSaysWhatBecameOfIt() {
-        assertEquals("6 shots saved.", captureNotice(bodySeen = true, shots = 6, interrupted = false))
+        assertEquals("6 shots found.", captureNotice(bodySeen = true, shots = 6, interrupted = false))
         assertEquals("No shots were found.", captureNotice(bodySeen = true, shots = 0, interrupted = false))
         assertEquals("No body was seen, so nothing was measured.", captureNotice(bodySeen = false, shots = 0, interrupted = false))
         assertEquals(
@@ -34,7 +34,7 @@ class CaptureOutcomeTest {
             captureNotice(bodySeen = false, shots = 0, interrupted = false, canRead = false),
         )
         assertEquals(
-            "Recording stopped because the camera left the screen. 1 shot saved.",
+            "Recording stopped because the camera left the screen. 1 shot found.",
             captureNotice(bodySeen = true, shots = 1, interrupted = true),
         )
     }

@@ -97,7 +97,7 @@ fun SettingsWellnessScreen(prefsOwner: SettingsViewModel) {
     val prefs = remember { xyz.mdhv.formanalyser.app.data.AppPrefs(context) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val chips by prefs.sorenessChips.collectAsState(initial = false)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Wellness & check-ins",
             style = MaterialTheme.typography.headlineMedium,
@@ -187,7 +187,7 @@ fun SettingsRigsScreen(vm: RigsViewModel, onEdit: (String?) -> Unit) {
     val rigs by vm.rigs.collectAsState()
     var note by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Rigs", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         note?.let { Text(it, color = Hyle.Danger) }
         rigs.forEach { rig ->
@@ -266,16 +266,16 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         }
         OutlinedTextField(
             marked,
-            { marked = it.filter { c -> c.isDigit() || c == '.' } },
+            { marked = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
             label = {
                 Text(if (bow == BowType.COMPOUND) "Peak weight (lbs)" else "Marked poundage (lbs)")
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             otf,
-            { otf = it.filter { c -> c.isDigit() || c == '.' } },
+            { otf = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' } },
             label = { Text("On-the-fingers (lbs, measured)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
@@ -299,7 +299,7 @@ fun RigEditScreen(vm: RigsViewModel, rigId: String?, onDone: () -> Unit) {
         )
 
         val poundageValid = PoundageValidation.isValidInput(marked) && PoundageValidation.isValidInput(otf)
-        if (!poundageValid) Text("Poundage must be greater than 0 lbs, or left blank.", color = Hyle.Danger)
+        if (!poundageValid) Text("Poundage must be between 1 and 120 lbs, or left blank.", color = Hyle.Danger)
         note?.let { Text(it, color = Hyle.Danger) }
         Button(
             onClick = {
@@ -435,7 +435,7 @@ fun SettingsAppearanceScreen(vm: SettingsViewModel) {
     val reduce by vm.reduceMotion.collectAsState(initial = false)
     val haptic by vm.hapticStrength.collectAsState(initial = "MED")
     val glow by vm.glowIntensity.collectAsState(initial = 100)
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Appearance",
             style = MaterialTheme.typography.headlineMedium,
@@ -635,7 +635,7 @@ internal const val THIRD_PARTY_NOTICES_ASSET = "licenses/THIRD_PARTY_NOTICES.md"
 
 @Composable
 fun SettingsAboutScreen(onLicences: () -> Unit) {
-    Column(Modifier.col(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.col().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("About", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         Text("Crocodyl ${BuildConfig.VERSION_NAME}", color = Hyle.OnBackground)
         Text(

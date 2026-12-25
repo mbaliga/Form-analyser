@@ -46,8 +46,8 @@ internal object PoseSynth {
         var t = 0L
         val dtNanos = (1e9 / FPS).toLong()
         val anchor = 0.52 to 0.22
-        // draw: 30 frames from out/raised toward anchor (speed ~0.28/s, between thresholds)
-        val start = 0.72 to 0.42
+        // draw: 30 frames from beside the bow hand back to the anchor
+        val start = 0.24 to 0.31
         val drawN = 30
         for (i in 0 until drawN) {
             val f = i.toDouble() / drawN
@@ -94,6 +94,99 @@ class PoseSegmenterTest {
         assertTrue(s.holdStart < s.releaseStart)
         assertTrue(s.releaseStart < s.releaseEnd)
         assertEquals(0.667, s.holdDurationSeconds, 0.15)
+    }
+}
+
+/**
+ * Shots as a phone sees them: a hand that comes back from the bow, holds while it trembles, and
+ * leaves, at the frame rates and with the noise a pose model on a phone has. Sizes are of an archer
+ * of 1.75 m who fills the synthetic picture: half a metre is the length of the torso, .25 of it.
+ */
+class PhoneFootageTest {
+    private val anchor = 0.52 to 0.22
+    private val bowSide = 0.26 to 0.31
+    private val cm = 0.25 / 50
+
+    /** Moves the hand through [path], each entry a place and the seconds to get there. */
+    private fun film(fps: Double, noise: Double, seed: Int, vararg path: Pair<Pair<Double, Double>, Double>): PoseSequence {
+        val random = java.util.Random(seed.toLong())
+        val frames = ArrayList<PoseFrame>()
+        // A pose model is wrong in two ways: it flickers, and it drifts off and comes back.
+        val drift = Array(PoseLandmarks.COUNT) { DoubleArray(2) }
+        fun off(landmark: Int, axis: Int): Double {
+            drift[landmark][axis] = drift[landmark][axis] * .9 + random.nextGaussian() * noise * .4
+            return drift[landmark][axis] + random.nextGaussian() * noise
+        }
+        var at = path.first().first
+        var t = 0.0
+        for ((to, seconds) in path) {
+            val steps = (seconds * fps).toInt().coerceAtLeast(1)
+            for (i in 1..steps) {
+                val f = i.toDouble() / steps
+                val x = at.first + (to.first - at.first) * f
+                val y = at.second + (to.second - at.second) * f
+                val clean = PoseSynth.frame((t * 1e9).toLong(), x to y)
+                frames.add(PoseFrame(clean.tNanos, clean.landmarks.mapIndexed { j, it ->
+                    it.copy(x = it.x + off(j, 0), y = it.y + off(j, 1))
+                }))
+                t += 1 / fps
+            }
+            at = to
+        }
+        return PoseSequence(frames, fps)
+    }
+
+    private fun shot(jump: Double, jumpSeconds: Double = .1): Array<Pair<Pair<Double, Double>, Double>> {
+        val gone = anchor.first + jump * cm to anchor.second
+        return arrayOf(
+            bowSide to 1.0, anchor to 1.2, anchor to 2.0, gone to jumpSeconds, gone to 1.0, (0.55 to 0.55) to .8, (0.55 to 0.55) to 1.0,
+        )
+    }
+
+    private fun count(film: PoseSequence) = PoseShotSegmenter().segment(film).size
+
+    @Test fun aQuietReleaseIsFoundAtEveryFrameRateAndThroughTheNoise() {
+        for (fps in listOf(8.0, 12.0, 15.0, 20.0, 25.0, 30.0)) for (noise in listOf(0.0, .0015, .003, .005)) for (jump in listOf(8.0, 15.0)) {
+            val found = (1..25).map { count(film(fps, noise, it, *shot(jump))) }
+            assertTrue(found.count { it == 1 } >= 24, "$fps fps, noise $noise, $jump cm: $found")
+        }
+    }
+
+    @Test fun everyShotOfAnEndCountsOnce() {
+        val end = (1..6).flatMap { shot(10.0).toList() }.toTypedArray()
+        for (fps in listOf(12.0, 20.0, 30.0)) for (seed in 1..10) assertEquals(6, count(film(fps, .002, seed, *end)), "$fps fps, $seed")
+    }
+
+    @Test fun aHandThatJustDropsAfterTheReleaseIsAShot() {
+        val dead = arrayOf(bowSide to 1.0, anchor to 1.2, anchor to 2.0, (anchor.first + 2 * cm to anchor.second) to .1, (0.50 to 0.50) to .7, (0.50 to 0.50) to 1.0)
+        for (seed in 1..20) assertEquals(1, count(film(20.0, .002, seed, *dead)), "$seed")
+    }
+
+    @Test fun lettingTheStringDownIsNotAShot() {
+        for (seconds in listOf(.7, 1.5, 2.5)) for (fps in listOf(12.0, 30.0)) for (seed in 1..20) {
+            val film = film(fps, .002, seed, bowSide to 1.0, anchor to 1.2, anchor to 2.0, bowSide to seconds, bowSide to 1.0, (0.4 to 0.55) to .8)
+            assertEquals(0, count(film), "$seconds s at $fps fps, $seed")
+        }
+    }
+
+    @Test fun settlingOnTheAnchorDoesNotMakeASecondShot() {
+        val deeper = anchor.first + 3 * cm to anchor.second
+        for (seed in 1..20) {
+            val film = film(20.0, .002, seed, bowSide to 1.0, anchor to 1.2, anchor to 1.0, deeper to .8, *shot(12.0).drop(3).toTypedArray())
+            assertEquals(1, count(film), "$seed")
+        }
+    }
+
+    @Test fun aHandAtTheFaceWithoutADrawIsNotAShot() {
+        val hip = 0.56 to 0.55
+        for (seed in 1..20) assertEquals(0, count(film(20.0, .002, seed, hip to 1.0, anchor to .6, anchor to 2.0, hip to .5, hip to 1.0)), "$seed")
+    }
+
+    @Test fun theArcherMayStandFurtherAway() {
+        fun PoseSequence.smaller() = PoseSequence(
+            frames.map { f -> PoseFrame(f.tNanos, f.landmarks.map { it.copy(x = .3 + it.x / 2, y = .3 + it.y / 2) }) }, fps,
+        )
+        for (seed in 1..20) assertEquals(1, count(film(20.0, .002, seed, *shot(12.0)).smaller()), "$seed")
     }
 }
 

@@ -353,7 +353,7 @@ private fun NumField(label: String, initial: Double?, suffix: String, onValue: (
     OutlinedTextField(
         value = text,
         onValueChange = {
-            val cleaned = it.filter { c -> c.isDigit() || c == '.' }.let(::singleDot)
+            val cleaned = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' }.let(::singleDot)
             text = cleaned
             onValue(cleaned.toDoubleOrNull())
         },

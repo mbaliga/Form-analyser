@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xyz.mdhv.crocodyl.engine.fatigue.FatigueTrajectory
@@ -32,6 +33,9 @@ data class PreCheckinData(
     val note: String? = null,
 )
 
+/** One recording. An end takes a few minutes. */
+private const val MAX_RECORDING_MS = 20 * 60_000L
+
 /** What the session holds so far, for the closing sheet to confirm or correct. */
 data class PostPending(val durationAutoS: Int, val detectedArrows: Int)
 
@@ -41,8 +45,8 @@ internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean, 
         !canRead -> "This phone can't read your form, so only the video was kept."
         !bodySeen -> "No body was seen, so nothing was measured."
         shots == 0 -> "No shots were found."
-        shots == 1 -> "1 shot saved."
-        else -> "$shots shots saved."
+        shots == 1 -> "1 shot found."
+        else -> "$shots shots found."
     }
     return if (interrupted) "Recording stopped because the camera left the screen. $result" else result
 }
@@ -365,6 +369,12 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         recorder.start()
         recordingSinceMs = SystemClock.elapsedRealtime()
         _isRecording.value = true
+        // Left running, it would fill the phone's memory and lose everything in it.
+        val capture = _activeCapture.value?.id
+        viewModelScope.launch {
+            delay(MAX_RECORDING_MS)
+            if (_isRecording.value && _activeCapture.value?.id == capture) stopRecordingAndAnalyze()
+        }
     }
 
     /** The first recording settles where the camera is for the whole session. */
@@ -501,15 +511,22 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 val a = repo.currentAthlete() ?: return@withContext
                 val cid = UUID.randomUUID().toString()
+                // Closed before: what isn't answered again stays, and the new answers replace the old ones.
+                val session = repo.sessionById(sid)
+                val before = session?.postCheckinId?.let { repo.wellness.checkinById(it) }?.takeIf { it.deletedAt == null }
                 repo.wellness.insertCheckin(
                     CheckinEntity(
                         cid,
                         a.id,
-                        System.currentTimeMillis(),
+                        // Said days later, it is still about that day.
+                        before?.ts ?: System.currentTimeMillis().let { now ->
+                            session?.takeIf { now - it.startedAtEpochMs > 12 * 3_600_000L }
+                                ?.let { it.startedAtEpochMs + (it.durationS ?: 0) * 1000L } ?: now
+                        },
                         "POST",
                         false,
-                        rpe = rpe,
-                        feel = feel,
+                        rpe = rpe ?: before?.rpe,
+                        feel = feel ?: before?.feel,
                     )
                 )
                 repo.finishSession(
@@ -518,6 +535,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     durationOverrideS ?: pending?.durationAutoS,
                     arrowsActual ?: pending?.detectedArrows,
                 )
+                before?.let { repo.wellness.retractCheckin(it.id, System.currentTimeMillis()) }
             }
             _postPending.value = null
         }

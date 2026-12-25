@@ -158,6 +158,32 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
             Snapshot(scoring.session(sessionId)!!, next)
         }
 
+    /** Changes one arrow of an open card. The old value stays on record behind the new one. */
+    suspend fun replaceArrow(sessionId: String, arrowId: String, score: ArrowScore): Snapshot =
+        db.withTransaction {
+            val cur = snapshotUnlocked(sessionId)
+            requireActive(cur.session)
+            validateForLayout(score, cur.card.round.faceLayout)
+            val index = cur.card.arrows.indexOfFirst { it.id == arrowId }
+            check(index >= 0) { "That arrow is no longer on the card." }
+            if (cur.card.arrows[index].score == score) return@withTransaction cur
+            val shotAt = scoring.activeArrows(sessionId).first { it.id == arrowId }.createdAt
+            // Where a tap on the target put it no longer fits the score.
+            val fixed = cur.card.arrows[index].copy(
+                id = UUID.randomUUID().toString(),
+                score = score,
+                plot = null,
+                source = ScoreSource.MANUAL_NUMERIC,
+                authority = AuthorityState.HUMAN_CONFIRMED,
+                resolution = ObservationResolution.SHOT_CONFIRMED,
+            )
+            val next = cur.card.copy(arrows = cur.card.arrows.toMutableList().also { it[index] = fixed })
+            scoring.retractArrow(arrowId, System.currentTimeMillis())
+            scoring.upsertArrow(fixed.toEntity(sessionId, shotAt).copy(supersedesArrowId = arrowId))
+            scoring.updateFrom(next, sessionId)
+            Snapshot(scoring.session(sessionId)!!, next)
+        }
+
     suspend fun setOpponentEndTotal(sessionId: String, endIndex: Int, total: Int): Snapshot =
         db.withTransaction {
             val cur = snapshotUnlocked(sessionId)
@@ -280,7 +306,7 @@ class ScoringRepository internal constructor(private val db: AppDatabase) {
      */
     suspend fun likelySameSession(sessionId: String): SessionEntity? {
         val card = scoring.session(sessionId) ?: return null
-        if (card.linkedFormSessionId != null) return null
+        if (card.linkedFormSessionId?.let { sessions.byId(it) }?.deletedAt == null && card.linkedFormSessionId != null) return null
         val taken = scoring.completedForAthlete(card.athleteId).mapNotNullTo(HashSet()) { it.linkedFormSessionId }
         return linkableFormSessions(LINK_SEARCH)
             .filter { it.id !in taken && it.startedAtEpochMs in (card.startedAt - LINK_WINDOW_MS)..(card.completedAt ?: card.updatedAt) }

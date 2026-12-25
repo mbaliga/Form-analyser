@@ -47,11 +47,13 @@ class Repository internal constructor(private val db: AppDatabase) {
         val linkedSessionId: String?,
     )
 
-    suspend fun scoredRounds(athleteId: String): List<ScoredRound> =
-        scoring.completedForAthlete(athleteId).mapNotNull {
+    suspend fun scoredRounds(athleteId: String): List<ScoredRound> {
+        val here = sessions.allForAthlete(athleteId).mapTo(HashSet()) { it.id }
+        return scoring.completedForAthlete(athleteId).mapNotNull {
             val arrows = scoring.activeArrowCount(it.id).takeIf { n -> n > 0 } ?: return@mapNotNull null
-            ScoredRound(it.id, it.roundName, it.completedAt ?: it.updatedAt, arrows, it.total, it.rigId, it.linkedFormSessionId)
+            ScoredRound(it.id, it.roundName, it.completedAt ?: it.updatedAt, arrows, it.total, it.rigId, it.linkedFormSessionId?.takeIf { id -> id in here })
         }
+    }
 
     suspend fun retractedSportSessions(athleteId: String): List<SportSessionEntity> =
         sportSessions.retractedForAthlete(athleteId)
@@ -213,13 +215,12 @@ class Repository internal constructor(private val db: AppDatabase) {
      * id, except the two athlete-wide baseline queries, which now exclude a retracted session's
      * shots so the retraction is not merely cosmetic.
      *
-     * Linked scorecards are detached, because scores are separate evidence recorded by hand and
+     * A linked scorecard keeps its link, for a restore, but no longer reads as linked, because scores are separate evidence recorded by hand and
      * must go on counting as their own session. Pre- and post-session check-ins are left alone:
      * they are wellness entries about the athlete's body on a day, not properties of a recording.
      */
     suspend fun deleteSession(sessionId: String) =
         db.withTransaction {
-            db.scoringDao().clearLinksTo(sessionId)
             sessions.retract(sessionId, System.currentTimeMillis())
         }
 

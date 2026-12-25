@@ -202,7 +202,7 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Changes what was said about a finished session. What was counted in it stays as it was. */
+    /** Changes what was said about a finished session. */
     fun change(session: PastSession, partSeconds: List<Int>, effort: Int?, note: String) {
         val document = session.document.copy(
             segments = session.document.segments.mapIndexed { i, s -> s.copy(durationS = partSeconds.getOrElse(i) { s.durationS }) },
@@ -210,6 +210,14 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         )
         writeThen("Changed.", session.entity.id, session.entity.startedAtEpochMs, document, effort)
     }
+
+    /** Corrects or removes a bout, round or climb of a finished session. */
+    internal fun changeCounted(session: PastSession, counted: Counted) = writeThen(
+        "Changed.", session.entity.id, session.entity.startedAtEpochMs, session.document.with(counted), session.entity.perceivedEffortRpe,
+    )
+
+    /** The same, while the session runs. */
+    internal fun setCounted(counted: Counted) = edit { it.with(counted) }
 
     /** A session nobody timed, entered afterwards. */
     fun addPast(daysAgo: Int, minutes: Int, effort: Int?, note: String) {

@@ -352,6 +352,11 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
         }
 
         captureNotice?.let { Text(it, color = Hyle.OnBackground) }
+        if (captureNotice != null) Text(
+            "Not the number you shot? Set it in Finish session. Shots are found best from the side, with your whole body in view.",
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.bodySmall,
+        )
         Text("Shots found this session: ${shots.size}", color = Hyle.OnBackground)
         if (sessionReady && !recording) {
             TextButton(onClick = vm::askHowItWent, modifier = Modifier.fillMaxWidth()) { Text("Finish session") }
