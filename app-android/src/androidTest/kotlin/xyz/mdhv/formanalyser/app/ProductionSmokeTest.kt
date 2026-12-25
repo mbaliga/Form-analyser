@@ -1263,9 +1263,12 @@ class ProductionSmokeTest {
             // While the camera runs, a changed button text can go unannounced, and the framework then
             // keeps answering with the old one. Once a second, read the screen afresh.
             val now = SystemClock.uptimeMillis()
-            if (android.os.Build.VERSION.SDK_INT >= 34 && now - lastFreshReadAt > 1_000) {
+            if (now - lastFreshReadAt > 1_000) {
                 lastFreshReadAt = now
-                instrumentation.uiAutomation.clearCache()
+                val automation = instrumentation.uiAutomation
+                // Before Android 14 there is no call for it, but setting the service up again does it.
+                if (android.os.Build.VERSION.SDK_INT >= 34) automation.clearCache()
+                else automation.serviceInfo = automation.serviceInfo
             }
             instrumentation.uiAutomation.rootInActiveWindow
         }.getOrNull()
