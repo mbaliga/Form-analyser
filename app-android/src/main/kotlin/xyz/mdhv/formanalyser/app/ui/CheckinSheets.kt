@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import xyz.mdhv.formanalyser.app.domain.PostPending
@@ -47,6 +51,17 @@ private fun chipLabel(c: SorenessChip): String =
         SorenessChip.LEGS -> "Legs"
     }
 
+/**
+ * Android 8 and 8.1 give focus to the first thing that takes it when a dialog opens. Here that would be a
+ * text field, and the keyboard would cover the sheet's buttons. The sheet itself takes it instead.
+ */
+@Composable
+private fun Modifier.takesFocusFirst(): Modifier {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(first) { first.requestFocus() }
+    return focusRequester(first).focusable()
+}
+
 /** Pre-check-in gate (≤15 s by construction): three dials, soreness, note, Start or Skip. */
 @Composable
 fun PreCheckinSheet(
@@ -72,7 +87,7 @@ fun PreCheckinSheet(
         title = { Text("Quick check-in") },
         text = {
             Column(
-                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                Modifier.takesFocusFirst().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 DialRow("Energy", energy) { energy = it }
@@ -189,7 +204,7 @@ fun PostCheckinSheet(
         title = { Text("How did it go?") },
         text = {
             Column(
-                Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                Modifier.takesFocusFirst().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Effort (RPE)", color = Hyle.OnSurfaceDim)
