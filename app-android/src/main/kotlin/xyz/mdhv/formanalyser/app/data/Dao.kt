@@ -48,14 +48,23 @@ interface SessionDao {
     )
     suspend fun retractedForAthlete(athleteId: String): List<SessionEntity>
 
+    /**
+     * Adds one filmed end. The arrow count is only touched once the athlete has confirmed one;
+     * until then the shots themselves are counted.
+     */
     @Query(
-        "UPDATE sessions SET postCheckinId = :postCheckinId, durationAutoS = :durationAutoS, " +
+        "UPDATE sessions SET durationAutoS = COALESCE(durationAutoS, 0) + :seconds, " +
+            "durationS = COALESCE(durationS, 0) + :seconds, arrowsActual = arrowsActual + :shots WHERE id = :sessionId"
+    )
+    suspend fun addEnd(sessionId: String, seconds: Int, shots: Int)
+
+    @Query(
+        "UPDATE sessions SET postCheckinId = :postCheckinId, " +
             "durationS = :durationS, arrowsActual = :arrowsActual WHERE id = :sessionId"
     )
     suspend fun finishSession(
         sessionId: String,
         postCheckinId: String?,
-        durationAutoS: Int?,
         durationS: Int?,
         arrowsActual: Int?,
     )

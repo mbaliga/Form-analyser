@@ -8,6 +8,8 @@ import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.wellness.Acwr
 import xyz.mdhv.formanalyser.wellness.AcwrSeries
+import xyz.mdhv.formanalyser.wellness.CheckinAnswers
+import xyz.mdhv.formanalyser.wellness.CheckinEvidence
 import xyz.mdhv.formanalyser.wellness.DailyLoad
 import xyz.mdhv.formanalyser.wellness.DayFacts
 import xyz.mdhv.formanalyser.wellness.InjurySummary
@@ -18,6 +20,7 @@ import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.SessionLoad
 import xyz.mdhv.formanalyser.wellness.StreakEngine
 import xyz.mdhv.formanalyser.wellness.StreakState
+import xyz.mdhv.formanalyser.wellness.WellnessConstants
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -128,6 +131,15 @@ class WellnessAssembler(private val repo: Repository) {
         return StreakEngine.evaluate(completed, today = factsFor(today))
     }
 
+    /** What the recent check-ins say together, with skipped and after-session ones hiding nothing. */
+    suspend fun checkinEvidence(athleteId: String, nowMs: Long = System.currentTimeMillis()): CheckinEvidence {
+        val from = nowMs - WellnessConstants.STALENESS_H * 3_600_000L
+        val answers = repo.wellness.checkinsSince(athleteId, from).filterNot { it.skipped }.map {
+            CheckinAnswers(it.ts, it.energy, it.sleep, repo.wellness.sorenessFor(it.id).toSet())
+        }
+        return CheckinEvidence.from(answers, nowMs)
+    }
+
     /**
      * [ratio] lets a caller that also shows the ratio (the home-screen readiness widget) pass what
      * [loadRatio] gave it, instead of reading every session's load twice.
@@ -140,8 +152,7 @@ class WellnessAssembler(private val repo: Repository) {
     ): ReadinessResult {
         val hiatus = repo.wellness.openHiatus() != null
         val acwrVal = ratio()
-        val latest = repo.wellness.latestCheckin(athleteId)
-        val soreness = latest?.let { repo.wellness.sorenessFor(it.id).size } ?: 0
+        val checkin = checkinEvidence(athleteId, nowMs)
         val lifeImpact = repo.wellness.activeLifeEvents(today.toString()).maxOfOrNull { it.impact }
         val injuries = repo.body.activeInjuries(athleteId).map {
             InjurySummary(regions = JsonLists.decode(it.regionsJson), severity = it.severity)
@@ -150,11 +161,11 @@ class WellnessAssembler(private val repo: Repository) {
             ReadinessInput(
                 hiatusActive = hiatus,
                 acwr = acwrVal,
-                energy = latest?.energy,
-                sleep = latest?.sleep,
-                sorenessRegionCount = soreness,
+                energy = checkin.energy,
+                sleep = checkin.sleep,
+                sorenessRegionCount = checkin.soreRegions.size,
                 activeLifeEventMaxImpact = lifeImpact,
-                latestCheckinAgeHours = latest?.let { (nowMs - it.ts) / 3_600_000.0 },
+                latestCheckinAgeHours = repo.wellness.latestAnsweredAt(athleteId)?.let { (nowMs - it) / 3_600_000.0 },
                 activeInjuries = injuries,
             ),
         )

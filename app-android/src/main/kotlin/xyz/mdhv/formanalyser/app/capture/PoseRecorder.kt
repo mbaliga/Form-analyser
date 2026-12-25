@@ -11,6 +11,7 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
 import xyz.mdhv.formanalyser.archery.pose.ArmLandmarks
 import xyz.mdhv.formanalyser.archery.pose.Geometry
 import xyz.mdhv.formanalyser.archery.pose.Handedness
@@ -33,9 +34,22 @@ import xyz.mdhv.formanalyser.archery.pose.UprightProjection
  */
 class PoseRecorder(
     context: Context,
-    private val handedness: Handedness = Handedness.RIGHT,
 ) {
-    private val arms = ArmLandmarks(handedness)
+    /** Which hand draws. Set for each session, so the live angle reads the arm holding the bow. */
+    @Volatile
+    var handedness: Handedness = Handedness.RIGHT
+        set(value) {
+            field = value
+            arms = ArmLandmarks(value)
+        }
+
+    @Volatile
+    private var arms = ArmLandmarks(handedness)
+
+    /** When the first frame of the current or last recording reached the app, or null if none did. */
+    @Volatile
+    var firstFrameAtMs: Long? = null
+        private set
 
     private val landmarker: PoseLandmarker? = runCatching {
         PoseLandmarker.createFromOptions(
@@ -66,6 +80,7 @@ class PoseRecorder(
     val liveBowArmAngle: StateFlow<Double?> = _liveBowArmAngle
 
     fun start() {
+        firstFrameAtMs = null
         frameBuffer.start()
     }
 
@@ -74,6 +89,7 @@ class PoseRecorder(
         // Capture this before inference: a frame already in flight when Start is pressed must not
         // be attributed to the new recording window when its slower inference completes.
         val frameGeneration = frameBuffer.generationForFrame()
+        val arrivedAtMs = System.currentTimeMillis()
         val lm = landmarker
         if (lm == null) { image.close(); return }
         var bitmap: Bitmap? = null
@@ -99,10 +115,10 @@ class PoseRecorder(
             val frame = poses[0].toPoseFrame(image.imageInfo.timestamp, upright)
             _liveTracking.value = true
             _liveFrame.value = frame
-            _liveBowArmAngle.value = Geometry.angleDeg(
-                frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist],
-            )
-            frameBuffer.appendIfCurrent(frameGeneration, frame)
+            _liveBowArmAngle.value = liveBowArmAngle(frame, arms)
+            if (frameBuffer.appendIfCurrent(frameGeneration, frame) && firstFrameAtMs == null) {
+                firstFrameAtMs = arrivedAtMs
+            }
         } catch (_: Throwable) {
             _liveTracking.value = false
         } finally {
@@ -144,5 +160,12 @@ class PoseRecorder(
     companion object {
         private const val TAG = "CrocodylPose"
         const val MODEL_ASSET = "pose_landmarker_lite.task"
+
+        /** Null when part of the arm is hidden, as it is for a saved shot, rather than a guess. */
+        internal fun liveBowArmAngle(frame: PoseFrame, arms: ArmLandmarks): Double? {
+            val joints = listOf(frame[arms.bowShoulder], frame[arms.bowElbow], frame[arms.bowWrist])
+            if (joints.any { it.visibility < FormFeatureExtractor.MIN_VISIBILITY }) return null
+            return Geometry.angleDeg(joints[0], joints[1], joints[2])
+        }
     }
 }

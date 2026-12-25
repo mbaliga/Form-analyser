@@ -38,8 +38,7 @@ class BodyContextViewModel(app: Application) : AndroidViewModel(app) {
         val athlete = repo.currentAthlete() ?: return UiState()
         val now = System.currentTimeMillis()
         val pain = repo.body.painSince(athlete.id, now - 7L * 86_400_000L)
-        val latest = repo.wellness.latestCheckin(athlete.id)
-        val soreness = latest?.let { repo.wellness.sorenessFor(it.id).toSet() }.orEmpty()
+        val soreness = WellnessAssembler(repo).checkinEvidence(athlete.id, now).soreRegions
         val injuries = repo.body.activeInjuries(athlete.id)
         val today = LocalDate.now()
         val plans = repo.body.activePlans(athlete.id, today.toString())

@@ -217,7 +217,8 @@ enum class ReadinessMark(val glyph: String) {
     READY("●"),
     CAUTION("◐"),
     REST_ADVISED("○"),
-    ON_PAUSE("‖");
+    ON_PAUSE("‖"),
+    NO_DATA("–");
 
     companion object {
         fun of(level: ReadinessLevel): ReadinessMark =
@@ -226,6 +227,7 @@ enum class ReadinessMark(val glyph: String) {
                 ReadinessLevel.CAUTION -> CAUTION
                 ReadinessLevel.REST_ADVISED -> REST_ADVISED
                 ReadinessLevel.QUIET -> ON_PAUSE
+                ReadinessLevel.NO_DATA -> NO_DATA
             }
     }
 }
@@ -526,7 +528,7 @@ data class ReadinessModel(
 }
 
 object ReadinessTiming {
-    /** When the app's own cascade starts calling the latest check-in stale. */
+    /** When the oldest check-in the app's own cascade still uses becomes too old to count. */
     fun staleAtMs(checkinAtMs: Long?, stalenessHours: Int): Long? =
         checkinAtMs?.let { it + stalenessHours * 3_600_000L }
 }

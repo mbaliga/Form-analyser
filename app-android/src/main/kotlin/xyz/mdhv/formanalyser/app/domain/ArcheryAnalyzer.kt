@@ -38,12 +38,16 @@ object ArcheryAnalyzer {
         val features = shots.map { ArcheryModule.extractor.extract(it) }
         val spans = shots.map {
             xyz.mdhv.formanalyser.wellness.ShotSpan(
-                drawStartS = it.drawStart / it.fps,
-                releaseS = it.releaseStart / it.fps,
+                drawStartS = sequence.secondsAt(it.drawStart),
+                releaseS = sequence.secondsAt(it.releaseStart),
             )
         }
         return ShotAnalysis(features, spans, sequence.durationSeconds)
     }
+
+    /** Real time since the first frame. Counting frames drifts whenever the archer is out of view. */
+    private fun PoseSequence.secondsAt(index: Int): Double =
+        (frames[index.coerceIn(0, frames.size - 1)].tNanos - frames.first().tNanos) / 1e9
 
     fun buildBaseline(goodShots: List<FeatureVector>): BaselineModel {
         val builder = BaselineBuilder()

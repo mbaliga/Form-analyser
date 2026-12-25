@@ -13,10 +13,17 @@ interface WellnessDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSoreness(rows: List<SorenessEntity>)
 
+    /** The newest check-in that answered energy, sleep or soreness, which an after-session one never does. */
     @Query(
-        "SELECT * FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL ORDER BY ts DESC LIMIT 1"
+        "SELECT ts FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL AND skipped = 0 AND " +
+            "(energy IS NOT NULL OR sleep IS NOT NULL OR id IN (SELECT checkinId FROM soreness)) ORDER BY ts DESC LIMIT 1"
     )
-    suspend fun latestCheckin(athleteId: String): CheckinEntity?
+    suspend fun latestAnsweredAt(athleteId: String): Long?
+
+    @Query(
+        "SELECT note FROM checkin WHERE athleteId = :athleteId AND deletedAt IS NULL AND note IS NOT NULL ORDER BY ts DESC LIMIT 1"
+    )
+    suspend fun latestNote(athleteId: String): String?
 
     @Query(
         "SELECT * FROM checkin WHERE athleteId = :athleteId AND ts >= :fromTs AND deletedAt IS NULL ORDER BY ts ASC"

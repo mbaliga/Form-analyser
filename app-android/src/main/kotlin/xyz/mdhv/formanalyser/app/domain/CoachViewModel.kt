@@ -355,8 +355,7 @@ class CoachViewModel(
             )
         }
 
-        val latestCheckin = repo.wellness.latestCheckin(id)
-        val checkinAgeHours = latestCheckin?.let { (now - it.ts) / 3_600_000.0 }
+        val checkinAgeHours = repo.wellness.latestAnsweredAt(id)?.let { (now - it) / 3_600_000.0 }
 
         return CoachFacts(
             readinessLevel = readiness.level,
@@ -371,7 +370,7 @@ class CoachViewModel(
             // MEDICAL — rides behind an explicit per-request grant in Redaction.
             medications = repo.wellness.medicationNames(),
             // PRIVATE — never reaches a cloud/export; Redaction gates it.
-            moodNote = latestCheckin?.note,
+            moodNote = repo.wellness.latestNote(id),
         )
     }
 

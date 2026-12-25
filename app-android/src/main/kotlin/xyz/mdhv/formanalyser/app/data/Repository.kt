@@ -38,10 +38,14 @@ class Repository internal constructor(private val db: AppDatabase) {
     suspend fun finishSession(
         sessionId: String,
         postCheckinId: String?,
-        durationAutoS: Int?,
         durationS: Int?,
         arrowsActual: Int?,
-    ) = sessions.finishSession(sessionId, postCheckinId, durationAutoS, durationS, arrowsActual)
+    ) = sessions.finishSession(sessionId, postCheckinId, durationS, arrowsActual)
+
+    /** One filmed end: its time and shots join the session's. */
+    suspend fun addEnd(sessionId: String, seconds: Int, shots: Int) = sessions.addEnd(sessionId, seconds, shots)
+
+    suspend fun sessionById(id: String): SessionEntity? = sessions.byId(id)
 
     // --- Athlete profile ---
     suspend fun updateAthlete(athlete: AthleteEntity) = athletes.upsert(athlete)

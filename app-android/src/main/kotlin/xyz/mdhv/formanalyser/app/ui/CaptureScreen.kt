@@ -67,10 +67,12 @@ import java.util.concurrent.Executors
 import xyz.mdhv.formanalyser.app.capture.DeferredResourceBinding
 import xyz.mdhv.formanalyser.app.capture.captureCanStart
 import xyz.mdhv.formanalyser.app.capture.cameraPermissionRequiresSettings
+import xyz.mdhv.formanalyser.app.capture.videoIsPlayable
 import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.ui.components.CaptureFramingOverlay
 import xyz.mdhv.formanalyser.app.ui.components.CaptureHowTo
+import xyz.mdhv.formanalyser.app.sport.KeepScreenOn
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.provenanceGlow
 
@@ -79,7 +81,8 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs = remember { AppPrefs(context) }
-    val keepRawVideo by prefs.keepRawVideo.collectAsState(initial = false)
+    // Null until the stored setting has been read: the camera is not set up before that.
+    val keepRawVideo by prefs.keepRawVideo.collectAsState(initial = null as Boolean?)
     var videoNotice by rememberSaveable { mutableStateOf<String?>(null) }
     // Two different questions that were previously conflated under one `hasCamera` flag: does this
     // device HAVE a camera, and have we been GRANTED it. The manifest no longer requires camera
@@ -148,6 +151,19 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
     // silently discards everything filmed since the athlete pressed record. Ask first; when
     // nothing is being recorded, back behaves normally.
     BackHandler(enabled = recording) { confirmLeave = true }
+    // The archer is metres away with a bow in hand, so nobody touches the screen for minutes.
+    KeepScreenOn(recording)
+    // The camera stops when the app leaves the screen. Keep what was filmed until then, and say so.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) vm.stopRecordingAndAnalyze(interrupted = true)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.stopRecordingAndAnalyze(interrupted = true)
+        }
+    }
     if (confirmLeave)
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
@@ -177,6 +193,7 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
     val bowAngle by vm.liveBowArmAngle.collectAsState()
     val shots by vm.shots.collectAsState()
     val postPending by vm.postPending.collectAsState()
+    val captureNotice by vm.captureNotice.collectAsState()
 
     postPending?.let { pending ->
         PostCheckinSheet(
@@ -198,7 +215,7 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Film side-on (sagittal)",
+            "Film side-on",
             style = MaterialTheme.typography.titleLarge,
             color = Hyle.OnBackground,
         )
@@ -271,9 +288,9 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
             },
             color = if (tracking) Hyle.RadiumGreen else Hyle.OnSurfaceDim,
         )
-        if (keepRawVideo) {
+        if (keepRawVideo == true) {
             Text(
-                videoNotice ?: "Raw video is enabled · saved privately in Crocodyl’s app storage.",
+                videoNotice ?: "Video is kept too. Only this phone has it.",
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -318,7 +335,11 @@ fun CaptureScreen(vm: SessionViewModel, onReview: () -> Unit, onBackToSetup: () 
             )
         }
 
-        Text("Shots detected this session: ${shots.size}", color = Hyle.OnBackground)
+        captureNotice?.let { Text(it, color = Hyle.OnBackground) }
+        Text("Shots found this session: ${shots.size}", color = Hyle.OnBackground)
+        if (sessionReady && !recording) {
+            TextButton(onClick = vm::askHowItWent, modifier = Modifier.fillMaxWidth()) { Text("Finish session") }
+        }
         OutlinedButton(onClick = onReview, modifier = Modifier.fillMaxWidth()) {
             Text("Review session →")
         }
@@ -336,7 +357,7 @@ private tailrec fun Context.findActivity(): Activity? =
 private fun CameraPreview(
     vm: SessionViewModel,
     recording: Boolean,
-    keepRawVideo: Boolean,
+    keepRawVideo: Boolean?,
     activeCapture: xyz.mdhv.formanalyser.app.domain.ActiveCapture?,
     onVideoResult: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -363,6 +384,7 @@ private fun CameraPreview(
     }
     val videoCapture = remember { VideoCapture.withOutput(recorder) }
     var activeRecording by remember { mutableStateOf<Recording?>(null) }
+    var filmedCaptureId by remember { mutableStateOf<String?>(null) }
     val analysis = remember {
         ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -379,85 +401,102 @@ private fun CameraPreview(
     }
     DisposableEffect(binding) { onDispose { binding.close() } }
 
-    LaunchedEffect(recording, keepRawVideo, activeCapture?.id) {
-        if (recording && keepRawVideo && activeRecording == null) {
-            val capture = activeCapture ?: return@LaunchedEffect
+    var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    val previewView = remember { PreviewView(context) }
+    LaunchedEffect(Unit) {
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener(
+            { provider = runCatching { future.get() }.getOrNull() },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
+
+    // The camera is set up again if the setting turns out to be different, or changes. It waits for
+    // the stored value, because a camera set up without video cannot save one later.
+    var videoReady by remember { mutableStateOf(false) }
+    LaunchedEffect(provider, keepRawVideo, binding) {
+        val p = provider ?: return@LaunchedEffect
+        val keep = keepRawVideo ?: return@LaunchedEffect
+        videoReady = false
+        binding.bindIfOpen(p) {
+            preview.setSurfaceProvider(previewView.surfaceProvider)
+            // Back camera preferred — the athlete films side-on with the phone facing them — but a
+            // Chromebook or tablet may only have a front one.
+            val selector =
+                listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA)
+                    .firstOrNull { runCatching { p.hasCamera(it) }.getOrDefault(false) }
+                    ?: return@bindIfOpen
+            // Unbind only OUR use cases. unbindAll() is process-global and could tear down another
+            // window's camera on a foldable or desktop.
+            runCatching { p.unbind(preview, analysis, videoCapture) }
+            videoReady =
+                keep && runCatching {
+                    p.bindToLifecycle(lifecycleOwner, selector, preview, analysis, videoCapture)
+                }.isSuccess
+            if (!videoReady) {
+                runCatching { p.unbind(preview, analysis, videoCapture) }
+                runCatching { p.bindToLifecycle(lifecycleOwner, selector, preview, analysis) }
+                if (keep) onVideoResult("This phone can't save video while it measures. Shots are still measured.")
+            }
+        }
+    }
+
+    LaunchedEffect(recording, videoReady, activeCapture?.id, activeRecording == null) {
+        val capture = activeCapture
+        if (recording && videoReady && activeRecording == null && capture != null && filmedCaptureId != capture.id) {
+            filmedCaptureId = capture.id
             val root = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
             val dir = File(root, "captures").apply { mkdirs() }
             val file = File(dir, "crocodyl-${System.currentTimeMillis()}.mp4")
-            val videoStartedAtMs = System.currentTimeMillis()
+            var videoStartedAtMs = System.currentTimeMillis()
             val output = FileOutputOptions.Builder(file).build()
             activeRecording =
                 videoCapture.output
                     .prepareRecording(context, output)
                     .start(ContextCompat.getMainExecutor(context)) { event ->
+                        if (event is VideoRecordEvent.Start) videoStartedAtMs = System.currentTimeMillis()
                         if (event is VideoRecordEvent.Finalize) {
                             activeRecording = null
-                            if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) {
+                            val saved = videoIsPlayable(event.error) && file.length() > 0
+                            if (saved) {
                                 vm.attachRawVideo(
                                     captureId = capture.id,
-                                    poseStartedAtMs = capture.poseStartedAtMs,
                                     path = file.absolutePath,
                                     videoStartedAtMs = videoStartedAtMs,
                                     durationMs = event.recordingStats.recordedDurationNanos / 1_000_000L,
                                     sizeBytes = file.length(),
                                 )
+                            } else {
+                                file.delete()
                             }
                             onVideoResult(
-                                if (event.error == VideoRecordEvent.Finalize.ERROR_NONE)
-                                    "Video saved privately · ${file.name}"
-                                else "Video could not be saved · analysis was kept"
+                                when {
+                                    !saved -> "The video could not be saved. The measurements were kept."
+                                    event.error == VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE ->
+                                        "The phone ran out of space, so the video stops early."
+                                    else -> "Video saved. Only this phone has it."
+                                }
                             )
                         }
                     }
-        } else if (!recording && activeRecording != null) {
+        } else if (!recording) {
             activeRecording?.stop()
         }
     }
 
     AndroidView(
         modifier = modifier,
-        factory = { ctx ->
-            val previewView = PreviewView(ctx)
-            val future = ProcessCameraProvider.getInstance(ctx)
-            future.addListener(
-                {
-                    val p = runCatching { future.get() }.getOrNull() ?: return@addListener
-                    runCatching {
-                        binding.bindIfOpen(p) {
-                            preview.setSurfaceProvider(previewView.surfaceProvider)
-                            // Back camera preferred — the athlete films side-on with the phone
-                            // facing them — but a Chromebook or tablet may only have a front one.
-                            val selector =
-                                when {
-                                    p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ->
-                                        CameraSelector.DEFAULT_BACK_CAMERA
-                                    p.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) ->
-                                        CameraSelector.DEFAULT_FRONT_CAMERA
-                                    else -> null
-                                }
-                            if (selector != null) {
-                                // Unbind only OUR use cases. unbindAll() is process-global and
-                                // could tear down another window's camera on a foldable/desktop.
-                                p.unbind(preview, analysis, videoCapture)
-                                if (keepRawVideo)
-                                    p.bindToLifecycle(lifecycleOwner, selector, preview, analysis, videoCapture)
-                                else p.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                            }
-                        }
-                    }
-                },
-                ContextCompat.getMainExecutor(ctx),
-            )
-            previewView
-        },
-        update = { previewView ->
+        factory = { previewView },
+        update = { view ->
             // The analyzer must know how the sensor is oriented relative to the display, or
             // MediaPipe receives a mis-rotated frame and every landmark, bow-arm angle, deviation
             // and fatigue figure downstream is quietly wrong — no crash, just bad numbers. This
             // was previously never set at all, which was survivable ONLY because rotation
             // destroyed the activity. It stops being survivable the moment the window can resize.
-            previewView.display?.rotation?.let { analysis.targetRotation = it }
+            view.display?.rotation?.let {
+                analysis.targetRotation = it
+                videoCapture.targetRotation = it
+            }
         },
     )
 

@@ -180,9 +180,8 @@ fun PostCheckinSheet(
 ) {
     var rpe by rememberSaveable { mutableStateOf<Int?>(null) }
     var feel by rememberSaveable { mutableStateOf<Int?>(null) }
-    var durationMin by rememberSaveable {
-        mutableStateOf(((pending.durationAutoS + 30) / 60).toString())
-    }
+    val filmedMin = ((pending.durationAutoS + 30) / 60).toString()
+    var durationMin by rememberSaveable { mutableStateOf(filmedMin) }
     var arrows by rememberSaveable { mutableStateOf(pending.detectedArrows.toString()) }
 
     AlertDialog(
@@ -203,14 +202,14 @@ fun PostCheckinSheet(
                 OutlinedTextField(
                     value = durationMin,
                     onValueChange = { durationMin = it.filter(Char::isDigit) },
-                    label = { Text("Duration (min) · auto ${(pending.durationAutoS + 30) / 60}") },
+                    label = { Text("Minutes, all ends") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = arrows,
                     onValueChange = { arrows = it.filter(Char::isDigit) },
-                    label = { Text("Arrows · detected ${pending.detectedArrows}") },
+                    label = { Text("Arrows, all ends") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -222,7 +221,8 @@ fun PostCheckinSheet(
                     onSave(
                         rpe?.toDouble(),
                         feel,
-                        durationMin.toIntOrNull()?.times(60),
+                        // Left alone, the filmed seconds stand instead of being rounded to a minute.
+                        durationMin.toIntOrNull()?.takeIf { durationMin != filmedMin }?.times(60),
                         arrows.toIntOrNull(),
                     )
                 }

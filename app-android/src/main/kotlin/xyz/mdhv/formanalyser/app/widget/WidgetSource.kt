@@ -201,10 +201,10 @@ internal object WidgetSource {
         val ratio = assembler.loadRatio(athlete.id, today)
         // The level exactly as Home computes it. Its reason strings are dropped here.
         val result = assembler.readiness(athlete.id, today, nowMs) { ratio }
-        val latest = repo.wellness.latestCheckin(athlete.id)
+        val evidence = assembler.checkinEvidence(athlete.id, nowMs)
         val checkin =
-            latest?.let {
-                CheckinFacts(it.ts, it.energy, it.sleep, repo.wellness.sorenessFor(it.id).size)
+            evidence.newestAtMs?.let {
+                CheckinFacts(it, evidence.energy, evidence.sleep, evidence.soreRegions.size)
             }
         return WidgetContent.Readiness(
             ReadinessModel.of(result.level, checkin, ratio, acwrWarmupComplete = ratio != null, computedAtMs = nowMs),
@@ -233,7 +233,7 @@ internal object WidgetSource {
         return runCatching {
             val athlete = db.athleteDao().firstOrNull() ?: return null
             ReadinessTiming.staleAtMs(
-                db.wellnessDao().latestCheckin(athlete.id)?.ts,
+                WellnessAssembler(Repository(db)).checkinEvidence(athlete.id).oldestAtMs,
                 xyz.mdhv.formanalyser.wellness.WellnessConstants.STALENESS_H,
             )
         }.getOrNull()

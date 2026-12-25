@@ -132,6 +132,7 @@
     <string name="widget_readiness_caution">Caution</string>
     <string name="widget_readiness_rest">Rest advised</string>
     <string name="widget_readiness_pause">On pause</string>
+    <string name="widget_readiness_no_data">Not enough data</string>
     <string name="widget_readiness_value">%1$s %2$s</string>
     <string name="widget_readiness_checkin">Check-in %1$s</string>
     <string name="widget_readiness_no_checkin">No check-in logged</string>

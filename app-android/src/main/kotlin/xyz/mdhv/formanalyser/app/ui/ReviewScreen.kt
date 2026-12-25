@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.VideoView
 import java.io.File
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import xyz.mdhv.crocodyl.engine.sport.FeatureScoreRelation
 import xyz.mdhv.formanalyser.app.domain.SessionViewModel
 import xyz.mdhv.formanalyser.app.domain.ShotView
@@ -44,6 +48,11 @@ import xyz.mdhv.formanalyser.app.ui.components.featureLabel
 import xyz.mdhv.formanalyser.app.ui.components.ImprovementAreas
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.archery.FormFeatureExtractor
+
+private class ReplayRequest(val ms: Long)
+
+/** Where the player is in the list: after the title, the baseline line and what to work on. */
+private const val PLAYER_ITEM = 3
 
 @Composable
 fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
@@ -55,13 +64,21 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
     val media by vm.captureMedia.collectAsState()
     var player by remember { mutableStateOf<VideoView?>(null) }
     var selectedMediaId by remember { mutableStateOf<String?>(null) }
-    var seekRequestMs by remember { mutableStateOf<Long?>(null) }
+    // A new object each time, so pressing Replay on the same shot again replays it again.
+    var replay by remember { mutableStateOf<ReplayRequest?>(null) }
+    val list = rememberLazyListState()
     val selectedMedia = media.firstOrNull { it.id == selectedMediaId } ?: media.firstOrNull()
-    LaunchedEffect(seekRequestMs) {
-        seekRequestMs?.let { ms -> player?.seekTo(ms.toInt().coerceAtLeast(0)); player?.start() }
+    LaunchedEffect(replay) {
+        val request = replay ?: return@LaunchedEffect
+        // The player sits above the shots and only exists while it is on screen.
+        list.animateScrollToItem(PLAYER_ITEM)
+        val view = snapshotFlow { player }.filterNotNull().first()
+        view.seekTo(request.ms.toInt().coerceAtLeast(0))
+        view.start()
     }
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -83,9 +100,16 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
 
         selectedMedia?.takeIf { File(it.path).exists() }?.let { capture ->
             item {
-                SectionCard("Phase-aligned replay") {
+                SectionCard("Replay") {
                     AndroidView(
-                        factory = { context -> VideoView(context).also { player = it } },
+                        factory = { context ->
+                            VideoView(context).also { view ->
+                                view.contentDescription = "Video of this end. Tap to play or pause."
+                                view.setOnClickListener { if (view.isPlaying) view.pause() else view.start() }
+                                player = view
+                            }
+                        },
+                        onRelease = { player = null },
                         update = { view ->
                             if (view.tag != capture.path) {
                                 view.tag = capture.path
@@ -158,7 +182,7 @@ fun ReviewScreen(vm: SessionViewModel, onDeleted: () -> Unit) {
                     {
                         selectedMediaId = capture.id
                         val relative = ((shot.drawStartS ?: shot.releaseS ?: 0.0) * 1000).toLong()
-                        seekRequestMs = relative + capture.poseStartedAtMs - capture.videoStartedAtMs
+                        replay = ReplayRequest(relative + capture.poseStartedAtMs - capture.videoStartedAtMs)
                     }
                 },
             )

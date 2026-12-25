@@ -439,6 +439,7 @@ internal object WidgetRenderer {
                 ReadinessMark.CAUTION -> R.string.widget_readiness_caution
                 ReadinessMark.REST_ADVISED -> R.string.widget_readiness_rest
                 ReadinessMark.ON_PAUSE -> R.string.widget_readiness_pause
+                ReadinessMark.NO_DATA -> R.string.widget_readiness_no_data
             },
         )
 

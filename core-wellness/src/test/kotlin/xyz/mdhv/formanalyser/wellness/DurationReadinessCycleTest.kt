@@ -32,7 +32,7 @@ class ReadinessTest {
     }
 
     @Test fun aHigherSectionSetsTheLevel() {
-        val r = Readiness.assess(ReadinessInput(acwr = 1.6, energy = 1))
+        val r = Readiness.assess(ReadinessInput(acwr = 1.6, energy = 1, sleep = 4))
         assertEquals(ReadinessLevel.REST_ADVISED, r.level)
         assertEquals(listOf("Very low energy", "Training 60% above your usual"), r.reasons)
     }
@@ -50,10 +50,45 @@ class ReadinessTest {
         assertFalse(r.reasons.any { it.contains("bereavement") || it.contains("exam") })
     }
 
-    @Test fun missingInputsNeverFire() {
-        val r = Readiness.assess(ReadinessInput())
-        assertEquals(ReadinessLevel.READY, r.level)
-        assertEquals(listOf("Ready to train"), r.reasons)
+    @Test fun noAnswersIsNeverReady() {
+        assertEquals(
+            ReadinessResult(ReadinessLevel.NO_DATA, listOf("Energy and sleep not answered")),
+            Readiness.assess(ReadinessInput()),
+        )
+        assertEquals(ReadinessLevel.NO_DATA, Readiness.assess(ReadinessInput(energy = 5)).level)
+        assertEquals(listOf("No recent check-in"), Readiness.assess(ReadinessInput(latestCheckinAgeHours = 40.0)).reasons)
+        assertEquals(ReadinessLevel.READY, Readiness.assess(ReadinessInput(energy = 4, sleep = 4)).level)
+    }
+
+    @Test fun aWarningStillCountsWithoutACheckin() {
+        val r = Readiness.assess(ReadinessInput(acwr = 1.6, latestCheckinAgeHours = 40.0))
+        assertEquals(ReadinessLevel.CAUTION, r.level)
+        assertEquals("No recent check-in", r.reasons.last())
+    }
+
+    private val hour = 3_600_000L
+
+    @Test fun anEmptyCheckinNeverHidesAnAnsweredOne() {
+        val before = CheckinAnswers(100 * hour, energy = 1, sleep = 2, soreRegions = setOf("a", "b", "c"))
+        val after = CheckinAnswers(102 * hour)
+        val e = CheckinEvidence.from(listOf(before, after), 103 * hour)
+        assertEquals(CheckinEvidence(1, 2, setOf("a", "b", "c"), 100 * hour, 100 * hour), e)
+    }
+
+    @Test fun theNewestAnswerToEachQuestionCounts() {
+        val morning = CheckinAnswers(100 * hour, energy = 1, sleep = 4, soreRegions = setOf("a"))
+        val noon = CheckinAnswers(104 * hour, energy = 3)
+        val e = CheckinEvidence.from(listOf(noon, morning), 105 * hour)
+        assertEquals(CheckinEvidence(3, 4, setOf("a"), 104 * hour, 100 * hour), e)
+        // A later check-in with energy and sleep filled in and nothing sore does clear the soreness.
+        val evening = CheckinAnswers(106 * hour, energy = 4, sleep = 4)
+        assertTrue(CheckinEvidence.from(listOf(noon, evening, morning), 107 * hour).soreRegions.isEmpty())
+    }
+
+    @Test fun oldAnswersStopCounting() {
+        val old = CheckinAnswers(0, energy = 5, sleep = 5)
+        assertEquals(CheckinEvidence(), CheckinEvidence.from(listOf(old), 37 * hour))
+        assertEquals(5, CheckinEvidence.from(listOf(old), 36 * hour).energy)
     }
 
     @Test fun hiatusIsQuiet() {
@@ -71,10 +106,8 @@ class ReadinessTest {
         // severity 1 fires nothing
         assertEquals(
             ReadinessLevel.READY,
-            Readiness.assess(ReadinessInput(activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1)))).level,
+            Readiness.assess(ReadinessInput(energy = 4, sleep = 4, activeInjuries = listOf(InjurySummary(listOf("hand_l"), 1)))).level,
         )
-        // additive default keeps old call sites compiling + behaving
-        assertEquals(ReadinessLevel.READY, Readiness.assess(ReadinessInput()).level)
     }
 }
 

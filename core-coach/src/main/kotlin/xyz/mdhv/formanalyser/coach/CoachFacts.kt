@@ -88,7 +88,8 @@ object Grounding {
     fun factLines(facts: CoachFacts): List<FactLine> {
         val out = ArrayList<FactLine>()
 
-        facts.readinessLevel?.let { lvl ->
+        facts.readinessLevel?.let { level ->
+            val lvl = if (level == ReadinessLevel.NO_DATA) "not enough data" else level.name
             val reasons = facts.readinessReasons.takeIf { it.isNotEmpty() }?.joinToString("; ")
             val text = if (reasons != null) "Readiness: $lvl ($reasons)" else "Readiness: $lvl"
             out += FactLine("readiness", text, PrivacyClass.SHAREABLE)

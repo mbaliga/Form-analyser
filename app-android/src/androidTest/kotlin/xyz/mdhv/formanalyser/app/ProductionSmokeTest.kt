@@ -829,7 +829,7 @@ class ProductionSmokeTest {
                         "This device has no camera, so form capture is unavailable here. Scoring, training logs and everything else still work.",
                     )
                 }
-                assertTextEventually(instrumentation, "Film side-on (sagittal)")
+                assertTextEventually(instrumentation, "Film side-on")
             }
 
             val deadline = SystemClock.uptimeMillis() + 8_000
@@ -904,6 +904,92 @@ class ProductionSmokeTest {
                     )
                 }
             }
+        }
+    }
+
+    /** Runs on its own (`filming=true`), because it has to allow the camera for good. */
+    @Test
+    fun aFilmedEndSavesAVideoThatPlaysAlsoWhenInterrupted() {
+        assumeTrue(
+            "Runs on its own, because it has to allow the camera",
+            InstrumentationRegistry.getArguments().getString("filming") == "true",
+        )
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} ${Manifest.permission.CAMERA}")
+        ).use { it.readBytes() }
+        val prefs = AppPrefs(context)
+        runBlocking {
+            prefs.setOnboarded(true)
+            prefs.setKeepRawVideo(true)
+        }
+        val repository = Repository(context)
+        fun videos() = runBlocking {
+            repository.currentAthlete()?.let { repository.allSessions(it.id) }.orEmpty()
+                .flatMap { repository.captureMedia(it.id) }
+        }
+        fun awaitVideos(count: Int) {
+            val deadline = SystemClock.uptimeMillis() + 30_000
+            while (videos().size < count && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200)
+            if (videos().size != count) throw failedStep(instrumentation, "Expected $count saved videos, found ${videos().size}")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun <T : View> find(match: (View) -> T?): T? {
+                var found: T? = null
+                scenario.onActivity { activity ->
+                    fun walk(view: View) {
+                        if (found == null) found = match(view)
+                        if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+                    }
+                    walk(activity.window.decorView)
+                }
+                return found
+            }
+            assertTextEventually(instrumentation, "CROCODYL  /  RECURVE")
+            clickBottomTabEventually(instrumentation, "Train")
+            clickTextEventually(instrumentation, "WA Recurve 70 m · 72 arrows")
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Quick check-in")
+            clickTextEventually(instrumentation, "Skip")
+            assertTextEventually(instrumentation, "Film side-on")
+            SystemClock.sleep(5_000) // the camera opens
+            scrollScreenUntilText(instrumentation, "Start recording", forward = true)
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Stop & analyze end")
+            assertNotNull("The screen must stay on while filming", find { it.takeIf { v -> v.keepScreenOn } })
+            SystemClock.sleep(6_000)
+            clickTextEventually(instrumentation, "Stop & analyze end")
+            awaitVideos(1)
+            assertTrue("The clip is empty", File(videos().single().path).length() > 0)
+            assertTrue("The clip is ${videos().single().durationMs} ms", videos().single().durationMs > 2_000)
+
+            scrollScreenUntilText(instrumentation, "Start recording", forward = true)
+            clickTextEventually(instrumentation, "Start recording")
+            assertTextEventually(instrumentation, "Stop & analyze end")
+            SystemClock.sleep(6_000)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            awaitVideos(2)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            scrollScreenUntilText(
+                instrumentation,
+                "Recording stopped because the camera left the screen. No body was seen, so nothing was measured.",
+                forward = true,
+            )
+
+            scrollScreenUntilText(instrumentation, "Review session →", forward = true)
+            clickTextEventually(instrumentation, "Review session →")
+            assertTextEventually(instrumentation, "Replay")
+            val player = find { it as? android.widget.VideoView }
+            assertNotNull("The review has no player", player)
+            instrumentation.runOnMainSync { player!!.performClick() }
+            val deadline = SystemClock.uptimeMillis() + 15_000
+            var position = 0
+            while (position <= 0 && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(200)
+                instrumentation.runOnMainSync { position = player!!.currentPosition }
+            }
+            if (position <= 0) throw failedStep(instrumentation, "The saved clip did not play")
         }
     }
 

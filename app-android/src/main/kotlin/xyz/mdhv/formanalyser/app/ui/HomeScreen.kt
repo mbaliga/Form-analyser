@@ -48,7 +48,7 @@ fun HomeScreen(
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.READY -> "Ready to train"
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.CAUTION -> "Something to weigh today"
             xyz.mdhv.formanalyser.wellness.ReadinessLevel.REST_ADVISED -> "Good reasons to go easy"
-            else -> if (quiet) "On pause" else "Check in to calibrate"
+            else -> if (quiet) "On pause" else "Check in to see readiness"
         }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),

@@ -31,8 +31,19 @@ data class PreCheckinData(
     val note: String? = null,
 )
 
-/** Pending post-check-in state after a capture stops (drives the post sheet). */
+/** What the session holds so far, for the closing sheet to confirm or correct. */
 data class PostPending(val durationAutoS: Int, val detectedArrows: Int)
+
+/** One line after each recording: what was kept, or why nothing was. */
+internal fun captureNotice(bodySeen: Boolean, shots: Int, interrupted: Boolean): String {
+    val result = when {
+        !bodySeen -> "No body was seen, so nothing was measured."
+        shots == 0 -> "No shots were found."
+        shots == 1 -> "1 shot saved."
+        else -> "$shots shots saved."
+    }
+    return if (interrupted) "Recording stopped because the camera left the screen. $result" else result
+}
 
 /** A captured shot as the UI sees it: features + outcome + how far it deviates from baseline. */
 data class ShotView(
@@ -48,7 +59,7 @@ data class ShotView(
     val captureMediaId: String?,
 )
 
-data class ActiveCapture(val id: String, val poseStartedAtMs: Long)
+data class ActiveCapture(val id: String)
 
 data class BaselineInfo(val ready: Boolean, val repCount: Long) {
     val needed: Long
@@ -104,6 +115,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val captureMedia: StateFlow<List<CaptureMediaEntity>> = _captureMedia
     private val _activeCapture = MutableStateFlow<ActiveCapture?>(null)
     val activeCapture: StateFlow<ActiveCapture?> = _activeCapture
+    private val _captureNotice = MutableStateFlow<String?>(null)
+    val captureNotice: StateFlow<String?> = _captureNotice
+    /** When each capture's first measured frame arrived, which is what its shot times count from. */
+    private val poseStarts = mutableMapOf<String, Long>()
     private var currentSessionId: String? = null
     private var currentHandednessOverride: Handedness? = null
 
@@ -123,8 +138,18 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 }
             _athleteName.value = a.displayName
             _athleteHandedness.value = Handedness.fromStorage(a.handedness)
+            aimLiveAngle(_athleteHandedness.value)
             _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
         }
+    }
+
+    /** Reads the live angle from the arm that saved shots of this session use. */
+    private fun aimLiveAngle(athlete: Handedness) {
+        recorder.handedness =
+            when (EffectiveHandedness.resolve(athlete, currentHandednessOverride)) {
+                Handedness.RH -> xyz.mdhv.formanalyser.archery.pose.Handedness.RIGHT
+                Handedness.LH -> xyz.mdhv.formanalyser.archery.pose.Handedness.LEFT
+            }
     }
 
     fun refreshActiveRig() {
@@ -154,6 +179,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         _sessionStarting.value = true
         _sessionStartError.value = null
         _sessionStartWarning.value = null
+        _captureNotice.value = null
         viewModelScope.launch {
             var createdSessionId: String? = null
             var createdSessionStartedAt: Long? = null
@@ -168,6 +194,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         }
                 val rig = withContext(Dispatchers.IO) { repo.activeRig(athlete.id) }
                 _activeRig.value = rig
+                aimLiveAngle(Handedness.fromStorage(athlete.handedness))
                 val poundage =
                     rig?.let { Tuning.effectivePoundage(it, athlete.drawLengthMm)?.lbs } ?: 0.0
                 val sid = UUID.randomUUID().toString()
@@ -259,7 +286,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         _sessionStartError.value = null
         _sessionStartWarning.value = null
         _sessionActive.value = true
-        viewModelScope.launch { refresh() }
+        _captureNotice.value = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                // Filming more into this session has to use the hand it was started with.
+                currentHandednessOverride =
+                    repo.sessionById(sessionId)?.handednessOverride?.let(Handedness::fromStorage)
+                repo.currentAthlete()?.let { aimLiveAngle(Handedness.fromStorage(it.handedness)) }
+            }
+            refresh()
+        }
     }
 
     private val _deletionPreview = MutableStateFlow<String?>(null)
@@ -301,18 +337,28 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startRecording() {
         if (!recorder.isAvailable || _isRecording.value) return
-        _activeCapture.value = ActiveCapture(UUID.randomUUID().toString(), System.currentTimeMillis())
+        _activeCapture.value = ActiveCapture(UUID.randomUUID().toString())
+        _captureNotice.value = null
         recorder.start()
         _isRecording.value = true
     }
 
-    /** Stop capture, segment the window into shots, persist them, and refresh the analysis. */
-    fun stopRecordingAndAnalyze() {
+    /**
+     * Stop capture, segment the window into shots, persist them, and refresh the analysis. The end's
+     * time is added to the session, which stays open for the next end until [askHowItWent].
+     * [interrupted] is for a recording that the athlete didn't stop themselves.
+     */
+    fun stopRecordingAndAnalyze(interrupted: Boolean = false) {
         if (!_isRecording.value) return
         _isRecording.value = false
         val window = recorder.stop()
+        val captureId = _activeCapture.value?.id
+        recorder.firstFrameAtMs?.let { at -> captureId?.let { poseStarts[it] = at } }
         val sid = currentSessionId ?: return
-        if (window == null) return
+        if (window == null) {
+            _captureNotice.value = captureNotice(bodySeen = false, shots = 0, interrupted = interrupted)
+            return
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val athlete = repo.currentAthlete() ?: return@withContext
@@ -325,7 +371,6 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 val normalized = HandednessNormalizer.normalize(window, handed)
                 val analysis = ArcheryAnalyzer.analyzeWithSpans(normalized)
-                val captureId = _activeCapture.value?.id
                 val offset = repo.shotsOnce(sid).size
                 repo.saveShots(
                     analysis.features.mapIndexed { i, f ->
@@ -344,9 +389,11 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 )
-                // Idle-trimmed auto duration (Phase 2 §A4) → drives the post-check-in sheet.
+                // Idle-trimmed (Phase 2 §A4), and added to the ends filmed before this one.
                 val duration = DurationModel.auto(analysis.spans, analysis.recordingSeconds)
-                _postPending.value = PostPending(duration.seconds.toInt(), repo.shotsOnce(sid).size)
+                repo.addEnd(sid, duration.seconds.toInt(), analysis.features.size)
+                _captureNotice.value =
+                    captureNotice(bodySeen = true, shots = analysis.features.size, interrupted = interrupted)
             }
             refresh()
         }
@@ -355,13 +402,14 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /** Attach CameraX's finalized file to the active session and preserve both clock origins. */
     fun attachRawVideo(
         captureId: String,
-        poseStartedAtMs: Long,
         path: String,
         videoStartedAtMs: Long,
         durationMs: Long,
         sizeBytes: Long,
     ) {
         val sid = currentSessionId ?: return
+        // With no body seen there are no shots to line up with, so any start will do.
+        val poseStartedAtMs = poseStarts.remove(captureId) ?: videoStartedAtMs
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 repo.saveCaptureMedia(
@@ -392,6 +440,18 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Open the closing sheet, filled in with every end filmed so far. */
+    fun askHowItWent() {
+        val sid = currentSessionId ?: return
+        if (_isRecording.value) return
+        viewModelScope.launch {
+            _postPending.value = withContext(Dispatchers.IO) {
+                val session = repo.sessionById(sid)
+                PostPending(session?.durationS ?: 0, session?.arrowsActual ?: repo.shotCount(sid))
+            }
+        }
+    }
+
     /** Save the post-check-in and close out the session row (duration + arrow reconciliation). */
     fun savePostCheckin(rpe: Double?, feel: Int?, durationOverrideS: Int?, arrowsActual: Int?) {
         val sid = currentSessionId ?: return
@@ -411,12 +471,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         feel = feel,
                     )
                 )
-                val auto = pending?.durationAutoS
                 repo.finishSession(
                     sid,
                     cid,
-                    auto,
-                    durationOverrideS ?: auto,
+                    durationOverrideS ?: pending?.durationAutoS,
                     arrowsActual ?: pending?.detectedArrows,
                 )
             }
@@ -424,21 +482,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Skip the post sheet: still persist auto duration + detected arrows, no checkin row. */
+    /** Skip the closing sheet. Each end was already added when it was filmed. */
     fun skipPostCheckin() {
-        val sid = currentSessionId ?: return
-        val p =
-            _postPending.value
-                ?: run {
-                    _postPending.value = null
-                    return
-                }
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                repo.finishSession(sid, null, p.durationAutoS, p.durationAutoS, p.detectedArrows)
-            }
-            _postPending.value = null
-        }
+        _postPending.value = null
     }
 
     fun setScore(shotId: String, score: Double?) {
