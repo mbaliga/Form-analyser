@@ -30,7 +30,8 @@ The form itself decides the wording, so re-read it when filling it in.
 
 | Feature on the form | Tick? | What in the app it covers |
 |---|---|---|
-| Activity and Fitness | **Yes** | Sessions, load, scoring, camera reviews. |
+| Activity and Fitness | **Yes** | Sessions, load, scoring, camera reviews, exercise log. |
+| Nutrition and Weight Management | [OWNER: likely yes] | The water log, and a weight class saved for forms. |
 | Sleep Management | [OWNER: likely yes] | The check-in stores a sleep rating. |
 | Period Tracking | [OWNER: likely yes] | The optional cycle log. |
 | Medication and Treatment Management | [OWNER: likely yes] | The optional medication list and physio plans. |
@@ -57,7 +58,7 @@ the user chooses: a question to an online AI model.**
 | Recipients | Only the provider the user chose: `https://api.anthropic.com`, `https://api.openai.com`, `https://generativelanguage.googleapis.com` or `https://api.deepseek.com`. |
 | Is the sharing optional? | **Yes.** The app, including its offline rule coach and the on-device model option, works fully without it. |
 | Encrypted in transit? | **Yes.** HTTPS only; cleartext traffic is disabled. |
-| Deletion? | **Yes, in the app.** Per-item delete (kept under Settings → Data → Recently deleted until restored; documents can then be erased permanently) and Settings → Data → Wipe everything. |
+| Deletion? | **Yes, in the app.** Per-item delete (sessions, scorecards, check-ins, pain, injuries and documents are kept under Settings → Data → Recently deleted until restored, and documents can then be erased permanently; plans, water, exercise and form answers are erased at once) and Settings → Data → Wipe everything. |
 
 Never shared, whatever the settings: the text of check-in and mood notes and life events, and cycle information; opponents' names and session notes; camera frames,
 raw video, photos, documents and the answers saved for forms. Exports are files the user saves or shares themselves; the app

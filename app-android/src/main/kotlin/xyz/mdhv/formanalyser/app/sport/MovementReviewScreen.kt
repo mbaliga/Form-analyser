@@ -3,6 +3,7 @@ package xyz.mdhv.formanalyser.app.sport
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +48,7 @@ internal fun MovementReviewScreen(
     kind: MovementKind,
     sessionId: String,
     before: MovementReview?,
-    onKeep: (MovementReview) -> Unit,
+    onKeep: (review: MovementReview, videoLost: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     val vm: MovementReviewViewModel = viewModel()
@@ -61,9 +63,23 @@ internal fun MovementReviewScreen(
         onClose()
     }
     BackHandler(onBack = close)
+    val busyFilming = state is FilmState.Filming || state is FilmState.GetReady
+    // Turning the phone would rebuild the screen and end the video.
+    DisposableEffect(busyFilming) {
+        val activity = context as? Activity
+        if (busyFilming) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        onDispose { if (busyFilming) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if ((context as? Activity)?.isChangingConfigurations != true) vm.leftScreen(kind)
+    }
+    val interrupted by vm.interrupted.collectAsState()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Film  /  ${MovementText.title(kind)}", color = Hyle.OnBackground, style = MaterialTheme.typography.titleLarge)
+        if (interrupted && state is FilmState.Done) {
+            Text("Filming stopped when the app left the screen.", color = Hyle.OnSurfaceDim)
+        }
         when (val s = state) {
             is FilmState.Done -> Result(
                 kind, s, before,
@@ -77,7 +93,7 @@ internal fun MovementReviewScreen(
                 onAgain = vm::reset,
                 onKeep = { review ->
                     vm.keep(sessionId, review) {
-                        onKeep(it)
+                        onKeep(it, keepVideo == true && it.clipId == null)
                         close()
                     }
                 },

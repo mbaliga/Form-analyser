@@ -81,20 +81,20 @@ private fun RunUpWeeks(weeks: List<RunUpWeek>, today: LocalDate) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(
             "The weeks before it",
-            "● is a day you trained this sport, ◇ a practice still planned. Training that you didn't plan counts too.",
+            "● is a day you trained this sport, ◇ a practice still ahead and ○ one that passed. Training that you didn't plan counts too.",
         )
         weeks.forEach { week ->
             val name = if (today >= week.start && today < week.start.plusWeeks(1)) "This week" else "From ${week.start.format(shortDay)}"
             Row(
                 Modifier.fillMaxWidth().clearAndSetSemantics {
-                    contentDescription = "$name, ${week.planned} planned, ${week.done} done"
+                    contentDescription = "$name, ${week.done} done, ${week.ahead} ahead, ${week.missed} passed"
                 },
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(name, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     runUpMarks(week).ifEmpty { "nothing" },
-                    color = if (week.done + week.planned > 0) Hyle.RadiumGreen else Hyle.OnSurfaceDim,
+                    color = if (week.done + week.ahead > 0) Hyle.RadiumGreen else Hyle.OnSurfaceDim,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -103,7 +103,7 @@ private fun RunUpWeeks(weeks: List<RunUpWeek>, today: LocalDate) {
 }
 
 internal fun runUpMarks(week: RunUpWeek): String =
-    ("●".repeat(week.done) + "◇".repeat((week.planned - week.done).coerceAtLeast(0))).chunked(1).joinToString(" ")
+    ("●".repeat(week.done) + "○".repeat(week.missed) + "◇".repeat(week.ahead)).chunked(1).joinToString(" ")
 
 /** Adds a practice or a competition, or changes [old]. */
 @Composable
@@ -131,7 +131,7 @@ internal fun PlanForm(
     val leave = rememberDiscardGuard(changed && !saving, onClose)
 
     Text(if (old == null) "Plan" else "Change the plan", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
-    if (old?.isCompetition == true) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
+    if (old?.isCompetition == true && LocalDate.parse(old.date) >= LocalDate.now()) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
     Choices(listOf(false, true), competition, { if (it) "Competition" else "Practice" }) { competition = it }
     if (sports.size > 1 || sport !in sports) {
         Label("Sport")

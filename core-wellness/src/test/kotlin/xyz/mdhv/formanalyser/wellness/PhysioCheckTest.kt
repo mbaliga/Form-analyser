@@ -30,6 +30,23 @@ class PhysioCheckTest {
         assertEquals("About the same as before you started", PhysioCheck.phrase(-.5))
     }
 
+    @Test fun aPlaceIsOnlyComparedWithItself() {
+        val both = setOf("shoulder_l", "elbow_l")
+        fun shoulder(day: Int, value: Int) = pain(day, value, "shoulder_l")
+        fun elbow(day: Int, value: Int) = pain(day, value, "elbow_l")
+        val before = listOf(shoulder(-2, 6), shoulder(-1, 6))
+        val other = check(before + elbow(20, 1) + elbow(21, 1), 25, regions = both)
+        assertEquals(PhysioCheck.Missing.LATEST, other.missing)
+        val r = check(before + elbow(-3, 2) + elbow(20, 1) + elbow(21, 1) + shoulder(20, 5) + shoulder(22, 5), 25, regions = both)
+        assertEquals(listOf("shoulder_l"), r.places)
+        assertEquals(6.0, r.before)
+        assertEquals(5.0, r.latest)
+    }
+
+    @Test fun aSessionOnTheDayThePlanEndsStillCounts() {
+        assertEquals(1, check(emptyList(), 7, sessions = listOf(7), end = 6).sessionsDone)
+    }
+
     @Test fun itSaysWhatIsMissing() {
         assertEquals(PhysioCheck.Missing.REGION, check(emptyList(), 30, regions = emptySet()).missing)
         assertEquals(PhysioCheck.Missing.BEFORE, check(listOf(pain(-1, 6), pain(20, 3), pain(21, 3)), 30).missing)

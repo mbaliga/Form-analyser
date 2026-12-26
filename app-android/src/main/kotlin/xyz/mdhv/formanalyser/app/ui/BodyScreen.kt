@@ -269,12 +269,12 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                         }
                     }
                     lastPhysio[id]?.let { last ->
-                        TextButton(onClick = { vm.deletePhysioSession(last.id) }) {
-                            Text(
-                                "Remove the one from ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(last.ts))}",
-                                color = Hyle.Danger,
-                            )
-                        }
+                        val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(last.ts))
+                        DeleteWithQuestion(
+                            "the session of $day",
+                            "It can't be brought back. Pain you rated with it stays in History, where you can delete it too.",
+                            "Remove the one from $day",
+                        ) { vm.deletePhysioSession(last.id) }
                     }
                 }
             },
@@ -302,12 +302,14 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
         if (change != null) {
             Label(
                 PhysioCheck.phrase(change),
-                "It sets your pain ratings from the four weeks before the plan, and its first days, against the latest two weeks. " +
+                "It takes the places you rated both before and lately, and sets your ratings from the four weeks before the plan, and its first days, against the latest two weeks. " +
                     "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
                     "ask your physio or doctor.",
             )
             Text(
-                "Pain %.1f before  >  %.1f lately, of 10".format(check.before, check.latest),
+                "Pain %.1f before  >  %.1f lately, of 10  /  %s".format(
+                    check.before, check.latest, check.places.joinToString { bodyRegionDisplayName(it).lowercase() },
+                ),
                 color = Hyle.OnBackground,
             )
         } else {

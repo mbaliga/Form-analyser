@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -12,11 +11,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.movement.MovementReading
 import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.capture.ClipFile
+import xyz.mdhv.formanalyser.app.capture.ClipTakes
 import xyz.mdhv.formanalyser.app.capture.PoseRecorder
 import xyz.mdhv.formanalyser.app.data.CaptureMediaEntity
 import xyz.mdhv.formanalyser.app.data.Repository
@@ -41,8 +40,7 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<FilmState> = stateHolder
     private var running: Job? = null
 
-    private class Take(val id: String) { val clip = CompletableDeferred<ClipFile?>() }
-    private var take: Take? = null
+    private val takes = ClipTakes()
 
     private val videoHolder = MutableStateFlow<Boolean?>(null)
     /** Whether the video of the last take was saved. Null while that is not known. */
@@ -51,49 +49,39 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
     private val keepingHolder = MutableStateFlow(false)
     val keeping: StateFlow<Boolean> = keepingHolder
 
-    /** The camera's answer for a take: its file, or null when there is none. */
+    private val interruptedHolder = MutableStateFlow(false)
+    /** True when the last take ended because the app left the screen. */
+    val interrupted: StateFlow<Boolean> = interruptedHolder
+
     fun clipDone(takeId: String, clip: ClipFile?) {
-        val mine = take?.takeIf { it.id == takeId }
-        if (mine == null) {
-            clip?.file?.delete()
-            return
-        }
-        if (mine.clip.complete(clip)) videoHolder.value = clip != null
+        takes.arrived(takeId, clip)?.let { videoHolder.value = it }
     }
 
-    /** Lists the video with [sessionId] and hands back [review], which then knows its video. */
+    /** Lists the video with [sessionId] and hands back [review], which then knows its video if there is one. */
     fun keep(sessionId: String, review: MovementReview, onKept: (MovementReview) -> Unit) {
         if (keepingHolder.value) return
         keepingHolder.value = true
         viewModelScope.launch {
-            // Taken out first, so that leaving the screen now can't delete the video.
-            val mine = take
-            take = null
-            val clip = mine?.let { withTimeoutOrNull(CLIP_WAIT_MS) { it.clip.await() } }
-            if (mine != null && clip != null) withContext(Dispatchers.IO) {
+            val clip = takes.keep(CLIP_WAIT_MS)
+            if (clip != null) withContext(Dispatchers.IO) {
+                val (id, film) = clip
                 Repository(getApplication()).saveCaptureMedia(
                     CaptureMediaEntity(
-                        mine.id, sessionId, clip.file.absolutePath, clip.startedAtMs, clip.startedAtMs,
-                        clip.durationMs, clip.file.length(), System.currentTimeMillis(),
+                        id, sessionId, film.file.absolutePath, film.startedAtMs, film.startedAtMs,
+                        film.durationMs, film.file.length(), System.currentTimeMillis(),
                     )
                 )
             }
             keepingHolder.value = false
-            onKept(review.copy(clipId = mine?.id.takeIf { clip != null }))
+            onKept(review.copy(clipId = clip?.first))
         }
-    }
-
-    private fun dropTake() {
-        val old = take ?: return
-        take = null
-        // Once it has arrived, or by clipDone if it comes later.
-        if (old.clip.isCompleted) viewModelScope.launch { old.clip.await()?.file?.delete() }
     }
 
     fun start(kind: MovementKind, keepVideo: Boolean) {
         if (running?.isActive == true) return
-        dropTake()
+        takes.drop()
         videoHolder.value = null
+        interruptedHolder.value = false
         running = viewModelScope.launch {
             for (s in LEAD_IN_S downTo 1) {
                 stateHolder.value = FilmState.GetReady(s)
@@ -101,7 +89,7 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
             }
             recorder.start()
             val id = UUID.randomUUID().toString()
-            if (keepVideo) take = Take(id)
+            if (keepVideo) takes.begin(id)
             stateHolder.value = FilmState.Filming(System.currentTimeMillis(), id)
             delay(MAX_S * 1_000L)
             read(kind)
@@ -114,6 +102,12 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
         if (filming) running = viewModelScope.launch { read(kind) } else stateHolder.value = FilmState.Idle
     }
 
+    /** The camera is gone while the app is off the screen, so what was filmed until then is measured. */
+    fun leftScreen(kind: MovementKind) {
+        interruptedHolder.value = stateHolder.value is FilmState.Filming
+        if (stateHolder.value is FilmState.Filming || stateHolder.value is FilmState.GetReady) stop(kind)
+    }
+
     private suspend fun read(kind: MovementKind) {
         stateHolder.value = FilmState.Reading
         val frames = recorder.stop()?.frames.orEmpty()
@@ -121,13 +115,14 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reset() {
-        dropTake()
+        takes.drop()
         running?.cancel()
         recorder.stop()
         stateHolder.value = FilmState.Idle
     }
 
     override fun onCleared() {
+        takes.drop()
         recorder.close()
     }
 

@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import xyz.mdhv.formanalyser.app.sport.Label
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -468,11 +469,13 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
     fun updateExercises(value: List<Triple<String, Int, Pair<Int?, Int?>>>) {
         exercisesJson = encodePhysioExercises(value)
     }
+    var started by rememberSaveable(existing?.id) { mutableStateOf(existing?.startDate ?: LocalDate.now().toString()) }
+    var choosingStart by rememberSaveable { mutableStateOf(false) }
     val dirty =
         title != (existing?.title ?: "") ||
             regions != JsonLists.decode(existing?.targetRegionsJson).toSet() ||
             schedule != JsonLists.decode(existing?.scheduleJson).toSet() ||
-            exercises != persistedExercises
+            exercises != persistedExercises || (existing != null && started != existing.startDate)
     val leave = rememberDiscardGuard(dirty, onDone)
 
     Column(
@@ -499,6 +502,15 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
         HyleDayChips(schedule) { d ->
             scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
+        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now.")
+        TextButton(onClick = { choosingStart = true }) {
+            Text(LocalDate.parse(started).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) + "  >")
+        }
+        if (choosingStart) DayDialog(
+            LocalDate.parse(started),
+            last = existing?.endDate?.let(LocalDate::parse) ?: LocalDate.now(),
+            onClose = { choosingStart = false },
+        ) { started = it.toString() }
         HyleSectionHeader("Exercises")
         exercises.forEachIndexed { i, (name, sets, repsHold) ->
             OutlinedTextField(
@@ -558,7 +570,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             Text("Add exercise")
         }
 
-        if (existing != null) {
+        if (existing != null && (existing.endDate == null || existing.endDate >= LocalDate.now().toString())) {
             var ending by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { ending = true }) { Text("End this plan", color = Hyle.Danger) }
             if (ending) {
@@ -590,7 +602,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             OutlinedButton(onClick = leave, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(
                 onClick = {
-                    vm.savePlan(existing, title, regions.toList(), schedule.toList(), exercises)
+                    vm.savePlan(existing, title, regions.toList(), schedule.toList(), exercises, LocalDate.parse(started))
                     onDone()
                 },
                 enabled = regions.isNotEmpty(),

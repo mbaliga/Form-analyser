@@ -666,8 +666,8 @@ fun SettingsAboutScreen(onLicences: () -> Unit) {
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
                 "analytics or tracking. Nothing leaves it unless you send it: a question to an " +
-                "online AI model goes to the provider you choose, with your own key, and an export goes " +
-                "only where you save or share it.",
+                "online AI model goes to the provider you choose, with your own key, and an export or a " +
+                "form goes only where you save or send it.",
             color = Hyle.OnSurfaceDim,
         )
         Text(

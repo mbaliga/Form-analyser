@@ -8,8 +8,8 @@ import java.time.temporal.TemporalAdjusters
 /** A sport on a day, planned or done. */
 data class SportDay(val date: LocalDate, val sport: String)
 
-/** One week on the way to a competition. */
-data class RunUpWeek(val start: LocalDate, val planned: Int, val done: Int)
+/** One week on the way to a competition: days trained, days still planned, and planned days that passed without training. */
+data class RunUpWeek(val start: LocalDate, val done: Int, val ahead: Int, val missed: Int)
 
 /** The way to a competition, in weeks: what was planned and what was done. It counts, and advises nothing. */
 object RunUp {
@@ -46,7 +46,8 @@ object RunUp {
             .takeWhile { !it.isAfter(last) }
             .map { week ->
                 fun inWeek(d: LocalDate) = !d.isBefore(week) && d.isBefore(week.plusWeeks(1))
-                RunUpWeek(week, plannedDays.count(::inWeek), doneDays.count(::inWeek))
+                val open = plannedDays.distinct().filter { inWeek(it) && it !in doneDays }
+                RunUpWeek(week, doneDays.count(::inWeek), open.count { !it.isBefore(today) }, open.count { it.isBefore(today) })
             }
             .toList()
     }

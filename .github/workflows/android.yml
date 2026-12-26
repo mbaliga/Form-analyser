@@ -69,8 +69,9 @@ jobs:
           # Room leaves the file alone when only its hash is wrong, so the hash is compared as well.
           newest=$(ls app-android/schemas/*/*.json | sort -t/ -k4 -V | tail -n 1)
           written=$(jq -r .database.identityHash "$newest")
-          if ! grep -rqs --include='AppDatabase_Impl.*' "$written" app-android/build/generated/ksp; then
-            built=$(grep -rhoE --include='AppDatabase_Impl.*' '"[0-9a-f]{32}"' app-android/build/generated/ksp | sort -u | tr '\n' ' ')
+          # The generated class names the hash first, then an older form of it.
+          built=$(grep -rhoE --include='AppDatabase_Impl.*' '"[0-9a-f]{32}"' app-android/build/generated/ksp | head -n 1 | tr -d '"')
+          if [ "$written" != "$built" ]; then
             echo "::error title=Database schema::$newest has $written, and the app was built with $built"
             exit 1
           fi

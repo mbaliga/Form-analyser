@@ -114,6 +114,8 @@ fun PoseCamera(
         } else if (keepVideo && videoReady == true && recording == null) {
             // Inside the app, where nothing plugged into the phone can read it.
             val file = File(File(context.filesDir, "captures").apply { mkdirs() }, "crocodyl-$takeId.mp4")
+            // The screen was rebuilt in the middle of a take. Its first part is safe, and is not written over.
+            if (file.exists()) return@LaunchedEffect
             var startedAtMs = System.currentTimeMillis()
             recording = runCatching {
                 video.output.prepareRecording(context, FileOutputOptions.Builder(file).build())

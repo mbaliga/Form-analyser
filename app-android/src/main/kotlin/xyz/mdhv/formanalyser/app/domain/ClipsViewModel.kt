@@ -28,6 +28,8 @@ data class Clip(
     val numbers: Map<String, String> = emptyMap(),
     /** When the camera was last put somewhere new, for archery. Null for the other sports. */
     val cameraSpot: Long? = null,
+    /** False for a climb without a name, which could be any climb. */
+    val comparable: Boolean = true,
 )
 
 class ClipsViewModel(app: Application) : AndroidViewModel(app) {
@@ -45,7 +47,7 @@ class ClipsViewModel(app: Application) : AndroidViewModel(app) {
             val media = repo.allCaptureMedia().filter { File(it.path).isFile }.associateBy { it.id }
             val filmed = repo.allSportSessions(athlete.id).flatMap { PastSession.of(it).document.reviews }.mapNotNull { review ->
                 val file = media[review.clipId] ?: return@mapNotNull null
-                Clip(file.id, file.path, file.videoStartedAtMs, file.durationMs, subject(review), MovementText.lines(review).toMap())
+                Clip(file.id, file.path, file.videoStartedAtMs, file.durationMs, subject(review), MovementText.lines(review).toMap(), comparable = review.kind != MovementKind.CLIMB.id || review.label != null)
             }
             val spots = repo.wellness.cameraSpots()
             val shot = repo.allSessions(athlete.id).flatMap { session ->
@@ -65,7 +67,7 @@ class ClipsViewModel(app: Application) : AndroidViewModel(app) {
         /** What was filmed. A climb is only like another go at the same climb. */
         internal fun subject(review: MovementReview): String {
             val kind = MovementKind.fromId(review.kind)?.let(MovementText::title) ?: review.kind
-            return review.label?.let { "$kind / ${it.trim()}" } ?: kind
+            return review.label?.let { "$kind / ${it.trim()}" } ?: if (review.kind == MovementKind.CLIMB.id) "Climbs without a name" else kind
         }
 
         /** The average of the shots in one clip. */
@@ -93,7 +95,7 @@ class ClipsViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Each number with its earlier and later value. Archery angles only compare from the same camera spot. */
         internal fun changes(earlier: Clip, later: Clip): List<Triple<String, String, String>> =
-            if (earlier.cameraSpot != later.cameraSpot) emptyList()
+            if (earlier.cameraSpot != later.cameraSpot || !earlier.comparable) emptyList()
             else later.numbers.mapNotNull { (name, now) -> earlier.numbers[name]?.let { Triple(name, it, now) } }
     }
 }

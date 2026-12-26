@@ -23,10 +23,12 @@ object PhysioCheck {
         val sessionsDone: Int,
         /** Null when the plan has no days. */
         val sessionsPlanned: Int?,
-        val before: Double?,
-        val latest: Double?,
+        val before: Double? = null,
+        val latest: Double? = null,
+        /** The places that were rated often enough both before and lately. Only these are compared. */
+        val places: List<String> = emptyList(),
         /** Why there is no comparison yet, or null when there is one. */
-        val missing: Missing?,
+        val missing: Missing? = null,
     ) {
         /** Later minus earlier, so below zero is less pain. */
         val change: Double? = if (missing == null && before != null && latest != null) latest - before else null
@@ -42,29 +44,33 @@ object PhysioCheck {
         today: LocalDate,
     ): Result {
         val last = minOf(end ?: today, today)
-        val doneDays = sessions.filter { it in start..last }.toSet()
+        // A plan is ended as of yesterday, and a session on its last day still counts.
+        val doneDays = sessions.filter { it in start..today }.toSet()
         // Today is only missed once it is over.
         val planned = if (days.isEmpty()) null else
             generateSequence(start) { it.plusDays(1) }.takeWhile { it <= last }
                 .count { it.dayOfWeek in days && (it < today || it in doneDays) }
-        // The worst place on a day speaks for that day, the same as on the body map.
-        val byDay = pain.filter { it.region in regions }.groupBy({ it.date }, { it.intensity }).mapValues { it.value.max() }
         val settled = start.plusDays(SETTLING_DAYS)
-        val before = byDay.filterKeys { it >= start.minusDays(BEFORE_DAYS) && it <= settled }.values
         val from = maxOf(last.minusDays(LATEST_DAYS - 1), settled.plusDays(1))
-        val latest = byDay.filterKeys { it in from..last }.values
+        // Each place against itself: a sore shoulder before and an easy elbow now say nothing together.
+        fun rated(region: String, days: ClosedRange<java.time.chrono.ChronoLocalDate>): List<Int> =
+            pain.filter { it.region == region && it.date in days }.groupBy({ it.date }, { it.intensity })
+                .map { it.value.max() }.takeIf { it.size >= MIN_DAYS }.orEmpty()
+        val before = regions.associateWith { rated(it, start.minusDays(BEFORE_DAYS)..settled) }.filterValues { it.isNotEmpty() }
+        val latest = before.keys.associateWith { rated(it, from..last) }.filterValues { it.isNotEmpty() }
         val missing = when {
             regions.isEmpty() -> Missing.REGION
-            before.size < MIN_DAYS -> Missing.BEFORE
+            before.isEmpty() -> Missing.BEFORE
             ChronoUnit.DAYS.between(start, last) < LATEST_DAYS -> Missing.TIME
-            latest.size < MIN_DAYS -> Missing.LATEST
+            latest.isEmpty() -> Missing.LATEST
             else -> null
         }
+        if (missing != null) return Result(doneDays.size, planned, missing = missing)
         return Result(
             doneDays.size, planned,
-            before.takeIf { it.size >= MIN_DAYS }?.average(),
-            latest.takeIf { it.size >= MIN_DAYS }?.average(),
-            missing,
+            before = latest.keys.map { before.getValue(it).average() }.average(),
+            latest = latest.values.map { it.average() }.average(),
+            places = latest.keys.sorted(),
         )
     }
 

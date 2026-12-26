@@ -78,9 +78,15 @@ fun ClipsScreen(vm: ClipsViewModel, onCaptureSettings: () -> Unit) {
         }
         var firstId by rememberSaveable(subject) { mutableStateOf(mine.first().id) }
         var secondId by rememberSaveable(subject) { mutableStateOf(mine.last().id) }
-        val first = mine.firstOrNull { it.id == firstId } ?: mine.first()
-        val second = mine.firstOrNull { it.id == secondId } ?: mine.last()
-        TwoClips(first, second, mine, { firstId = it.id }, { secondId = it.id })
+        // Whichever was picked where, the older one is the earlier one.
+        val (first, second) = listOf(
+            mine.firstOrNull { it.id == firstId } ?: mine.first(), mine.firstOrNull { it.id == secondId } ?: mine.last(),
+        ).sortedBy { it.atMs }
+        fun show(one: Clip, other: Clip) {
+            firstId = one.id
+            secondId = other.id
+        }
+        TwoClips(first, second, mine, { show(it, second) }, { show(first, it) })
     }
 }
 
@@ -204,7 +210,8 @@ private fun Changes(first: Clip, second: Clip) {
     val changes = ClipsViewModel.changes(first, second)
     if (changes.isEmpty()) {
         Text(
-            if (first.cameraSpot != second.cameraSpot) "These were filmed from different camera spots, so their angles don't compare."
+            if (!first.comparable) "Name a climb when you log it, and its films are compared by numbers too."
+            else if (first.cameraSpot != second.cameraSpot) "These were filmed from different camera spots, so their angles don't compare."
             else "Nothing was measured in both of these.",
             color = Hyle.OnSurfaceDim,
         )

@@ -223,6 +223,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         regions: List<String>,
         schedule: List<String>,
         exercises: List<Triple<String, Int, Pair<Int?, Int?>>>,
+        started: LocalDate,
     ) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
@@ -234,7 +235,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     title = title.ifBlank { "Physio plan" },
                     targetRegionsJson = JsonLists.encode(regions),
                     scheduleJson = JsonLists.encode(schedule),
-                    startDate = existing?.startDate ?: LocalDate.now().toString(),
+                    startDate = started.toString(),
                 )
                 repo.body.upsertPlan(
                     if (existing == null) plan

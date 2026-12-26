@@ -57,7 +57,7 @@ class PlanViewModelTest {
         val runUps = PlanViewModel.runUps(all, setOf(SportDay(monday, "fencing")), monday)
         assertEquals(setOf("Open", "Indoor"), all.filter { it.id in runUps }.map { it.title }.toSet())
         val open = runUps.getValue(all.first { it.title == "Open" }.id)
-        assertEquals(1 to 1, open.first().planned to open.first().done)
+        assertEquals(1 to 1, open.first().ahead to open.first().done)
     }
 
     @Test

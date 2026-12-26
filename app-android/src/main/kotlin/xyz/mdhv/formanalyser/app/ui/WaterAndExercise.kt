@@ -54,25 +54,26 @@ private fun PastDay(day: LocalDate, onDay: (LocalDate) -> Unit) {
 internal fun WaterForm(vm: WellnessViewModel) {
     val drinks by vm.water.collectAsState()
     val goal by vm.waterGoal.collectAsState(0)
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    // Null follows the calendar, so a screen left open past midnight means the new day.
+    var day by rememberSaveable { mutableStateOf<String?>(null) }
     var other by rememberSaveable { mutableIntStateOf(750) }
     var setting by rememberSaveable { mutableStateOf(false) }
-    val date = LocalDate.parse(day)
+    val date = day?.let(LocalDate::parse) ?: LocalDate.now()
     val mine = WaterLog.on(drinks, date)
     val total = mine.sumOf { it.ml }
 
-    PastDay(date) { day = it.toString() }
+    PastDay(date) { picked -> day = picked.takeIf { it != LocalDate.now() }?.toString() }
     Text(
         "$total ml" + if (goal > 0) "  /  $goal" else "",
         style = MaterialTheme.typography.headlineMedium,
         color = Hyle.OnBackground,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(250, 330, 500).forEach { ml -> TextButton(onClick = { vm.logWater(ml, date) }) { Text("+ $ml ml") } }
+        listOf(250, 330, 500).forEach { ml -> TextButton(onClick = { vm.logWater(ml, day?.let(LocalDate::parse) ?: LocalDate.now()) }) { Text("+ $ml ml") } }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         HyleStepper(other, { other = it }, 50..3000, step = 50, suffix = " ml")
-        TextButton(onClick = { vm.logWater(other, date) }) { Text("+ Add") }
+        TextButton(onClick = { vm.logWater(other, day?.let(LocalDate::parse) ?: LocalDate.now()) }) { Text("+ Add") }
     }
     if (setting) {
         Label("Your goal for a day", "Only you know what suits you, so Crocodyl suggests no number. 0 means no goal.")
@@ -125,17 +126,17 @@ internal fun ExerciseForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var minutes by rememberSaveable { mutableIntStateOf(45) }
     var effort by rememberSaveable { mutableStateOf<Int?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var day by rememberSaveable { mutableStateOf<String?>(null) }
     Label("Training beside your sport", "Time your sport itself from Home, so that nothing is counted twice.")
     Choices(EXERCISES, kind, { it }) { kind = it }
     HyleStepper(minutes, { minutes = it }, 5..600, step = 5, suffix = " min")
     Label("How hard was it?", "1 is very light and 10 is the hardest you can imagine. Effort times minutes joins your training load.")
     Choices((1..10).toList(), effort, { it.toString() }) { effort = it }
-    PastDay(LocalDate.parse(day)) { day = it.toString() }
+    PastDay(day?.let(LocalDate::parse) ?: LocalDate.now()) { picked -> day = picked.takeIf { it != LocalDate.now() }?.toString() }
     OutlinedTextField(note, { note = it.take(200) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
     MainButton("Save", Modifier.fillMaxWidth(), enabled = effort != null) {
         effort?.let {
-            vm.logExercise(kind, minutes, it, note, LocalDate.parse(day))
+            vm.logExercise(kind, minutes, it, note, day?.let(LocalDate::parse) ?: LocalDate.now())
             onDone()
         }
     }

@@ -24,10 +24,11 @@ class RunUpTest {
         val weeks = RunUp.weeks(competition, day(7).date, DayOfWeek.MONDAY, planned, done)
         assertEquals(
             listOf(
-                RunUpWeek(monday.minusWeeks(1), 0, 1),
-                RunUpWeek(monday, 2, 2),
-                RunUpWeek(monday.plusWeeks(1), 1, 0),
-                RunUpWeek(monday.plusWeeks(2), 1, 0),
+                RunUpWeek(monday.minusWeeks(1), done = 1, ahead = 0, missed = 0),
+                // Trained on one of the two planned days and on a day that wasn't planned.
+                RunUpWeek(monday, done = 2, ahead = 0, missed = 1),
+                RunUpWeek(monday.plusWeeks(1), done = 0, ahead = 1, missed = 0),
+                RunUpWeek(monday.plusWeeks(2), done = 0, ahead = 1, missed = 0),
             ),
             weeks,
         )
@@ -40,6 +41,6 @@ class RunUpTest {
     }
 
     @Test fun theWeekOfTheCompetitionStandsAloneWithNothingPlanned() {
-        assertEquals(listOf(RunUpWeek(monday, 0, 0)), RunUp.weeks(day(2), monday, DayOfWeek.MONDAY, emptyList(), emptySet()))
+        assertEquals(listOf(RunUpWeek(monday, 0, 0, 0)), RunUp.weeks(day(2), monday, DayOfWeek.MONDAY, emptyList(), emptySet()))
     }
 }
