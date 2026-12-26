@@ -64,7 +64,16 @@ jobs:
       # Room writes the schema while it compiles. A changed one that was not committed shows up here.
       - name: Check that the committed database schema is the one that was built
         if: ${{ !cancelled() }}
-        run: git add -N app-android/schemas && git diff --exit-code -- app-android/schemas
+        run: |
+          git add -N app-android/schemas && git diff --exit-code -- app-android/schemas
+          # Room leaves the file alone when only its hash is wrong, so the hash is compared as well.
+          newest=$(ls app-android/schemas/*/*.json | sort -t/ -k4 -V | tail -n 1)
+          written=$(jq -r .database.identityHash "$newest")
+          if ! grep -rqs --include='AppDatabase_Impl.*' "$written" app-android/build/generated/ksp; then
+            built=$(grep -rhoE --include='AppDatabase_Impl.*' '"[0-9a-f]{32}"' app-android/build/generated/ksp | sort -u | tr '\n' ' ')
+            echo "::error title=Database schema::$newest has $written, and the app was built with $built"
+            exit 1
+          fi
       - name: Annotate Android unit test failure
         if: failure()
         run: |
