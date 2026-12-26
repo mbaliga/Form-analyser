@@ -19,10 +19,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.*
+import xyz.mdhv.formanalyser.app.sport.Choices
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.components.*
 import xyz.mdhv.formanalyser.app.ui.theme.*
 import xyz.mdhv.formanalyser.body.BodyFace
 import xyz.mdhv.formanalyser.body.RegionIds
+import xyz.mdhv.formanalyser.wellness.PhysioCheck
 
 private val PAIN_TAGS = listOf("sharp", "dull", "ache", "tingling", "stiff")
 
@@ -41,6 +44,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     val plans by vm.plans.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
     val lastPhysio by vm.lastPhysio.collectAsState()
+    val physioChecks by vm.physioChecks.collectAsState()
     var face by rememberSaveable { mutableStateOf(BodyFace.BACK) }
     var view by rememberSaveable { mutableStateOf("Context") }
     var dialRegion by rememberSaveable { mutableStateOf<String?>(null) }
@@ -178,6 +182,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             if (!ended) OutlinedButton(onClick = { logPhysioPlan = p.id }) { Text("Log") }
                         },
                     )
+                    physioChecks[p.id]?.let { PhysioProgress(it) }
                 }
                 Button(onClick = { onEditPlan(null) }, modifier = Modifier.fillMaxWidth()) {
                     Text("New physio plan")
@@ -238,6 +243,8 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     logPhysioPlan?.let { id ->
         val exercises = planExercises[id].orEmpty()
         var done by remember(id) { mutableStateOf(setOf<String>()) }
+        val places = plans.firstOrNull { it.id == id }?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
+        var painNow by remember(id) { mutableStateOf(mapOf<String, Int>()) }
         AlertDialog(
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
@@ -254,6 +261,13 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             label = { Text(ex.name) },
                         )
                     }
+                    if (places.isNotEmpty()) Label("Pain now, if you like", "0 is none and 10 is the worst. A few ratings show whether it changes, so a 0 is worth adding too.")
+                    places.forEach { place ->
+                        Text(bodyRegionDisplayName(place), color = Hyle.OnBackground)
+                        Choices((0..10).toList(), painNow[place], { it.toString() }) {
+                            painNow = if (painNow[place] == it) painNow - place else painNow + (place to it)
+                        }
+                    }
                     lastPhysio[id]?.let { last ->
                         TextButton(onClick = { vm.deletePhysioSession(last.id) }) {
                             Text(
@@ -267,7 +281,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.logPhysioSession(id, done.toList(), null)
+                        vm.logPhysioSession(id, done.toList(), null, painNow)
                         logPhysioPlan = null
                     },
                     enabled = exercises.isEmpty() || done.isNotEmpty(),
@@ -276,6 +290,42 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                 }
             },
             dismissButton = { TextButton(onClick = { logPhysioPlan = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Whether pain changed since a physio plan began, or what is still needed to say so. */
+@Composable
+private fun PhysioProgress(check: PhysioCheck.Result) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val change = check.change
+        if (change != null) {
+            Label(
+                PhysioCheck.phrase(change),
+                "It sets your pain ratings from the four weeks before the plan, and its first days, against the latest two weeks. " +
+                    "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
+                    "ask your physio or doctor.",
+            )
+            Text(
+                "Pain %.1f before  >  %.1f lately, of 10".format(check.before, check.latest),
+                color = Hyle.OnBackground,
+            )
+        } else {
+            Text(
+                when (check.missing) {
+                    PhysioCheck.Missing.REGION -> "Choose where it aims in the plan, to compare pain before and after."
+                    PhysioCheck.Missing.BEFORE -> "There are too few pain ratings from before this plan to compare with."
+                    PhysioCheck.Missing.TIME -> "Pain before and after can be compared two weeks in."
+                    else -> "Rate your pain on two days to see whether it changed."
+                },
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Text(
+            "${check.sessionsDone} done" + check.sessionsPlanned?.let { "  /  $it planned" }.orEmpty(),
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
