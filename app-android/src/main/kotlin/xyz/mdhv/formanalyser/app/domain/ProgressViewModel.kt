@@ -361,6 +361,8 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setGoalState(id: String, s: GoalState) = mutate { features.setGoalState(id, s) }
 
+    fun deleteGoal(id: String) = mutate { features.dao.deleteGoal(id) }
+
     fun addIntervention(k: String, t: String, n: String?) = mutate {
         features.addIntervention(k, t, n)
     }

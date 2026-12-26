@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.*
 import xyz.mdhv.formanalyser.app.sport.Choices
@@ -244,14 +245,19 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
         val exercises = planExercises[id].orEmpty()
         var done by rememberSaveable(id) { mutableStateOf(listOf<String>()) }
         val places = plans.firstOrNull { it.id == id }?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
+        // Null follows the calendar, so a question left open past midnight means the new day.
+        var physioDay by rememberSaveable(id) { mutableStateOf<String?>(null) }
         var painNow by rememberSaveable(id) { mutableStateOf(mapOf<String, Int>()) }
         AlertDialog(
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PastDay(physioDay?.let(LocalDate::parse) ?: LocalDate.now()) { picked ->
+                        physioDay = picked.takeIf { it != LocalDate.now() }?.toString()
+                    }
                     Text(
-                        if (exercises.isEmpty()) "Saving marks today's session as done." else "Tick what you did.",
+                        if (exercises.isEmpty()) "Saving marks the session as done." else "Tick what you did.",
                         color = Hyle.OnSurfaceDim,
                     )
                     exercises.forEach { ex ->
@@ -261,7 +267,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             label = { Text(ex.name) },
                         )
                     }
-                    if (places.isNotEmpty()) Label("Pain now, if you like", "0 is none and 10 is the worst. A few ratings show whether it changes, so a 0 is worth adding too.")
+                    if (places.isNotEmpty()) Label(if (physioDay == null) "Pain now, if you like" else "Pain that day, if you like", "0 is none and 10 is the worst. A few ratings show whether it changes, so a 0 is worth adding too.")
                     places.forEach { place ->
                         Text(bodyRegionDisplayName(place), color = Hyle.OnBackground)
                         Choices((0..10).toList(), painNow[place], { it.toString() }) {
@@ -281,7 +287,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.logPhysioSession(id, done, null, painNow)
+                        vm.logPhysioSession(id, done, null, painNow, physioDay?.let(LocalDate::parse) ?: LocalDate.now())
                         logPhysioPlan = null
                     },
                     enabled = exercises.isEmpty() || done.isNotEmpty(),
@@ -332,6 +338,7 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
             Text(
                 when (check.missing) {
                     PhysioCheck.Missing.REGION -> "Choose where it aims in the plan, to compare pain before and after."
+                    PhysioCheck.Missing.RATE_NOW -> "Rate the pain on two of the first three days, to have something to compare with later."
                     PhysioCheck.Missing.BEFORE -> "There are too few pain ratings from before this plan to compare with."
                     PhysioCheck.Missing.ENDED -> "It ended too soon to compare pain before and after."
                     PhysioCheck.Missing.TIME -> "Pain before and after can be compared two weeks in."
@@ -343,7 +350,7 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
             )
         }
         Text(
-            "${check.sessionsDone} done" + check.sessionsPlanned?.let { "  /  $it planned" }.orEmpty(),
+            "${check.sessionsDone} done" + check.sessionsPlanned?.let { "  /  $it planned, by the days the plan has now" }.orEmpty(),
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -424,7 +431,8 @@ internal fun bodyRegionDisplayName(regionId: String): String {
         "glute" -> "Glute"
         "hamstring" -> "Hamstring"
         "calf" -> "Calf"
-        else -> error("Unmapped body region: $regionId")
+        // A file from a newer version can name a place this one doesn't know.
+        else -> return regionId.replace('_', ' ').replaceFirstChar(Char::uppercase)
     }
     return if (side == null) name else "$name, $side"
 }

@@ -1110,6 +1110,8 @@ class ExportViewModel @JvmOverloads constructor(
             if (sqlName == "hiatus") predicates += "lifeEventId IS NULL"
             // A deleted bow is marked in its own details; see Tuning.retired.
             if (sqlName == "rig") predicates += "(tuningJson IS NULL OR tuningJson NOT LIKE '%\"retiredAtMs\":%')"
+            // An ended training plan is no longer shown anywhere, so it doesn't travel either.
+            if (sqlName == "goal" || sqlName == "training_plan") predicates += "state != 'ARCHIVED'"
             for (ref in RetractionRegistry.ownedRefs(sqlName)) {
                 predicates +=
                     "NOT EXISTS (SELECT 1 FROM `${ref.parent}` p WHERE p.id = `$sqlName`.`${ref.column}` AND p.deletedAt IS NOT NULL)"

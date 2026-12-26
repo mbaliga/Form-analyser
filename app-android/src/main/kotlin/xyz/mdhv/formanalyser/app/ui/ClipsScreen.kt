@@ -62,7 +62,7 @@ fun ClipsScreen(vm: ClipsViewModel, onCaptureSettings: () -> Unit) {
     ) {
         if (clips.isEmpty()) {
             Text(
-                "No videos are kept yet. Turn on Keep raw video, then film a few sessions from the same spot.",
+                "No saved session has a video yet. Turn on Keep raw video, then film a few sessions from the same spot.",
                 color = Hyle.OnSurfaceDim,
             )
             MainButton("Open the setting", Modifier.fillMaxWidth(), onClick = onCaptureSettings)

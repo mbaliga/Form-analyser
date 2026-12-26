@@ -369,7 +369,7 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds
                         TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.ACTIVE) }) { Text("Resume") }
                 }
                 TextButton(onClick = onEdit) { Text("Edit") }
-                DeleteWithQuestion("this goal", "Your training stays.") { vm.setGoalState(g.entity.id, GoalState.ARCHIVED) }
+                DeleteWithQuestion("this goal", "Your training stays.") { vm.deleteGoal(g.entity.id) }
             }
         }
     }

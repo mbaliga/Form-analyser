@@ -63,6 +63,7 @@ class PhysioCheckTest {
 
     @Test fun itSaysWhatIsMissing() {
         assertEquals(PhysioCheck.Missing.REGION, check(emptyList(), 30, regions = emptySet()).missing)
+        assertEquals(PhysioCheck.Missing.RATE_NOW, check(listOf(pain(0, 6)), 1).missing)
         assertEquals(PhysioCheck.Missing.BEFORE, check(listOf(pain(-1, 6), pain(20, 3), pain(21, 3)), 30).missing)
         val before = listOf(pain(-2, 6), pain(-1, 6))
         assertEquals(PhysioCheck.Missing.TIME, check(before + pain(8, 1) + pain(9, 1), 10).missing)

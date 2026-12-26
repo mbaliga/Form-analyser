@@ -224,9 +224,12 @@ private fun dayText(m: xyz.mdhv.formanalyser.app.domain.DayMarks?): String =
         "on pause".takeIf { m?.hiatus == true },
     ).joinToString(", ").ifEmpty { "nothing logged" }
 
+/** The first day of the week where this phone is set, as the weekly numbers use it. */
+private fun weekStart(): DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+
 private fun monthDays(first: LocalDate): List<LocalDate?> {
     val month = first.month
-    val lead = (first.dayOfWeek.value - DayOfWeek.MONDAY.value + 7) % 7
+    val lead = (first.dayOfWeek.value - weekStart().value + 7) % 7
     val days = mutableListOf<LocalDate?>()
     repeat(lead) { days.add(null) }
     var d = first
@@ -247,9 +250,9 @@ private fun MonthGrid(
     val today = LocalDate.now()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+            (0L..6L).map(weekStart()::plus).forEach {
                 Text(
-                    it,
+                    it.name.take(1),
                     color = Hyle.OnSurfaceDim,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium,

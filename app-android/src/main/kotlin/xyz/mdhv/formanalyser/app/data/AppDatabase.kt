@@ -627,6 +627,8 @@ abstract class AppDatabase : RoomDatabase() {
             object : Migration(12, 13) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE `physio_plan` ADD COLUMN `beganDate` TEXT")
+                    // Deleting a goal used to hide it only, although the question said delete.
+                    db.execSQL("DELETE FROM `goal` WHERE `state` = 'ARCHIVED'")
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS `planned_session` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `kind` TEXT NOT NULL, `sportId` TEXT NOT NULL, `date` TEXT NOT NULL, `title` TEXT NOT NULL, `place` TEXT, `note` TEXT, `seriesId` TEXT, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
                     )

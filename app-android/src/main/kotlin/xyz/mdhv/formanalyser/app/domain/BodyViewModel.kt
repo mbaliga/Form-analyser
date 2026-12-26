@@ -141,7 +141,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun savePain(athleteId: String, regionId: String, intensity: Int, tags: List<String>) {
+    private suspend fun savePain(athleteId: String, regionId: String, intensity: Int, tags: List<String>, at: Long = System.currentTimeMillis()) {
         // auto-link to an active injury covering this region (Phase 3 §E)
         val injury =
             repo.body.activeInjuries(athleteId).firstOrNull {
@@ -151,7 +151,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
             PainLogEntity(
                 id = UUID.randomUUID().toString(),
                 athleteId = athleteId,
-                ts = System.currentTimeMillis(),
+                ts = at,
                 regionId = regionId,
                 intensity = intensity,
                 tagsJson = JsonLists.encode(tags),
@@ -290,15 +290,16 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [pain] is how each treated place feels now, for those that were rated. */
-    fun logPhysioSession(planId: String, completedExerciseIds: List<String>, note: String?, pain: Map<String, Int> = emptyMap()) {
+    fun logPhysioSession(planId: String, completedExerciseIds: List<String>, note: String?, pain: Map<String, Int> = emptyMap(), day: LocalDate = LocalDate.now()) {
+        val at = WaterLog.stamp(day, System.currentTimeMillis())
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                repo.currentAthlete()?.let { a -> pain.forEach { (region, value) -> savePain(a.id, region, value, emptyList()) } }
+                repo.currentAthlete()?.let { a -> pain.forEach { (region, value) -> savePain(a.id, region, value, emptyList(), at) } }
                 repo.body.insertPhysioSession(
                     PhysioSessionEntity(
                         UUID.randomUUID().toString(),
                         planId,
-                        System.currentTimeMillis(),
+                        at,
                         JsonLists.encode(completedExerciseIds),
                         note,
                     )

@@ -18,6 +18,8 @@ interface AthleteFeatureDao {
     @Query("UPDATE goal SET state = :state, updatedAtMs = :atMs WHERE id = :id")
     suspend fun setGoalState(id: String, state: String, atMs: Long)
 
+    @Query("DELETE FROM goal WHERE id = :id") suspend fun deleteGoal(id: String)
+
     @Upsert suspend fun upsertIntervention(intervention: InterventionEntity)
 
     @Query("SELECT * FROM intervention WHERE athleteId = :athleteId ORDER BY atMs ASC")

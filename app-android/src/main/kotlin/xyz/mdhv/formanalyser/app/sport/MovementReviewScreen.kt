@@ -98,6 +98,7 @@ internal fun MovementReviewScreen(
                     else -> "Saving the video"
                 },
                 hasVideo = keepVideo == true && videoSaved == true,
+                measures = vm.recorder.isAvailable,
                 busy = keeping,
                 onAgain = vm::reset,
                 onKeep = { review ->
@@ -163,13 +164,15 @@ private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: Film
     val filming = state is FilmState.Filming
     LaunchedEffect(filming) { if (filming) bell(Bell.START) }
 
-    if (!vm.recorder.isAvailable) {
-        Text("The part that finds the body could not start, so filming is not available.", color = Hyle.OnSurfaceDim)
+    val measures = vm.recorder.isAvailable
+    if (!measures && !keepVideo) {
+        Text("The part that finds the body could not start, so there is nothing to measure. To film without numbers, turn on Keep raw video in Settings, Capture.", color = Hyle.OnSurfaceDim)
         QuietButton("Back", onClick = onClose)
         return
     }
     if (state == FilmState.Idle) {
         Label(MovementText.setUp(kind), MovementText.limits(kind))
+        if (!measures) Text("This phone can't find the body in the picture, so you get the video without numbers.", color = Hyle.OnSurfaceDim)
         Text(
             (if (keepVideo) "The video is kept on this phone when you add the film to the session, because Keep raw video is on in Settings, Capture. "
                 else "Nothing you film is saved, only the numbers. To compare films later, turn on Keep raw video in Settings, Capture. ") +
@@ -189,7 +192,7 @@ private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: Film
     val inView = frame?.let(kind::sees) == true
     when (state) {
         FilmState.Idle -> {
-            Text(if (inView) "You are fully in view" else "Step back until your whole body is in view", color = Hyle.OnSurfaceDim)
+            if (measures) Text(if (inView) "You are fully in view" else "Step back until your whole body is in view", color = Hyle.OnSurfaceDim)
             MainButton("Start in ${MovementReviewViewModel.LEAD_IN_S} seconds", Modifier.fillMaxWidth()) { vm.start(kind, keepVideo) }
             QuietButton("Back", onClick = onClose)
         }
@@ -204,7 +207,7 @@ private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: Film
                 BigFigure(time, "Filming for $time", Modifier.weight(1f))
                 MainButton("Stop") { vm.stop(kind) }
             }
-            if (!inView) Text("Not all of you is in view", color = Hyle.OnSurfaceDim)
+            if (measures && !inView) Text("Not all of you is in view", color = Hyle.OnSurfaceDim)
         }
         else -> Text("Measuring", color = Hyle.OnSurfaceDim)
     }
@@ -217,6 +220,7 @@ private fun Result(
     before: MovementReview?,
     video: String?,
     hasVideo: Boolean,
+    measures: Boolean,
     busy: Boolean,
     onAgain: () -> Unit,
     onKeep: (MovementReview) -> Unit,
@@ -225,10 +229,13 @@ private fun Result(
     val reading = state.reading
     var again by remember { mutableStateOf(false) }
     if (again) DeleteQuestion("this film", "It has not been added to your session.", { again = false }, onAgain)
+    var discard by remember { mutableStateOf(false) }
+    if (discard) DeleteQuestion("this film", "It has not been added to your session.", { discard = false }, onClose)
     val review = MovementReview(kind.id, reading.seconds, reading.coverage, reading.metrics)
     if (!reading.usable) {
         Text(
-            if (reading.seconds < MovementKind.MIN_SECONDS) "That was too short to measure. Film at least ten seconds."
+            if (!measures) "This phone can't measure the film. The video can still be kept."
+            else if (reading.seconds < MovementKind.MIN_SECONDS) "That was too short to measure. Film at least ten seconds."
             else "Your whole body was in view for ${Math.round(reading.coverage * 100)}% of the time, which is too little to " +
                 "measure. Move the phone further back or add light.",
             color = Hyle.OnBackground,
@@ -236,7 +243,7 @@ private fun Result(
         MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy) { if (hasVideo) again = true else onAgain() }
         // Kept without numbers, because the athlete asked for films to be kept.
         if (hasVideo) QuietButton("Keep the video only", enabled = !busy) { onKeep(review.copy(metrics = emptyMap())) }
-        QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy, onClick = onClose)
+        QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy) { if (hasVideo) discard = true else onClose() }
         return
     }
     Label(
@@ -248,7 +255,7 @@ private fun Result(
     MainButton("Add to session", Modifier.fillMaxWidth(), enabled = !busy) { onKeep(review) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         QuietButton("Film again", enabled = !busy) { again = true }
-        QuietButton("Discard", enabled = !busy, onClick = onClose)
+        QuietButton("Discard", enabled = !busy) { discard = true }
     }
 }
 

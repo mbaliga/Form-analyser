@@ -17,7 +17,7 @@ object PhysioCheck {
     const val LATEST_DAYS = 14L
     const val MIN_DAYS = 2
 
-    enum class Missing { REGION, BEFORE, TIME, ENDED, LATEST }
+    enum class Missing { REGION, RATE_NOW, BEFORE, TIME, ENDED, LATEST }
 
     /** One place, rated on enough days both before and lately. */
     data class Place(val region: String, val before: Double, val beforeDays: Int, val latest: Double, val latestDays: Int) {
@@ -75,7 +75,8 @@ object PhysioCheck {
         val latest = lately.filterKeys { it in before }
         val missing = when {
             regions.isEmpty() -> Missing.REGION
-            before.isEmpty() -> Missing.BEFORE
+            // Ratings on the first days still count as before, so there is something to do about it.
+            before.isEmpty() -> if (today <= settled && !ended) Missing.RATE_NOW else Missing.BEFORE
             ChronoUnit.DAYS.between(began, last) < LATEST_DAYS -> if (ended) Missing.ENDED else Missing.TIME
             latest.isEmpty() -> Missing.LATEST
             else -> null

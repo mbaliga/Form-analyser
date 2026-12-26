@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.WeekFields
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +86,7 @@ class PlanViewModel(app: Application) : AndroidViewModel(app) {
                 val today = LocalDate.now()
                 val all = repo.log.planned(athlete.id)
                 val done = WellnessAssembler(repo).sportDays(athlete.id)
-                Plans(all, prefs.sports.first(), runUps(all, done, today), today, done)
+                Plans(all, prefs.sports.first(), runUps(all, done, today, WeekFields.of(Locale.getDefault()).firstDayOfWeek), today, done)
             }
             changed()
         }
@@ -111,11 +113,11 @@ class PlanViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        internal fun runUps(all: List<PlannedSessionEntity>, done: Set<SportDay>, today: LocalDate): Map<String, List<RunUpWeek>> {
+        internal fun runUps(all: List<PlannedSessionEntity>, done: Set<SportDay>, today: LocalDate, firstDay: DayOfWeek = DayOfWeek.MONDAY): Map<String, List<RunUpWeek>> {
             val planned = all.filterNot { it.isCompetition }.map { SportDay(LocalDate.parse(it.date), it.sportId) }
             return all.filter { it.isCompetition && LocalDate.parse(it.date) >= today }
                 .distinctBy { it.sportId }
-                .associate { it.id to RunUp.weeks(SportDay(LocalDate.parse(it.date), it.sportId), today, DayOfWeek.MONDAY, planned, done) }
+                .associate { it.id to RunUp.weeks(SportDay(LocalDate.parse(it.date), it.sportId), today, firstDay, planned, done) }
         }
     }
 }

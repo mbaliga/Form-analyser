@@ -41,7 +41,7 @@ import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 
 /** Chooses a day up to today. */
 @Composable
-private fun PastDay(day: LocalDate, onDay: (LocalDate) -> Unit) {
+internal fun PastDay(day: LocalDate, onDay: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     TextButton(onClick = { choosing = true }) {
