@@ -1,0 +1,174 @@
+package xyz.mdhv.formanalyser.app.ui
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.PersistableBundle
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import java.time.LocalDate
+import xyz.mdhv.formanalyser.app.data.PlannedSessionEntity
+import xyz.mdhv.formanalyser.app.domain.DetailField
+import xyz.mdhv.formanalyser.app.domain.FormKind
+import xyz.mdhv.formanalyser.app.domain.FormsViewModel
+import xyz.mdhv.formanalyser.app.sport.Choices
+import xyz.mdhv.formanalyser.app.sport.Label
+import xyz.mdhv.formanalyser.app.sport.MainButton
+import xyz.mdhv.formanalyser.app.sport.QuietButton
+import xyz.mdhv.formanalyser.app.ui.theme.Hyle
+import xyz.mdhv.formanalyser.app.ui.theme.HyleSectionHeader
+
+private enum class FormTab(val label: String) { ENTRY("Competition entry"), MEDICAL("Medical form"), DETAILS("Your details") }
+
+/** Answers saved once, set out the way a form asks for them, ready to copy or send. */
+@Composable
+fun FormsScreen(vm: FormsViewModel, competitionId: String?) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
+    val state = vm.state.collectAsState().value ?: return
+    var tab by rememberSaveable { mutableStateOf(if (competitionId != null || state.saved.isNotEmpty()) FormTab.ENTRY else FormTab.DETAILS) }
+    var chosen by rememberSaveable { mutableStateOf(competitionId) }
+    Column(
+        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Choices(FormTab.entries, tab, { it.label }) { tab = it }
+        when (tab) {
+            FormTab.DETAILS -> Details(state, vm)
+            FormTab.ENTRY -> {
+                val competition = state.competitions.firstOrNull { it.id == chosen } ?: state.competitions.firstOrNull()
+                if (state.competitions.size > 1) Choices(state.competitions, competition, PlannedSessionEntity::title) { chosen = it.id }
+                if (competition == null) Text("Plan a competition in the calendar and its name, date and place join in.", color = Hyle.OnSurfaceDim)
+                Sheet(state, FormKind.ENTRY, competition) { tab = FormTab.DETAILS }
+            }
+            FormTab.MEDICAL -> Sheet(state, FormKind.MEDICAL, null) { tab = FormTab.DETAILS }
+        }
+    }
+}
+
+@Composable
+private fun Sheet(state: FormsViewModel.State, kind: FormKind, competition: PlannedSessionEntity?, onDetails: () -> Unit) {
+    val context = LocalContext.current
+    val lines = FormsViewModel.lines(state, kind, competition)
+    var left by rememberSaveable(kind) { mutableStateOf(listOf<String>()) }
+    val known = lines.filter { it.value != null }
+    val missing = lines.filter { it.value == null }
+    if (known.isEmpty()) {
+        Text("Nothing is saved for this yet.", color = Hyle.OnSurfaceDim)
+        MainButton("Add your details", Modifier.fillMaxWidth(), onClick = onDetails)
+        return
+    }
+    Label("Untick what this form doesn't ask for", "Copy takes one answer at a time, for a form on a website. Copy all and Send take everything that is ticked.")
+    known.forEach { line ->
+        val on = line.label !in left
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .toggleable(on, role = Role.Checkbox) { left = if (on) left + line.label else left - line.label },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(on, onCheckedChange = null)
+                Column {
+                    Text(line.label, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.labelMedium)
+                    Text(line.value.orEmpty(), color = if (on) Hyle.OnBackground else Hyle.InkFaint)
+                }
+            }
+            TextButton(onClick = { copy(context, line.value.orEmpty()) }) { Text("Copy") }
+        }
+    }
+    if (missing.isNotEmpty()) {
+        Text("Not saved: " + missing.joinToString { it.label.lowercase() }, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onDetails) { Text("Add them  >") }
+    }
+    val text = FormsViewModel.text(known.filter { it.label !in left })
+    MainButton("Copy all", Modifier.fillMaxWidth(), enabled = text.isNotEmpty()) { copy(context, text) }
+    QuietButton("Send", Modifier.fillMaxWidth(), enabled = text.isNotEmpty()) {
+        context.startActivity(
+            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send the form")
+        )
+    }
+}
+
+/** Marked as private, so newer Androids don't show it on screen as it is copied. */
+private fun copy(context: Context, text: String) {
+    val clip = ClipData.newPlainText("Form", text)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    }
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+}
+
+@Composable
+private fun Details(state: FormsViewModel.State, vm: FormsViewModel) {
+    var typed by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    fun value(id: String) = typed[id] ?: state.saved[id].orEmpty()
+    fun type(id: String, text: String) { typed = typed + (id to text.take(300)) }
+    Label("Save what forms keep asking", "It stays on this phone, and only leaves when you copy it, send it or choose it in an export. Every answer is optional.")
+    DetailField.entries.groupBy { it.group }.forEach { (group, fields) ->
+        HyleSectionHeader(group)
+        fields.forEach { field ->
+            if (field == DetailField.BIRTH_DATE) {
+                val date = value(field.id).let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { choosing = true }) { Text(date?.let { "Born ${FormsViewModel.long(it)}  >" } ?: "Date of birth  >") }
+                    if (date != null) TextButton(onClick = { type(field.id, "") }) { Text("Clear", color = Hyle.OnSurfaceDim) }
+                }
+                if (choosing) DayDialog(date ?: state.today.minusYears(20), last = state.today, onClose = { choosing = false }) {
+                    type(field.id, it.toString())
+                }
+            } else OutlinedTextField(
+                value(field.id),
+                { type(field.id, it) },
+                label = { Text(field.label) },
+                keyboardOptions = when (field) {
+                    DetailField.EMAIL -> KeyboardOptions(keyboardType = KeyboardType.Email)
+                    DetailField.PHONE, DetailField.EMERGENCY_PHONE -> KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    else -> KeyboardOptions.Default
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    HyleSectionHeader("Licence or member numbers")
+    state.sports.forEach { sport ->
+        val id = FormsViewModel.licenceField(sport)
+        OutlinedTextField(value(id), { type(id, it) }, label = { Text(sport.label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+    val changed = typed.filter { (id, text) -> text.trim() != state.saved[id].orEmpty() }
+    MainButton(if (changed.isEmpty()) "Saved" else "Save", Modifier.fillMaxWidth(), enabled = changed.isNotEmpty()) {
+        vm.save(changed) { typed = emptyMap() }
+    }
+    Text("Your club and hand come from Profile, and injuries from Body.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
+}

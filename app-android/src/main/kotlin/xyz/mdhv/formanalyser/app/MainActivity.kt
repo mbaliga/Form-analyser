@@ -78,6 +78,7 @@ private object Routes {
     const val PRACTICE = "practice"
     const val PROGRESS = "progress"
     const val CLIPS = "clips"
+    const val FORMS = "forms"
     const val BODY = "body"
     const val CALENDAR = "calendar"
     const val LOG = "log"
@@ -474,6 +475,17 @@ private fun MainShell() {
                 val vm: ProgressViewModel = viewModel()
                 ProgressScreen(vm, { nav.navigate(Routes.CLIPS) }) { nav.navigate(Routes.BODY) }
             }
+            composable(
+                "${Routes.FORMS}?competition={competition}",
+                listOf(androidx.navigation.navArgument("competition") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }),
+            ) {
+                val vm: FormsViewModel = viewModel()
+                FormsScreen(vm, it.arguments?.getString("competition"))
+            }
             composable(Routes.CLIPS) {
                 val vm: ClipsViewModel = viewModel()
                 ClipsScreen(vm) { nav.navigate(Routes.S_CAPTURE) }
@@ -485,7 +497,7 @@ private fun MainShell() {
                     { id -> nav.navigate("${Routes.PLAN_EDIT}/${id?:"new"}") },
                 )
             }
-            composable(Routes.CALENDAR) { CalendarScreen(calendarVm, planVm) { nav.navigate(Routes.LOG) } }
+            composable(Routes.CALENDAR) { CalendarScreen(calendarVm, planVm, { nav.navigate("${Routes.FORMS}?competition=$it") }) { nav.navigate(Routes.LOG) } }
             composable(Routes.LOG) { LogScreen(wellnessVm, cycle) { nav.popBackStack() } }
             composable("${Routes.INJURY_EDIT}/{injuryId}") { e ->
                 val id = e.arguments?.getString("injuryId")
@@ -534,6 +546,7 @@ private fun NavGraphBuilder.settingsGraph(
     composable(Routes.SETTINGS) {
         SettingsRootScreen(
             { nav.navigate(Routes.S_PROFILE) },
+            { nav.navigate(Routes.FORMS) },
             { nav.navigate(Routes.S_SPORTS) },
             { nav.navigate(Routes.S_RIGS) },
             { nav.navigate(Routes.S_CAPTURE) },
@@ -685,12 +698,13 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
  * (`injury_edit/{injuryId}`) resolve without repeating the argument pattern here.
  */
 private fun detailTitle(r: String?): String =
-    when (r?.substringBefore("/")) {
+    when (r?.substringBefore("/")?.substringBefore("?")) {
         Routes.CAPTURE -> "Capture"
         Routes.REVIEW -> "Review"
         Routes.SCORE, Routes.SCORE_CARD -> "Score"
         Routes.PRACTICE -> "Practice"
         Routes.CLIPS -> "Then and now"
+        Routes.FORMS -> "Forms"
         Routes.LOG -> "Log"
         Routes.COACH -> "Coach"
         Routes.SETTINGS -> "Settings"

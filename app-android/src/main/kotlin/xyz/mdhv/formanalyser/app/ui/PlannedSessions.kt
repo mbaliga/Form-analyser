@@ -114,6 +114,7 @@ internal fun PlanForm(
     onSave: (PlanDraft) -> Unit,
     onDelete: (laterToo: Boolean) -> Unit,
     onClose: () -> Unit,
+    onForm: () -> Unit,
 ) {
     var competition by rememberSaveable { mutableStateOf(old?.isCompetition ?: false) }
     var sportId by rememberSaveable { mutableStateOf(old?.sportId ?: sports.first().id) }
@@ -127,6 +128,7 @@ internal fun PlanForm(
     val sport = Sport.fromId(sportId) ?: sports.first()
 
     Text(if (old == null) "Plan" else "Change the plan", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
+    if (old?.isCompetition == true) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
     Choices(listOf(false, true), competition, { if (it) "Competition" else "Practice" }) { competition = it }
     if (sports.size > 1 || sport !in sports) {
         Label("Sport")

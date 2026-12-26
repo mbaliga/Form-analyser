@@ -53,7 +53,7 @@ private const val NEW = "new"
 
 /** Calendar tab (Phase 2 §E): month grid + streak strip, with a Load view toggle. */
 @Composable
-fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onLog: () -> Unit) {
+fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String) -> Unit, onLog: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.load()
         planVm.load()
@@ -93,6 +93,7 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onLog: () -> Un
                 onSave = { draft -> planVm.save(draft, old, ::close) },
                 onDelete = { laterToo -> old?.let { planVm.delete(it, laterToo, ::close) } },
                 onClose = ::close,
+                onForm = { old?.let { onForm(it.id) } },
             )
         }
         return

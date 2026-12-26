@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import xyz.mdhv.crocodyl.engine.sport.FeatureVector
+import xyz.mdhv.crocodyl.engine.model.FeatureVector
 import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.data.Repository
