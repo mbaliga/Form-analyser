@@ -49,8 +49,7 @@ interface AthleteFeatureDao {
     )
     suspend fun trainingPlans(athleteId: String): List<TrainingPlanEntity>
 
-    @Query("UPDATE training_plan SET state = :state, updatedAtMs = :atMs WHERE id = :id")
-    suspend fun setPlanState(id: String, state: String, atMs: Long)
+    @Query("DELETE FROM training_plan WHERE id = :id") suspend fun deleteTrainingPlan(id: String)
 
     @Upsert suspend fun upsertCandidate(candidate: ScoreCandidateEntity)
 

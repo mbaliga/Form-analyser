@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -58,8 +59,12 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMonth(m: YearMonth) { _month.value = m; load() }
 
+    private var loading: Job? = null
+
+    /** The month shown last wins, however long an earlier one takes. */
     fun load() {
-        viewModelScope.launch {
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
             val today = LocalDate.now()
             val zone = ZoneId.systemDefault()

@@ -66,7 +66,7 @@ internal fun MovementReviewScreen(
     }
     BackHandler(onBack = close)
     // A film under way or ready to add is not thrown away by one gesture.
-    val waiting = state is FilmState.Filming || state.let { it is FilmState.Done && (it.reading.usable || (keepVideo == true && videoSaved == true)) }
+    val waiting = state is FilmState.Filming || state.let { it is FilmState.Done && (it.reading.usable || (keepVideo == true && videoSaved != false)) }
     rememberDiscardGuard(
         waiting && !keeping, close,
         title = "Discard this film?", text = "It has not been added to your session.", stay = "Keep it here",
@@ -98,6 +98,7 @@ internal fun MovementReviewScreen(
                     else -> "Saving the video"
                 },
                 hasVideo = keepVideo == true && videoSaved == true,
+                saving = keepVideo == true && videoSaved == null,
                 measures = vm.recorder.isAvailable,
                 busy = keeping,
                 onAgain = vm::reset,
@@ -220,6 +221,7 @@ private fun Result(
     before: MovementReview?,
     video: String?,
     hasVideo: Boolean,
+    saving: Boolean,
     measures: Boolean,
     busy: Boolean,
     onAgain: () -> Unit,
@@ -240,10 +242,11 @@ private fun Result(
                 "measure. Move the phone further back or add light.",
             color = Hyle.OnBackground,
         )
-        MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy) { if (hasVideo) again = true else onAgain() }
+        video?.let { Text(if (hasVideo) "The video is here and can be kept." else it.replace(" The numbers can still be added.", ""), color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium) }
+        MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy && !saving) { if (hasVideo) again = true else onAgain() }
         // Kept without numbers, because the athlete asked for films to be kept.
         if (hasVideo) QuietButton("Keep the video only", enabled = !busy) { onKeep(review.copy(metrics = emptyMap())) }
-        QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy) { if (hasVideo) discard = true else onClose() }
+        QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy && !saving) { if (hasVideo) discard = true else onClose() }
         return
     }
     Label(

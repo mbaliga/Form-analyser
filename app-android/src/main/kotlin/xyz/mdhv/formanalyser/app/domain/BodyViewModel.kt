@@ -52,8 +52,8 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
     val planExercises: StateFlow<Map<String, List<PhysioExerciseEntity>>> = _planExercises
 
     /** The newest session of each plan, so one saved by mistake can be taken back. */
-    private val _lastPhysio = MutableStateFlow<Map<String, PhysioSessionEntity>>(emptyMap())
-    val lastPhysio: StateFlow<Map<String, PhysioSessionEntity>> = _lastPhysio
+    private val _physioSessions = MutableStateFlow<Map<String, List<PhysioSessionEntity>>>(emptyMap())
+    val physioSessions: StateFlow<Map<String, List<PhysioSessionEntity>>> = _physioSessions
 
     private val _physioChecks = MutableStateFlow<Map<String, PhysioCheck.Result>>(emptyMap())
     /** Pain before and since each plan, by plan. */
@@ -99,7 +99,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                 _plans.value = plans
                 _planExercises.value = plans.associate { it.id to repo.body.exercisesFor(it.id) }
                 val physio = plans.associate { it.id to repo.body.physioSessionsFor(it.id) }
-                _lastPhysio.value = physio.mapNotNull { (id, sessions) -> sessions.firstOrNull()?.let { id to it } }.toMap()
+                _physioSessions.value = physio
                 val allPain = if (plans.isEmpty()) emptyList() else
                     repo.body.painSince(athlete.id, 0L).map { PainDay(dayOf(it.ts), it.regionId, it.intensity) }
                 _physioChecks.value = plans.associate { p ->

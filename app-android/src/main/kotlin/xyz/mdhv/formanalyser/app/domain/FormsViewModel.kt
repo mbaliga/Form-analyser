@@ -144,7 +144,7 @@ class FormsViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 FormKind.MEDICAL -> who + emergency + listOf(
                     line(DetailField.BLOOD), line(DetailField.ALLERGIES), line(DetailField.CONDITIONS), line(DetailField.MEDICINES),
-                    FormLine("Injuries now", injuries.joinToString("; ") { injury(it) }.ifEmpty { null }),
+                    FormLine(INJURIES, injuries.joinToString("; ") { injury(it) }.ifEmpty { null }),
                     line(DetailField.DOCTOR), line(DetailField.INSURANCE),
                 )
             }
@@ -154,8 +154,17 @@ class FormsViewModel(app: Application) : AndroidViewModel(app) {
             JsonLists.decode(it.regionsJson).joinToString { r -> xyz.mdhv.formanalyser.app.ui.bodyRegionDisplayName(r).lowercase() }
                 .ifEmpty { "injury" } + ", ${it.status.lowercase()} since ${long(LocalDate.parse(it.onset))}"
 
-        /** The answers there are, a line each. */
-        internal fun text(lines: List<FormLine>): String =
-            lines.filter { it.value != null }.joinToString("\n") { "${it.label}: ${it.value}" }
+        const val INJURIES = "Injuries now"
+
+        /** Health questions without an answer. Whoever reads the form must not take silence for "none". */
+        internal fun unanswered(lines: List<FormLine>): List<String> {
+            val asked = listOf(DetailField.ALLERGIES, DetailField.CONDITIONS, DetailField.MEDICINES).map { it.label }
+            return lines.filter { it.value == null && it.label in asked }.map { it.label.lowercase() }
+        }
+
+        /** The answers there are, a line each, and the health questions left open. */
+        internal fun text(lines: List<FormLine>, open: List<String> = emptyList()): String =
+            (lines.filter { it.value != null }.map { "${it.label}: ${it.value}" } +
+                listOfNotNull(open.takeIf { it.isNotEmpty() }?.let { "Not answered: " + it.joinToString() })).joinToString("\n")
     }
 }

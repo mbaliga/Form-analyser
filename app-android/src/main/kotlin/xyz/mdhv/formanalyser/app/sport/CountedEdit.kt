@@ -31,6 +31,7 @@ import xyz.mdhv.crocodyl.muaythai.MuayThaiRoundFocus
 import xyz.mdhv.crocodyl.muaythai.Technique
 import xyz.mdhv.crocodyl.session.BoutRecord
 import xyz.mdhv.crocodyl.session.ClimbRecord
+import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.crocodyl.session.RoundRecord
 import xyz.mdhv.crocodyl.session.SessionDocument
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
@@ -50,11 +51,24 @@ internal val SessionDocument.counted get() = Counted(bouts, rounds, climbs)
 /** Rounds taken out were never meant, so they are not missing from the plan either. */
 private fun planned(before: Int, had: Int, has: Int) = if (has == 0) 0 else (before - (had - has)).coerceAtLeast(has)
 
+/** A film carries its climb's name and grade, so a corrected grade reaches it too. */
+private fun List<MovementReview>.renamed(before: List<ClimbRecord>, after: List<ClimbRecord>): List<MovementReview> {
+    val names = after.mapNotNull { it.filmLabel() }.toSet()
+    val new = before.mapNotNull { old ->
+        val was = old.filmLabel()?.takeIf { it !in names }
+        val now = after.firstOrNull { it.id == old.id }?.filmLabel()
+        if (was != null && now != null) was to now else null
+    }.toMap()
+    return if (new.isEmpty()) this else map { r -> new[r.label]?.let { r.copy(label = it) } ?: r }
+}
+
+private fun ClimbRecord.filmLabel() = filmLabel(name, grade)
+
 internal fun LiveSession.with(c: Counted) =
-    copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
+    copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, reviews = reviews.renamed(climbs, c.climbs), plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
 
 internal fun SessionDocument.with(c: Counted) =
-    copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
+    copy(bouts = c.bouts, rounds = c.rounds, climbs = c.climbs, reviews = reviews.renamed(climbs, c.climbs), plannedRounds = if (plannedRounds == 0) 0 else planned(plannedRounds, rounds.size, c.rounds.size))
 
 /** Touches that a lowered score no longer has room for were taps by mistake, and the last ones go first. */
 private fun List<TouchRecord>.upTo(mine: Int, theirs: Int): List<TouchRecord> {

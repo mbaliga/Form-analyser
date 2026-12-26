@@ -205,7 +205,7 @@ maker runs no server and receives none of these requests.
   <!-- C44: core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ExportTier.kt:13-22; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:96-125 -->
 - **Forms.** In Settings → Forms you can copy your saved answers or send them with another app. They
   go only where you paste or send them. The coach never gets them.
-  <!-- C80: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/FormsScreen.kt:100-154 -->
+  <!-- C80: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/FormsScreen.kt:100-157 -->
 - Before you export, the screen lists what will leave the device and what stays.
   <!-- C45: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:127-152 -->
 - Your sport sessions are part of an export, including your notes, the names of your climbs and any

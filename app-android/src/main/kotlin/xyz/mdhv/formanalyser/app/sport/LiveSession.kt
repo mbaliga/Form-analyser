@@ -112,4 +112,6 @@ internal fun LiveClimb.close(result: String, ascent: String?): ClimbRecord =
     )
 
 /** Names the climb in a film of it, so only films of the same climb are compared. */
-internal fun LiveClimb.filmLabel(): String? = name.trim().ifBlank { null }?.let { "$it / $grade" }
+internal fun LiveClimb.filmLabel(): String? = filmLabel(name, grade)
+
+internal fun filmLabel(name: String?, grade: String): String? = name?.trim()?.ifBlank { null }?.let { "$it / $grade" }

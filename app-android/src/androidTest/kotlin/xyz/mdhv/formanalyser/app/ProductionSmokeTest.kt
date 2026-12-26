@@ -602,7 +602,7 @@ class ProductionSmokeTest {
                     instrumentation,
                     "Understand what changes performance. No projections, no causal shortcuts.",
                 )
-                assertTextEventually(instrumentation, "Finish a scored round to see it here.")
+                scrollScreenUntilText(instrumentation, "Finish a scored round to see it here.", forward = true)
 
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Context")

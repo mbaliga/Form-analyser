@@ -41,13 +41,13 @@ import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 
 /** Chooses a day up to today. */
 @Composable
-internal fun PastDay(day: LocalDate, onDay: (LocalDate) -> Unit) {
+internal fun PastDay(day: LocalDate, first: LocalDate? = null, onDay: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     TextButton(onClick = { choosing = true }) {
         Text((if (day == today) "Today" else day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))) + "  >")
     }
-    if (choosing) DayDialog(day, last = today, onClose = { choosing = false }, onDay = onDay)
+    if (choosing) DayDialog(day, last = today, first = first, onClose = { choosing = false }, onDay = onDay)
 }
 
 /** Each tap adds a drink, so there is nothing to save. */
@@ -147,4 +147,5 @@ internal fun ExerciseForm(vm: WellnessViewModel, onDone: () -> Unit) {
             onDone()
         }
     }
+    if (effort == null) Text("Choose how hard it was to save it.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
 }

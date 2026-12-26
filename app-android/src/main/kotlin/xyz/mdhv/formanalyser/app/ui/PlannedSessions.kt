@@ -171,6 +171,7 @@ internal fun PlanForm(
         saving = true
         onSave(PlanDraft(competition, sport, title, LocalDate.parse(day), place, note, weeks))
     }
+    if (competition && title.isBlank()) Text("Name the competition to save it.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = leave) { Text("Cancel") }
         if (old != null) DeletePlan(old, onDelete)

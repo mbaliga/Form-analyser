@@ -44,7 +44,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     val injuries by vm.injuries.collectAsState()
     val plans by vm.plans.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
-    val lastPhysio by vm.lastPhysio.collectAsState()
+    val physioSessions by vm.physioSessions.collectAsState()
     val physioChecks by vm.physioChecks.collectAsState()
     var face by rememberSaveable { mutableStateOf(BodyFace.BACK) }
     var view by rememberSaveable { mutableStateOf("Context") }
@@ -244,16 +244,18 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     logPhysioPlan?.let { id ->
         val exercises = planExercises[id].orEmpty()
         var done by rememberSaveable(id) { mutableStateOf(listOf<String>()) }
-        val places = plans.firstOrNull { it.id == id }?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
+        val plan = plans.firstOrNull { it.id == id }
+        val places = plan?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
         // Null follows the calendar, so a question left open past midnight means the new day.
         var physioDay by rememberSaveable(id) { mutableStateOf<String?>(null) }
+        var showLogged by rememberSaveable(id) { mutableStateOf(false) }
         var painNow by rememberSaveable(id) { mutableStateOf(mapOf<String, Int>()) }
         AlertDialog(
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    PastDay(physioDay?.let(LocalDate::parse) ?: LocalDate.now()) { picked ->
+                    PastDay(physioDay?.let(LocalDate::parse) ?: LocalDate.now(), first = plan?.let { LocalDate.parse(it.beganDate ?: it.startDate) }) { picked ->
                         physioDay = picked.takeIf { it != LocalDate.now() }?.toString()
                     }
                     Text(
@@ -274,13 +276,15 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             painNow = if (painNow[place] == it) painNow - place else painNow + (place to it)
                         }
                     }
-                    lastPhysio[id]?.let { last ->
-                        val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(last.ts))
+                    val logged = physioSessions[id].orEmpty()
+                    if (logged.isNotEmpty() && !showLogged) TextButton(onClick = { showLogged = true }) { Text("Sessions you logged  >") }
+                    if (showLogged) logged.forEach { session ->
+                        val on = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(session.ts))
                         DeleteWithQuestion(
-                            "the session of $day",
+                            "the session of $on",
                             "It can't be brought back. Pain you rated with it stays in History, where you can delete it too.",
-                            "Remove the one from $day",
-                        ) { vm.deletePhysioSession(last.id) }
+                            "Remove the one from $on",
+                        ) { vm.deletePhysioSession(session.id) }
                     }
                 }
             },

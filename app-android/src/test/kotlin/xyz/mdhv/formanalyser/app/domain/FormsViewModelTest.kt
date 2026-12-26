@@ -46,6 +46,9 @@ class FormsViewModelTest {
         val lines = FormsViewModel.lines(state(mapOf("allergies" to "Peanuts")), FormKind.MEDICAL, null)
         assertNull(lines.of("Full name"))
         assertEquals("Allergies: Peanuts", FormsViewModel.text(lines))
+        val open = FormsViewModel.unanswered(lines)
+        assertEquals(2, open.size)
+        assertEquals("Allergies: Peanuts\nNot answered: " + open.joinToString(), FormsViewModel.text(lines, open))
         assertEquals("Ada", FormsViewModel.lines(state(name = "Ada"), FormKind.MEDICAL, null).of("Full name"))
     }
 

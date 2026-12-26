@@ -241,7 +241,7 @@ fun ProgressScreen(vm: ProgressViewModel, onClips: () -> Unit, onBody: () -> Uni
         PlanDialog(
             existing,
             onDismiss = close,
-            onEnd = existing?.let { plan -> { close(); vm.endPlan(plan.id) } },
+            onDelete = existing?.let { plan -> { close(); vm.deletePlan(plan.id) } },
             onSave = { t, p, f, w, r ->
                 close()
                 vm.savePlan(existing, t, p, f, w, r)
@@ -504,7 +504,7 @@ private fun GoalDialog(
 private fun PlanDialog(
     existing: TrainingPlanEntity?,
     onDismiss: () -> Unit,
-    onEnd: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     onSave: (String, String, String, Int?, String?) -> Unit,
 ) {
     var t by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
@@ -533,7 +533,7 @@ private fun PlanDialog(
         },
         dismissButton = {
             Row {
-                onEnd?.let { TextButton(onClick = it) { Text("End plan", color = Hyle.Danger) } }
+                onDelete?.let { DeleteWithQuestion("this plan", "Your training stays.", onDelete = it) }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },

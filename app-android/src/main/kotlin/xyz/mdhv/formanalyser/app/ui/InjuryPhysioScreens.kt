@@ -508,7 +508,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
         HyleDayChips(schedule) { d ->
             scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
-        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now. Sessions count from when you added the plan.")
+        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now. Planned sessions count from when you added the plan.")
         TextButton(onClick = { choosingStart = true }) {
             Text(LocalDate.parse(started).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) + "  >")
         }

@@ -104,7 +104,7 @@ private fun Sheet(state: FormsViewModel.State, kind: FormKind, competition: Plan
     val lines = FormsViewModel.lines(state, kind, competition)
     var left by rememberSaveable(kind) { mutableStateOf(listOf<String>()) }
     val known = lines.filter { it.value != null }
-    val missing = lines.filter { it.value == null }
+    val missing = lines.filter { it.value == null && it.label != FormsViewModel.INJURIES }
     if (known.isEmpty()) {
         Text("Nothing is saved for this yet.", color = Hyle.OnSurfaceDim)
         MainButton("Add your details", Modifier.fillMaxWidth(), onClick = onDetails)
@@ -133,7 +133,10 @@ private fun Sheet(state: FormsViewModel.State, kind: FormKind, competition: Plan
         Text("Not saved: " + missing.joinToString { it.label.lowercase() }, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = onDetails) { Text("Add them  >") }
     }
-    val text = FormsViewModel.text(known.filter { it.label !in left })
+    if (lines.any { it.label == FormsViewModel.INJURIES && it.value == null })
+        Text("No injury is logged in Crocodyl.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
+    val ticked = known.filter { it.label !in left }
+    val text = if (ticked.isEmpty()) "" else FormsViewModel.text(ticked, FormsViewModel.unanswered(lines))
     MainButton("Copy all", Modifier.fillMaxWidth(), enabled = text.isNotEmpty()) { copy(context, text) }
     QuietButton("Send", Modifier.fillMaxWidth(), enabled = text.isNotEmpty()) {
         context.startActivity(
