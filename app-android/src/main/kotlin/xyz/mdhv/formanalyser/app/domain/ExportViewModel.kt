@@ -141,10 +141,11 @@ class ExportViewModel @JvmOverloads constructor(
 
     /** What the athlete may add to an export beyond their training, a group at a time. */
     enum class HealthGroup(val tables: Set<String>) {
-        CHECKINS(setOf("checkin", "soreness")),
+        CHECKINS(setOf("checkin", "soreness", "water_log")),
         BODY(setOf("injury", "pain_log", "physio_plan", "physio_exercise", "physio_session")),
         MEDICATION(setOf("medication_entry")),
         DOCUMENTS(setOf("document")),
+        DETAILS(setOf("athlete_detail")),
     }
 
     fun load() {

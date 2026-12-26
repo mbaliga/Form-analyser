@@ -42,9 +42,12 @@ object PrivacyRegistry {
         put("session_context", PrivacyClass.SHAREABLE)
         put("session_default", PrivacyClass.SHAREABLE)
         put("sport_session", PrivacyClass.SHAREABLE)
+        put("planned_session", PrivacyClass.SHAREABLE)
+        put("exercise_log", PrivacyClass.SHAREABLE)
         // Phase 2 — wellness + life layer
         put("checkin", PrivacyClass.HEALTH)
         put("soreness", PrivacyClass.HEALTH)
+        put("water_log", PrivacyClass.HEALTH)
         put("rest_day", PrivacyClass.SHAREABLE)
         put("hiatus", PrivacyClass.SHAREABLE)
         put("event", PrivacyClass.SHAREABLE)
@@ -59,6 +62,8 @@ object PrivacyRegistry {
         put("physio_exercise", PrivacyClass.HEALTH)
         put("physio_session", PrivacyClass.HEALTH)
         put("document", PrivacyClass.MEDICAL)
+        // Birth date, licence, emergency contact and the like, saved for filling in forms.
+        put("athlete_detail", PrivacyClass.MEDICAL)
     }
 
     fun classOf(table: String) = byTable[table]

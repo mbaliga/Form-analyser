@@ -102,7 +102,7 @@ fun ExportScreen(vm: ExportViewModel) {
             vm.setTier(it)
         }
         Text(
-            if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, goals, plans and your bow, with the notes on them. Your check-ins, injuries, physio and medication stay here."
+            if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, exercise, goals, plans and your bow, with the notes on them. Your check-ins, injuries, physio and medication stay here."
             else "Your training, plus what you switch on below. For a new phone, switch on everything. Mood, life events, cycle and videos stay on this one.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,
@@ -363,10 +363,11 @@ private fun ProvenanceRow(
 
 private fun groupTitle(group: HealthGroup): String =
     when (group) {
-        HealthGroup.CHECKINS -> "Check-ins"
+        HealthGroup.CHECKINS -> "Check-ins and water"
         HealthGroup.BODY -> "Injuries, pain and physio"
         HealthGroup.MEDICATION -> "Medication"
         HealthGroup.DOCUMENTS -> "Documents"
+        HealthGroup.DETAILS -> "Details for forms"
     }
 
 private fun groupDetail(group: HealthGroup): String =
@@ -375,6 +376,7 @@ private fun groupDetail(group: HealthGroup): String =
         HealthGroup.BODY -> "With your notes"
         HealthGroup.MEDICATION -> "Names, doses and days"
         HealthGroup.DOCUMENTS -> "The photos and PDFs themselves. Anyone with the file can open them"
+        HealthGroup.DETAILS -> "Birth date, licence, contacts and anything else you saved for forms"
     }
 
 private fun reasonText(reason: WithheldReason): String =

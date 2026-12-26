@@ -61,6 +61,9 @@ jobs:
         run: |
           ./gradlew :app-android:testDebugUnitTest :app-android:testReleaseUnitTest -PwithAndroid --no-daemon --console=plain 2>&1 | tee android-unit-tests.log
           exit "${PIPESTATUS[0]}"
+      # Room writes the schema while it compiles. A changed one that was not committed shows up here.
+      - name: Check that the committed database schema is the one that was built
+        run: git add -N app-android/schemas && git diff --exit-code -- app-android/schemas
       - name: Annotate Android unit test failure
         if: failure()
         run: |

@@ -18,6 +18,7 @@ import xyz.mdhv.formanalyser.wellness.Readiness
 import xyz.mdhv.formanalyser.wellness.ReadinessInput
 import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.SessionLoad
+import xyz.mdhv.formanalyser.wellness.SportDay
 import xyz.mdhv.formanalyser.wellness.StreakEngine
 import xyz.mdhv.formanalyser.wellness.StreakState
 import xyz.mdhv.formanalyser.wellness.WellnessConstants
@@ -112,10 +113,14 @@ class WellnessAssembler(private val repo: Repository) {
 
     /** Every day with training of any kind on it: filmed, timed or scored. */
     suspend fun trainingDays(athleteId: String): Set<LocalDate> =
-        (repo.trainedSessions(athleteId).map { it.startedAtEpochMs } +
-                repo.allSportSessions(athleteId).map { it.startedAtEpochMs } +
-                repo.scoredRounds(athleteId).map { it.atMs })
-            .mapTo(HashSet(), ::epochToDate)
+        sportDays(athleteId).mapTo(HashSet()) { it.date }
+
+    /** The same days, with the sport trained on each. */
+    suspend fun sportDays(athleteId: String): Set<SportDay> =
+        ((repo.trainedSessions(athleteId).map { it.startedAtEpochMs } + repo.scoredRounds(athleteId).map { it.atMs })
+            .map { SportDay(epochToDate(it), Sport.ARCHERY.id) } +
+                repo.allSportSessions(athleteId).map { SportDay(epochToDate(it.startedAtEpochMs), it.sportId) })
+            .toSet()
 
     /** One point for each archery session, filmed or scored, counted the way Progress counts them. */
     suspend fun arrowVolume(athleteId: String): List<TrainingVolume.Point> = TrainingVolume.points(

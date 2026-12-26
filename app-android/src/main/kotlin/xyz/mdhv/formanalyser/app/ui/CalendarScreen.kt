@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,21 +35,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.domain.CalendarViewModel
+import xyz.mdhv.formanalyser.app.domain.PlanViewModel
 import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.wellness.LoadRatio
 import xyz.mdhv.formanalyser.wellness.WellnessConstants
 
+private const val NEW = "new"
+
 /** Calendar tab (Phase 2 §E): month grid + streak strip, with a Load view toggle. */
 @Composable
-fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
-    LaunchedEffect(Unit) { vm.load() }
+fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onLog: () -> Unit) {
+    LaunchedEffect(Unit) {
+        vm.load()
+        planVm.load()
+    }
+    val plans by planVm.plans.collectAsState()
+    // The id of the plan being changed, NEW for a new one, or null.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val month by vm.month.collectAsState()
     val marks by vm.marks.collectAsState()
     val streak by vm.streak.collectAsState()
@@ -56,6 +69,27 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
     val acwr by vm.acwr.collectAsState()
     val srpeAcwr by vm.srpeAcwr.collectAsState()
     var view by rememberSaveable { mutableStateOf("Calendar") }
+
+    val known = plans
+    if (editing != null && known != null) {
+        val old = known.all.firstOrNull { it.id == editing }
+        fun close() { editing = null }
+        BackHandler(onBack = ::close)
+        Column(
+            Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PlanForm(
+                old,
+                firstDay = maxOf(picked?.let(LocalDate::parse) ?: known.today, known.today),
+                sports = known.sports.ifEmpty { Sport.entries },
+                onSave = { draft -> planVm.save(draft, old, ::close) },
+                onDelete = { laterToo -> old?.let { planVm.delete(it, laterToo, ::close) } },
+                onClose = ::close,
+            )
+        }
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -93,22 +127,24 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
             TextButton(onClick = { vm.setMonth(month.minusMonths(1)) }) { Text("← prev") }
             TextButton(onClick = { vm.setMonth(month.plusMonths(1)) }) { Text("next →") }
             TextButton(onClick = onLog) { Text("+ Log") }
+            TextButton(onClick = { editing = NEW }, enabled = known != null) { Text("+ Plan") }
         }
 
         if (view == "Calendar") {
-            var picked by rememberSaveable(month.toString()) { mutableStateOf<String?>(null) }
-            MonthGrid(monthDays(month.atDay(1)), marks) { picked = it.toString() }
-            picked?.let(LocalDate::parse)?.let { day ->
+            MonthGrid(monthDays(month.atDay(1)), marks, known) { picked = it.toString() }
+            picked?.let(LocalDate::parse)?.takeIf { YearMonth.from(it) == month }?.let { day ->
                 Text(
                     day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) + "  /  " + dayText(marks[day]),
                     color = Hyle.OnBackground,
                 )
+                known?.on(day)?.forEach { plan -> PlanRow(plan, known.today) { editing = it.id } }
             }
             Text(
-                "● session   ◦ rest   · check-in   ✦ event   ░ hiatus",
+                "● session   ◇ planned   ◆ competition   ◦ rest   · check-in   ✦ event   ░ hiatus",
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.labelMedium,
             )
+            known?.let { ComingUp(it) { plan -> editing = plan.id } }
         } else {
             LoadView(
                 loads,
@@ -188,6 +224,7 @@ private fun monthDays(first: LocalDate): List<LocalDate?> {
 private fun MonthGrid(
     days: List<LocalDate?>,
     marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.DayMarks>,
+    plans: PlanViewModel.Plans?,
     onDay: (LocalDate) -> Unit,
 ) {
     val today = LocalDate.now()
@@ -205,13 +242,16 @@ private fun MonthGrid(
         days.chunked(7).forEach { week ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 week.forEach { d ->
+                    val planned = d?.let { plans?.on(it) }.orEmpty()
                     Box(
                         Modifier.weight(1f)
                             .height(52.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .then(
                                 if (d == null) Modifier
-                                else Modifier.clickable { onDay(d) }.semantics { contentDescription = "$d, ${dayText(marks[d])}" }
+                                else Modifier.clickable { onDay(d) }.semantics { contentDescription =
+                                        (listOf("$d", dayText(marks[d])) + planned.map { "planned: ${it.title}" }).joinToString(", ")
+                                }
                             )
                             .background(
                                 when {
@@ -235,6 +275,9 @@ private fun MonthGrid(
                                 Text(
                                     buildString {
                                         if (m?.session == true) append("●")
+                                        if (planned.any { it.isCompetition }) append("◆")
+                                        // A practice that was done shows as done.
+                                        else if (plans?.open(d) == true) append("◇")
                                         if (m?.rest == true) append("◦")
                                         if (m?.checkin == true) append("·")
                                         if (m?.event == true) append("✦")

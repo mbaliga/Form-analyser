@@ -55,8 +55,12 @@ class DatabaseRecoveryRequired(
             ObserverScoreEventEntity::class,
             SportSessionEntity::class,
             CaptureMediaEntity::class,
+            PlannedSessionEntity::class,
+            WaterLogEntity::class,
+            ExerciseLogEntity::class,
+            AthleteDetailEntity::class,
         ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -79,6 +83,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun athleteFeatureDao(): AthleteFeatureDao
 
     abstract fun sportSessionDao(): SportSessionDao
+
+    abstract fun athleteLogDao(): AthleteLogDao
 
     companion object {
         private const val DB_NAME = "form-analyser.db"
@@ -160,6 +166,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_10_11,
                     MIGRATION_11_12,
+                    MIGRATION_12_13,
                 )
                 // No fallbackToDestructiveMigration: a missing migration path should surface as a
                 // thrown exception into the catch below (and get backed up + recorded), not vanish
@@ -612,6 +619,32 @@ abstract class AppDatabase : RoomDatabase() {
             object : Migration(11, 12) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE `document` ADD COLUMN `deletedAt` INTEGER")
+                }
+            }
+
+        /** V12 -> V13: planned sessions and competitions, water, exercise, and saved answers for forms. New tables only. */
+        val MIGRATION_12_13 =
+            object : Migration(12, 13) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `planned_session` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `kind` TEXT NOT NULL, `sportId` TEXT NOT NULL, `date` TEXT NOT NULL, `title` TEXT NOT NULL, `place` TEXT, `note` TEXT, `seriesId` TEXT, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_session_athleteId` ON `planned_session` (`athleteId`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_planned_session_date` ON `planned_session` (`date`)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `water_log` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `ts` INTEGER NOT NULL, `ml` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_water_log_athleteId` ON `water_log` (`athleteId`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_water_log_ts` ON `water_log` (`ts`)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `exercise_log` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `ts` INTEGER NOT NULL, `kind` TEXT NOT NULL, `minutes` INTEGER NOT NULL, `effort` INTEGER NOT NULL, `note` TEXT, PRIMARY KEY(`id`))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_log_athleteId` ON `exercise_log` (`athleteId`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_log_ts` ON `exercise_log` (`ts`)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `athlete_detail` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `field` TEXT NOT NULL, `value` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_athlete_detail_athleteId` ON `athlete_detail` (`athleteId`)")
                 }
             }
     }

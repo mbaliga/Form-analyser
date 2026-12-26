@@ -356,6 +356,7 @@ private fun MainShell() {
     val settingsVm: SettingsViewModel = viewModel()
     val wellnessVm: WellnessViewModel = viewModel()
     val calendarVm: CalendarViewModel = viewModel()
+    val planVm: PlanViewModel = viewModel()
     val bodyVm: BodyViewModel = viewModel()
     val sports by prefs.sports.collectAsState(initial = null)
     val cycle by prefs.cycleEnabled.collectAsState(initial = false)
@@ -423,6 +424,7 @@ private fun MainShell() {
                     openReview,
                     openCard,
                     { nav.navigate(Routes.PRACTICE) },
+                    { navigateTab(nav, Routes.CALENDAR) },
                     { nav.navigate(Routes.S_RIGS) },
                     { nav.navigate(Routes.LOG) },
                     { nav.navigate(Routes.COACH) },
@@ -478,7 +480,7 @@ private fun MainShell() {
                     { id -> nav.navigate("${Routes.PLAN_EDIT}/${id?:"new"}") },
                 )
             }
-            composable(Routes.CALENDAR) { CalendarScreen(calendarVm) { nav.navigate(Routes.LOG) } }
+            composable(Routes.CALENDAR) { CalendarScreen(calendarVm, planVm) { nav.navigate(Routes.LOG) } }
             composable(Routes.LOG) { LogScreen(wellnessVm, cycle) { nav.popBackStack() } }
             composable("${Routes.INJURY_EDIT}/{injuryId}") { e ->
                 val id = e.arguments?.getString("injuryId")

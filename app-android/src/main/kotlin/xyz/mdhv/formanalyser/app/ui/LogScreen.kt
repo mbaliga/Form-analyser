@@ -484,7 +484,7 @@ private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
     OutlinedTextField(
         title,
         { title = it.take(80) },
-        label = { Text("What is it? A competition, a trip, a new string") },
+        label = { Text("What is it? A trip, a new string") },
         modifier = Modifier.fillMaxWidth(),
     )
     TextButton(onClick = { choosing = true }) {
