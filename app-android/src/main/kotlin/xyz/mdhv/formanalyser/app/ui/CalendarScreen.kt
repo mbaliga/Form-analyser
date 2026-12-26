@@ -143,7 +143,8 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String
             TextButton(onClick = { vm.setMonth(month.minusMonths(1)) }) { Text("← prev") }
             TextButton(onClick = { vm.setMonth(month.plusMonths(1)) }) { Text("next →") }
             TextButton(onClick = onLog) { Text("+ Log") }
-            TextButton(onClick = { editing = NEW }, enabled = known != null) { Text("+ Plan") }
+            // A tap before the plans are read still counts: the form opens as soon as they are.
+            TextButton(onClick = { editing = NEW }) { Text("+ Plan") }
         }
 
         if (view == "Calendar") {
