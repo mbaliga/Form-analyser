@@ -36,7 +36,7 @@ import xyz.mdhv.formanalyser.scoring.RoundPack
 import xyz.mdhv.formanalyser.scoring.ScoringKind
 
 @Composable
-fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
+fun ProgressScreen(vm: ProgressViewModel, onClips: () -> Unit, onBody: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     val s by vm.state.collectAsState()
     val context = LocalContext.current
@@ -77,6 +77,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 onClick = { context.startActivity(SportSessionActivity.intent(context, p.sport)) },
             )
         }
+        item { HyleListRow("Then and now", subtitle = "Two of your videos beside each other  >", onClick = onClips) }
         s.scoreSeries?.let { series ->
             item {
                 val totals = series.points.map { it.total }

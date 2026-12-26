@@ -77,6 +77,7 @@ private object Routes {
     const val SCORE_CARD = "score_card"
     const val PRACTICE = "practice"
     const val PROGRESS = "progress"
+    const val CLIPS = "clips"
     const val BODY = "body"
     const val CALENDAR = "calendar"
     const val LOG = "log"
@@ -471,7 +472,11 @@ private fun MainShell() {
             }
             composable(Routes.PROGRESS) {
                 val vm: ProgressViewModel = viewModel()
-                ProgressScreen(vm) { nav.navigate(Routes.BODY) }
+                ProgressScreen(vm, { nav.navigate(Routes.CLIPS) }) { nav.navigate(Routes.BODY) }
+            }
+            composable(Routes.CLIPS) {
+                val vm: ClipsViewModel = viewModel()
+                ClipsScreen(vm) { nav.navigate(Routes.S_CAPTURE) }
             }
             composable(Routes.BODY) {
                 BodyScreen(
@@ -685,6 +690,7 @@ private fun detailTitle(r: String?): String =
         Routes.REVIEW -> "Review"
         Routes.SCORE, Routes.SCORE_CARD -> "Score"
         Routes.PRACTICE -> "Practice"
+        Routes.CLIPS -> "Then and now"
         Routes.LOG -> "Log"
         Routes.COACH -> "Coach"
         Routes.SETTINGS -> "Settings"

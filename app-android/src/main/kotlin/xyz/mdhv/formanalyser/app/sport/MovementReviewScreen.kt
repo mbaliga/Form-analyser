@@ -37,17 +37,24 @@ import xyz.mdhv.crocodyl.movement.MovementKind
 import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.capture.PoseCamera
 import xyz.mdhv.formanalyser.app.capture.cameraPermissionRequiresSettings
+import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 
 /** Films one stretch, shows what was measured, and lets it be added to the session. */
 @Composable
 internal fun MovementReviewScreen(
     kind: MovementKind,
+    sessionId: String,
     before: MovementReview?,
     onKeep: (MovementReview) -> Unit,
     onClose: () -> Unit,
 ) {
     val vm: MovementReviewViewModel = viewModel()
+    val context = LocalContext.current
+    // Null until the setting has been read: the camera is not set up before that.
+    val keepVideo by remember { AppPrefs(context).keepRawVideo }.collectAsState(null as Boolean?)
+    val videoSaved by vm.videoSaved.collectAsState()
+    val keeping by vm.keeping.collectAsState()
     val state by vm.state.collectAsState()
     val close = {
         vm.reset()
@@ -58,18 +65,32 @@ internal fun MovementReviewScreen(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Film  /  ${MovementText.title(kind)}", color = Hyle.OnBackground, style = MaterialTheme.typography.titleLarge)
         when (val s = state) {
-            is FilmState.Done -> Result(kind, s, before, onAgain = vm::reset, onKeep = {
-                onKeep(it)
-                close()
-            }, onClose = close)
-            else -> CameraGate(close) { Filming(vm, kind, s, close) }
+            is FilmState.Done -> Result(
+                kind, s, before,
+                video = when {
+                    keepVideo != true -> null
+                    videoSaved == true -> "The video is kept too. Only this phone has it."
+                    videoSaved == false -> "The video could not be saved. The numbers can still be added."
+                    else -> "Saving the video"
+                },
+                busy = keeping,
+                onAgain = vm::reset,
+                onKeep = { review ->
+                    vm.keep(sessionId, review) {
+                        onKeep(it)
+                        close()
+                    }
+                },
+                onClose = close,
+            )
+            else -> keepVideo?.let { keep -> CameraGate(keep, close) { Filming(vm, kind, s, keep, close) } }
         }
     }
 }
 
 /** Shows [content] once the camera may be used, and otherwise the one step that gets there. */
 @Composable
-private fun CameraGate(onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun CameraGate(keepVideo: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val activity = context as? Activity
     val hasCamera = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
@@ -99,7 +120,11 @@ private fun CameraGate(onClose: () -> Unit, content: @Composable () -> Unit) {
             }
         }
         else -> {
-            Text("Crocodyl needs the camera to see how you move. No video is saved.", color = Hyle.OnSurfaceDim)
+            Text(
+                "Crocodyl needs the camera to see how you move. " +
+                    if (keepVideo) "The video stays on this phone." else "No video is saved.",
+                color = Hyle.OnSurfaceDim,
+            )
             MainButton("Allow the camera", Modifier.fillMaxWidth()) { ask.launch(Manifest.permission.CAMERA) }
         }
     }
@@ -107,7 +132,7 @@ private fun CameraGate(onClose: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: FilmState, onClose: () -> Unit) {
+private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: FilmState, keepVideo: Boolean, onClose: () -> Unit) {
     val frame by vm.recorder.liveFrame.collectAsState()
     val bell = rememberBell()
     val filming = state is FilmState.Filming
@@ -121,18 +146,26 @@ private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: Film
     if (state == FilmState.Idle) {
         Label(MovementText.setUp(kind), MovementText.limits(kind))
         Text(
-            "Nothing you film is saved, only the numbers. If anyone else is in the picture, ask them first. " +
+            (if (keepVideo) "The video is kept on this phone, because Keep raw video is on in Settings, Capture. "
+                else "Nothing you film is saved, only the numbers. To compare films later, turn on Keep raw video in Settings, Capture. ") +
+                "If anyone else is in the picture, ask them first. " +
                 "For someone under 18, ask a parent or guardian too.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    PoseCamera(vm.recorder, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(24.dp)))
+    PoseCamera(
+        vm.recorder,
+        Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(24.dp)),
+        keepVideo,
+        takeId = (state as? FilmState.Filming)?.takeId,
+        onClip = vm::clipDone,
+    )
     val inView = frame?.let(kind::sees) == true
     when (state) {
         FilmState.Idle -> {
             Text(if (inView) "You are fully in view" else "Step back until your whole body is in view", color = Hyle.OnSurfaceDim)
-            MainButton("Start in ${MovementReviewViewModel.LEAD_IN_S} seconds", Modifier.fillMaxWidth()) { vm.start(kind) }
+            MainButton("Start in ${MovementReviewViewModel.LEAD_IN_S} seconds", Modifier.fillMaxWidth()) { vm.start(kind, keepVideo) }
             QuietButton("Back", onClick = onClose)
         }
         is FilmState.GetReady -> Row {
@@ -157,6 +190,8 @@ private fun Result(
     kind: MovementKind,
     state: FilmState.Done,
     before: MovementReview?,
+    video: String?,
+    busy: Boolean,
     onAgain: () -> Unit,
     onKeep: (MovementReview) -> Unit,
     onClose: () -> Unit,
@@ -179,10 +214,11 @@ private fun Result(
         MovementText.limits(kind) + " Numbers from different camera positions do not compare well.",
     )
     ReviewLines(review, before)
-    MainButton("Add to session", Modifier.fillMaxWidth()) { onKeep(review) }
+    video?.let { Text(it, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium) }
+    MainButton("Add to session", Modifier.fillMaxWidth(), enabled = !busy) { onKeep(review) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        QuietButton("Film again", onClick = onAgain)
-        QuietButton("Discard", onClick = onClose)
+        QuietButton("Film again", enabled = !busy, onClick = onAgain)
+        QuietButton("Discard", enabled = !busy, onClick = onClose)
     }
 }
 

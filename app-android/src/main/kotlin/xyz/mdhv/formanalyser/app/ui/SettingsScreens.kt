@@ -422,7 +422,8 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
             Switch(checked = keep, onCheckedChange = { vm.setKeepRawVideo(it) })
         }
         Text(
-            "Off by default. Pose analysis runs on-device. Turning this off stops new recordings; existing clips follow the retention choice below.",
+            "Off by default. When it is on, every film you take in any sport is kept on this phone, and you can set two beside each other in Progress. " +
+                "Turning it off stops new recordings. Kept videos follow the choice below.",
             color = Hyle.OnSurfaceDim,
         )
         HyleSectionHeader("Raw video retention")

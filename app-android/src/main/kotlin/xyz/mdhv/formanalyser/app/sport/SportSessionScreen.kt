@@ -104,6 +104,7 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
                             (kind != MovementKind.CLIMB || (label != null && label.equals(r.label, ignoreCase = true)))
                         MovementReviewScreen(
                             kind,
+                            live.id,
                             before = live.reviews.lastOrNull(::comparable)
                                 ?: state.history.firstNotNullOfOrNull { p -> p.document.reviews.lastOrNull(::comparable) },
                             onKeep = { vm.addReview(it.copy(label = label)) },

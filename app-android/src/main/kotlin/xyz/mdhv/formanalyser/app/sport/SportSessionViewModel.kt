@@ -34,6 +34,7 @@ import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.crocodyl.session.Stopwatch
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 
 /** [readable] is false when the saved details could not be read, so changing them would lose them. */
@@ -144,7 +145,14 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(clock = it.clock.copy(watch = Stopwatch(minutes * 60_000L)))
     }
 
-    fun discard() = stateHolder.update { it.copy(live = null, message = null) }
+    fun discard() {
+        val id = stateHolder.value.live?.id
+        stateHolder.update { it.copy(live = null, message = null) }
+        if (id != null) viewModelScope.launch(Dispatchers.IO) {
+            val repo = Repository(getApplication())
+            repo.captureMedia(id).forEach { repo.deleteCaptureMedia(it) }
+        }
+    }
 
     fun save(effort: Int?, note: String) {
         val live = stateHolder.value.live ?: return
