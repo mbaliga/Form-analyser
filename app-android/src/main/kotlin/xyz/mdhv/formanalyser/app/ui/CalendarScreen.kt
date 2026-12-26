@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -57,7 +60,8 @@ private const val NEW = "new"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String) -> Unit, onLog: () -> Unit) {
-    LaunchedEffect(Unit) {
+    // Sport sessions run in their own screen and a night can pass, so coming back reads it all again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.load()
         planVm.load()
     }
@@ -89,7 +93,7 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String
             Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PlanForm(
+            key(editing) { PlanForm(
                 old,
                 firstDay = maxOf(picked?.let(LocalDate::parse) ?: known.today, known.today),
                 sports = known.sports.ifEmpty { Sport.entries },
@@ -97,7 +101,7 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String
                 onDelete = { laterToo -> old?.let { planVm.delete(it, laterToo, ::close) } },
                 onClose = ::close,
                 onForm = { old?.let { onForm(it.id) } },
-            )
+            ) }
         }
         return
     }

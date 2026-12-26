@@ -592,6 +592,13 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             }
         }
 
+        if (existing != null) DeleteWithQuestion(
+            "this plan", "Its exercises and the sessions logged under it go for good. Pain you rated stays.", "Delete this plan",
+        ) {
+            vm.deletePlan(existing.id)
+            onDone()
+        }
+
         if (regions.isEmpty())
             Text(
                 "Pick at least one target region to save this plan.",

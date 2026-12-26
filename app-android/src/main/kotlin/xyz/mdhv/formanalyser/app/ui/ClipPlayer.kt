@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
  * One silent video that can be stopped on an exact picture. VideoView only finds the nearest key
  * picture, up to a second away, which is too far off to line two clips up.
  */
-class ClipPlayer(private val path: String) : TextureView.SurfaceTextureListener {
+class ClipPlayer(private val path: String, startMs: Int = 0) : TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
     private var ended = false
@@ -28,7 +28,7 @@ class ClipPlayer(private val path: String) : TextureView.SurfaceTextureListener 
     /** Width over height. */
     var shape by mutableFloatStateOf(9f / 16f)
         private set
-    var positionMs by mutableIntStateOf(0)
+    var positionMs by mutableIntStateOf(startMs)
         private set
     val isPlaying: Boolean get() = runCatching { player?.isPlaying == true }.getOrDefault(false)
 

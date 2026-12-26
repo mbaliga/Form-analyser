@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "83913d9d3e94fb3ff316acc08e5a9b0e",
+    "identityHash": "85802d974573ecae832c17d3fe37ad77",
     "entities": [
       {
         "tableName": "athletes",
@@ -2809,7 +2809,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '83913d9d3e94fb3ff316acc08e5a9b0e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '85802d974573ecae832c17d3fe37ad77')"
     ]
   }
 }

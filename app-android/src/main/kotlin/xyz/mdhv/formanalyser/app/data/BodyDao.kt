@@ -75,6 +75,10 @@ interface BodyDao {
     @Query("UPDATE physio_plan SET endDate = :endDate WHERE id = :id")
     suspend fun endPlan(id: String, endDate: String)
 
+    @Query("DELETE FROM physio_plan WHERE id = :id") suspend fun deletePlan(id: String)
+
+    @Query("DELETE FROM physio_session WHERE planId = :planId") suspend fun clearPhysioSessions(planId: String)
+
     @Query("DELETE FROM physio_exercise WHERE planId = :planId")
     suspend fun clearExercises(planId: String)
 

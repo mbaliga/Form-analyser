@@ -268,6 +268,18 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** For a plan made by mistake. Pain ratings are about the body, so they stay. */
+    fun deletePlan(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repo.body.clearPhysioSessions(id)
+                repo.body.clearExercises(id)
+                repo.body.deletePlan(id)
+            }
+            load()
+        }
+    }
+
     fun deletePhysioSession(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.body.deletePhysioSession(id) }

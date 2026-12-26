@@ -661,8 +661,12 @@ class ProductionSmokeTest {
                 clickTextEventually(instrumentation, "+ 330 ml")
                 assertTextEventually(instrumentation, "330 ml")
 
+                scrollScreenUntilText(instrumentation, "Back to types", forward = true)
+                clickTextEventually(instrumentation, "Back to types")
+                assertTextEventually(instrumentation, "Wellness check-in")
+                waitForScreenToSettle(instrumentation)
                 clickTextEventually(instrumentation, "Back to previous screen")
-                clickTextEventually(instrumentation, "Back to previous screen")
+                assertTextEventually(instrumentation, "← prev")
                 clickBottomTabEventually(instrumentation, "Home")
                 scrollScreenUntilText(instrumentation, "Smoke Open", forward = true)
             }

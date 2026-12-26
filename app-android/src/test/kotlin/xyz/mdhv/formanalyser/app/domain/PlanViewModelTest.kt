@@ -75,5 +75,7 @@ class PlanViewModelTest {
         val far = rows(draft(true, "Nationals", date = monday.plusDays(61))).single()
         assertEquals(listOf(today, near), HomeViewModel.comingUp(listOf(today, near, far), monday))
         assertEquals(emptyList<PlannedSessionEntity>(), HomeViewModel.comingUp(listOf(far), monday))
+        assertEquals("Done is done", listOf(near), HomeViewModel.comingUp(listOf(today, near), monday, setOf(SportDay(monday, "fencing"))))
+        assertEquals("Tomorrow shows too", listOf(today), HomeViewModel.comingUp(listOf(today), monday.minusDays(1)))
     }
 }

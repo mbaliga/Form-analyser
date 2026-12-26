@@ -26,7 +26,7 @@ data class Clip(
     val durationMs: Long,
     val subject: String,
     val numbers: Map<String, String> = emptyMap(),
-    /** When the camera was last put somewhere new, for archery. Null for the other sports. */
+    /** When the camera was last put somewhere new, for archery, or a number of its own when that is not known. Null for the other sports. */
     val cameraSpot: Long? = null,
     /** False for a climb without a name, which could be any climb. */
     val comparable: Boolean = true,
@@ -57,7 +57,7 @@ class ClipsViewModel(app: Application) : AndroidViewModel(app) {
                     val features = shots.filter { it.captureMediaId == file.id }.map { ArcheryAnalyzer.featuresFromJson(it.featuresJson) }
                     Clip(
                         file.id, file.path, file.videoStartedAtMs, file.durationMs, "Archery",
-                        archeryNumbers(features), spots.lastOrNull { it <= session.startedAtEpochMs } ?: 0L,
+                        archeryNumbers(features), spots.lastOrNull { it <= session.startedAtEpochMs } ?: -file.videoStartedAtMs,
                     )
                 }
             }

@@ -148,6 +148,7 @@ internal fun PlanForm(
         Text(LocalDate.parse(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) + "  >")
     }
     if (choosing) DayDialog(LocalDate.parse(day), onClose = { choosing = false }) { day = it.toString() }
+    if (old?.seriesId != null) Text("It repeats every week. A change here is for this one only.", color = Hyle.OnSurfaceDim)
     if (old == null && !competition) {
         Label("Weeks in a row")
         HyleStepper(weeks, { weeks = it }, 1..52)

@@ -21,6 +21,7 @@ class PhysioCheckTest {
         assertEquals(6.0, r.before)
         assertEquals(2.5, r.latest)
         assertEquals(-3.5, r.change)
+        assertEquals(3 to 2, r.beforeDays to r.latestDays)
         assertEquals("Less pain than before you started", PhysioCheck.phrase(r.change!!))
     }
 
@@ -68,5 +69,7 @@ class PhysioCheckTest {
     @Test fun anEndedPlanIsJudgedByItsOwnLastWeeks() {
         val r = check(listOf(pain(-2, 6), pain(-1, 6), pain(18, 2), pain(20, 2), pain(60, 9)), 70, end = 21)
         assertEquals(2.0, r.latest)
+        assertEquals("Less pain in its last two weeks than before it began", PhysioCheck.phrase(r.change!!, r.ended))
+        assertEquals(PhysioCheck.Missing.ENDED, check(listOf(pain(-2, 6), pain(-1, 6)), 40, end = 9).missing)
     }
 }

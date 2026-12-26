@@ -92,19 +92,24 @@ fun ClipsScreen(vm: ClipsViewModel, onCaptureSettings: () -> Unit) {
 
 @Composable
 private fun TwoClips(first: Clip, second: Clip, all: List<Clip>, onFirst: (Clip) -> Unit, onSecond: (Clip) -> Unit) {
-    val left = remember(first.id) { ClipPlayer(first.path) }
-    val right = remember(second.id) { ClipPlayer(second.path) }
+    // Turning the phone rebuilds the players, so where they stood is kept.
+    var places by rememberSaveable(first.id, second.id) { mutableStateOf(listOf(0, 0)) }
+    val left = remember(first.id) { ClipPlayer(first.path, places[0]) }
+    val right = remember(second.id) { ClipPlayer(second.path, places[1]) }
     // One clip alone is shown once.
     val players = if (all.size > 1) listOf(left, right) else listOf(left)
     var playing by remember(first.id, second.id) { mutableStateOf(false) }
     var speed by rememberSaveable { mutableFloatStateOf(1f) }
     // Where each clip stood when it was last started, to go back to.
-    var marks by remember(first.id, second.id) { mutableStateOf<List<Int>?>(null) }
+    var marks by rememberSaveable(first.id, second.id) { mutableStateOf<List<Int>?>(null) }
     fun stop() {
         players.forEach { it.pause() }
         playing = false
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { stop() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        stop()
+        places = listOf(left.positionMs, right.positionMs)
+    }
     LaunchedEffect(playing, speed) {
         if (!playing) return@LaunchedEffect
         players.forEach { it.play(speed) }
@@ -211,7 +216,7 @@ private fun Changes(first: Clip, second: Clip) {
     if (changes.isEmpty()) {
         Text(
             if (!first.comparable) "Name a climb when you log it, and its films are compared by numbers too."
-            else if (first.cameraSpot != second.cameraSpot) "These were filmed from different camera spots, so their angles don't compare."
+            else if (first.cameraSpot != second.cameraSpot) "These were not filmed from the same camera spot, as far as Crocodyl knows, so their angles aren't compared."
             else "Nothing was measured in both of these.",
             color = Hyle.OnSurfaceDim,
         )

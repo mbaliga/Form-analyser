@@ -291,7 +291,7 @@ private fun FilmedReview(review: MovementReview, canRemove: Boolean = true, onRe
         Label("${review.label?.let { "$title / $it" } ?: title}, filmed for ${SportSummary.clock(review.seconds * 1000L)}")
         ReviewLines(review)
         if (canRemove) DeleteWithQuestion(
-            "this film", if (review.clipId != null) "Its numbers and its video go for good." else "Its numbers go for good.", "Remove", onRemove,
+            "this film", if (review.clipId != null) "Its numbers go for good, and its video if it is on this phone." else "Its numbers go for good.", "Remove", onRemove,
         )
     }
 }

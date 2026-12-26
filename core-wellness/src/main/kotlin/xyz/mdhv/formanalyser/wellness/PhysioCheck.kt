@@ -17,7 +17,7 @@ object PhysioCheck {
     const val LATEST_DAYS = 14L
     const val MIN_DAYS = 2
 
-    enum class Missing { REGION, BEFORE, TIME, LATEST }
+    enum class Missing { REGION, BEFORE, TIME, ENDED, LATEST }
 
     data class Result(
         val sessionsDone: Int,
@@ -27,6 +27,10 @@ object PhysioCheck {
         val latest: Double? = null,
         /** The places that were rated often enough both before and lately. Only these are compared. */
         val places: List<String> = emptyList(),
+        /** On how many days those places were rated, before and lately. */
+        val beforeDays: Int = 0,
+        val latestDays: Int = 0,
+        val ended: Boolean = false,
         /** Why there is no comparison yet, or null when there is one. */
         val missing: Missing? = null,
     ) {
@@ -44,6 +48,7 @@ object PhysioCheck {
         today: LocalDate,
     ): Result {
         val last = minOf(end ?: today, today)
+        val ended = last < today
         // A plan is ended as of yesterday, and a session on its last day still counts.
         val doneDays = sessions.filter { it in start..today }.toSet()
         // Today is only missed once it is over.
@@ -61,23 +66,29 @@ object PhysioCheck {
         val missing = when {
             regions.isEmpty() -> Missing.REGION
             before.isEmpty() -> Missing.BEFORE
-            ChronoUnit.DAYS.between(start, last) < LATEST_DAYS -> Missing.TIME
+            ChronoUnit.DAYS.between(start, last) < LATEST_DAYS -> if (ended) Missing.ENDED else Missing.TIME
             latest.isEmpty() -> Missing.LATEST
             else -> null
         }
-        if (missing != null) return Result(doneDays.size, planned, missing = missing)
+        if (missing != null) return Result(doneDays.size, planned, missing = missing, ended = ended)
         return Result(
             doneDays.size, planned,
             before = latest.keys.map { before.getValue(it).average() }.average(),
             latest = latest.values.map { it.average() }.average(),
             places = latest.keys.sorted(),
+            beforeDays = latest.keys.maxOf { before.getValue(it).size },
+            latestDays = latest.values.maxOf { it.size },
+            ended = ended,
         )
     }
 
     /** One point of ten is less than people can tell apart reliably. */
-    fun phrase(change: Double): String = when {
-        change <= -1.0 -> "Less pain than before you started"
-        change >= 1.0 -> "More pain than before you started"
-        else -> "About the same as before you started"
+    fun phrase(change: Double, ended: Boolean = false): String {
+        val since = if (ended) "in its last two weeks than before it began" else "than before you started"
+        return when {
+            change <= -1.0 -> "Less pain $since"
+            change >= 1.0 -> "More pain $since"
+            else -> if (ended) "About the same pain in its last two weeks as before it began" else "About the same as before you started"
+        }
     }
 }

@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +39,7 @@ import xyz.mdhv.formanalyser.scoring.ScoringKind
 
 @Composable
 fun ProgressScreen(vm: ProgressViewModel, onClips: () -> Unit, onBody: () -> Unit) {
-    LaunchedEffect(Unit) { vm.load() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     val s by vm.state.collectAsState()
     val context = LocalContext.current
     var goalOpen by rememberSaveable { mutableStateOf(false) }

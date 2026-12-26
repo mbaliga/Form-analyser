@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.LocalDate
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.PlannedSessionEntity
 import xyz.mdhv.formanalyser.app.domain.DetailField
 import xyz.mdhv.formanalyser.app.domain.FormKind
@@ -133,6 +135,8 @@ private fun copy(context: Context, text: String) {
         clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     }
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+    // Newer Androids say it themselves.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -173,7 +177,11 @@ private fun Details(
         }
     }
     HyleSectionHeader("Licence or member numbers")
-    state.sports.forEach { sport ->
+    // Also a sport that was switched off, so that its number can still be seen and cleared.
+    val sports = Sport.entries.filter { sport ->
+        sport in state.sports || FormsViewModel.licenceField(sport) in state.saved || state.competitions.any { it.sportId == sport.id }
+    }
+    sports.forEach { sport ->
         val id = FormsViewModel.licenceField(sport)
         OutlinedTextField(value(id), { type(id, it) }, label = { Text(sport.label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }

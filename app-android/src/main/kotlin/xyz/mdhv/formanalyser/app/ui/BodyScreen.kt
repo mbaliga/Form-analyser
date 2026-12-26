@@ -242,9 +242,9 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     }
     logPhysioPlan?.let { id ->
         val exercises = planExercises[id].orEmpty()
-        var done by remember(id) { mutableStateOf(setOf<String>()) }
+        var done by rememberSaveable(id) { mutableStateOf(listOf<String>()) }
         val places = plans.firstOrNull { it.id == id }?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
-        var painNow by remember(id) { mutableStateOf(mapOf<String, Int>()) }
+        var painNow by rememberSaveable(id) { mutableStateOf(mapOf<String, Int>()) }
         AlertDialog(
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
@@ -281,7 +281,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.logPhysioSession(id, done.toList(), null, painNow)
+                        vm.logPhysioSession(id, done, null, painNow)
                         logPhysioPlan = null
                     },
                     enabled = exercises.isEmpty() || done.isNotEmpty(),
@@ -301,22 +301,29 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
         val change = check.change
         if (change != null) {
             Label(
-                PhysioCheck.phrase(change),
-                "It takes the places you rated both before and lately, and sets your ratings from the four weeks before the plan, and its first days, against the latest two weeks. " +
+                PhysioCheck.phrase(change, check.ended),
+                "It takes the places you rated both before and lately, and sets your ratings from the four weeks before the plan, and its first days, against the latest two weeks. The more days you rate, the good ones too, the more it says. " +
                     "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
                     "ask your physio or doctor.",
             )
             Text(
-                "Pain %.1f before  >  %.1f lately, of 10  /  %s".format(
-                    check.before, check.latest, check.places.joinToString { bodyRegionDisplayName(it).lowercase() },
+                "Pain %.1f before  >  %.1f %s, of 10  /  %s".format(
+                    check.before, check.latest, if (check.ended) "at its end" else "lately",
+                    check.places.joinToString { bodyRegionDisplayName(it).lowercase() },
                 ),
                 color = Hyle.OnBackground,
+            )
+            Text(
+                "Rated on ${check.beforeDays} days before and ${check.latestDays} after",
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.bodyMedium,
             )
         } else {
             Text(
                 when (check.missing) {
                     PhysioCheck.Missing.REGION -> "Choose where it aims in the plan, to compare pain before and after."
                     PhysioCheck.Missing.BEFORE -> "There are too few pain ratings from before this plan to compare with."
+                    PhysioCheck.Missing.ENDED -> "It ended too soon to compare pain before and after."
                     PhysioCheck.Missing.TIME -> "Pain before and after can be compared two weeks in."
                     else -> "Rate your pain on two days to see whether it changed."
                 },

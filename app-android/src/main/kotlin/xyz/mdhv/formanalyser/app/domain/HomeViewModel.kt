@@ -20,6 +20,7 @@ import xyz.mdhv.formanalyser.app.data.SessionEntity
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.equipment.PoundageSource
 import xyz.mdhv.formanalyser.wellness.ReadinessResult
+import xyz.mdhv.formanalyser.wellness.SportDay
 import xyz.mdhv.formanalyser.wellness.StreakState
 import java.time.LocalDate
 
@@ -96,7 +97,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _openCard = MutableStateFlow<ScoringRepository.OpenCard?>(null)
     val openCard: StateFlow<ScoringRepository.OpenCard?> = _openCard
 
-    /** Today's plans, and the next competition when it is less than two months off. */
+    /** What is planned for today and tomorrow and not done yet, and the next competition when it is less than two months off. */
     private val _coming = MutableStateFlow<List<PlannedSessionEntity>>(emptyList())
     val coming: StateFlow<List<PlannedSessionEntity>> = _coming
 
@@ -108,7 +109,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _sports.value = prefs.sports.first()
             _running.value = Sport.entries.filter { prefs.liveSession(it).first() != null }.toSet()
             if (a != null) {
-                _coming.value = withContext(Dispatchers.IO) { comingUp(repo.log.planned(a.id), LocalDate.now()) }
+                _coming.value = withContext(Dispatchers.IO) { comingUp(repo.log.planned(a.id), LocalDate.now(), assembler.sportDays(a.id)) }
                 _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
                 _recent.value = withContext(Dispatchers.IO) { repo.trainedSessions(a.id).takeLast(5).asReversed() }
                 _recentSport.value = withContext(Dispatchers.IO) { repo.allSportSessions(a.id).take(5) }
@@ -123,9 +124,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        internal fun comingUp(plans: List<PlannedSessionEntity>, today: LocalDate): List<PlannedSessionEntity> {
+        internal fun comingUp(plans: List<PlannedSessionEntity>, today: LocalDate, done: Set<SportDay> = emptySet()): List<PlannedSessionEntity> {
             val next = plans.firstOrNull { it.isCompetition && LocalDate.parse(it.date) in today..today.plusDays(60) }
-            return (plans.filter { it.date == today.toString() } + listOfNotNull(next)).distinctBy { it.id }
+            val soon = plans.filter {
+                val date = LocalDate.parse(it.date)
+                (date == today || date == today.plusDays(1)) && (it.isCompetition || SportDay(date, it.sportId) !in done)
+            }
+            return (soon + listOfNotNull(next)).distinctBy { it.id }
         }
     }
 
