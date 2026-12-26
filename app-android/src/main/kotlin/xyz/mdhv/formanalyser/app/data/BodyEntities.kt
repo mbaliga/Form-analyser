@@ -44,6 +44,8 @@ data class PhysioPlanEntity(
     val endDate: String? = null,
     val source: String = "SELF",
     val notes: String? = null,
+    /** When the physio itself began, if that was before the plan was added here. */
+    val beganDate: String? = null,
 )
 
 @Entity(tableName = "physio_exercise", indices = [Index("planId")])

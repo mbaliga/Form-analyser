@@ -1,11 +1,14 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,23 +36,47 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.domain.CalendarViewModel
+import xyz.mdhv.formanalyser.app.domain.PlanViewModel
 import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleSegmented
 import xyz.mdhv.formanalyser.wellness.LoadRatio
 import xyz.mdhv.formanalyser.wellness.WellnessConstants
 
+private const val NEW = "new"
+
 /** Calendar tab (Phase 2 §E): month grid + streak strip, with a Load view toggle. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
-    LaunchedEffect(Unit) { vm.load() }
+fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String) -> Unit, onLog: () -> Unit) {
+    // Sport sessions run in their own screen and a night can pass, so coming back reads it all again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.load()
+        planVm.load()
+    }
+    val plans by planVm.plans.collectAsState()
+    val asked by planVm.asked.collectAsState()
+    // The id of the plan being changed, NEW for a new one, or null.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    // A plan that is open is finished first, so that nothing typed is lost.
+    LaunchedEffect(asked, editing) {
+        if (asked && editing == null) {
+            editing = NEW
+            planVm.started()
+        }
+    }
     val month by vm.month.collectAsState()
     val marks by vm.marks.collectAsState()
     val streak by vm.streak.collectAsState()
@@ -56,6 +84,28 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
     val acwr by vm.acwr.collectAsState()
     val srpeAcwr by vm.srpeAcwr.collectAsState()
     var view by rememberSaveable { mutableStateOf("Calendar") }
+
+    val known = plans
+    if (editing != null && known != null) {
+        val old = known.all.firstOrNull { it.id == editing }
+        fun close() { editing = null }
+        BackHandler(onBack = ::close)
+        Column(
+            Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            key(editing) { PlanForm(
+                old,
+                firstDay = maxOf(picked?.let(LocalDate::parse) ?: known.today, known.today),
+                sports = known.sports.ifEmpty { Sport.entries },
+                onSave = { draft -> planVm.save(draft, old, ::close) },
+                onDelete = { laterToo -> old?.let { planVm.delete(it, laterToo, ::close) } },
+                onClose = ::close,
+                onForm = { old?.let { onForm(it.id) } },
+            ) }
+        }
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -89,26 +139,29 @@ fun CalendarScreen(vm: CalendarViewModel, onLog: () -> Unit) {
             StreakStrip(marks)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { vm.setMonth(month.minusMonths(1)) }) { Text("← prev") }
             TextButton(onClick = { vm.setMonth(month.plusMonths(1)) }) { Text("next →") }
             TextButton(onClick = onLog) { Text("+ Log") }
+            // A tap before the plans are read still counts: the form opens as soon as they are.
+            TextButton(onClick = { editing = NEW }) { Text("+ Plan") }
         }
 
         if (view == "Calendar") {
-            var picked by rememberSaveable(month.toString()) { mutableStateOf<String?>(null) }
-            MonthGrid(monthDays(month.atDay(1)), marks) { picked = it.toString() }
-            picked?.let(LocalDate::parse)?.let { day ->
+            MonthGrid(monthDays(month.atDay(1)), marks, known) { picked = it.toString() }
+            picked?.let(LocalDate::parse)?.takeIf { YearMonth.from(it) == month }?.let { day ->
                 Text(
                     day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) + "  /  " + dayText(marks[day]),
                     color = Hyle.OnBackground,
                 )
+                known?.on(day)?.forEach { plan -> PlanRow(plan, known.today) { editing = it.id } }
             }
             Text(
-                "● session   ◦ rest   · check-in   ✦ event   ░ hiatus",
+                "● training   ◇ planned   ◆ competition   ◦ rest   · check-in   ✦ event   ░ hiatus",
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.labelMedium,
             )
+            known?.let { ComingUp(it) { plan -> editing = plan.id } }
         } else {
             LoadView(
                 loads,
@@ -133,7 +186,7 @@ private fun StreakStrip(marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.D
                 val mark = marks[date]
                 val (glyph, meaning, color) = when {
                     mark?.hiatus == true -> Triple("░", "hiatus", Hyle.OnSurfaceDim)
-                    mark?.session == true -> Triple("●", "session", Hyle.RadiumGreen)
+                    mark?.session == true -> Triple("●", "training", Hyle.RadiumGreen)
                     mark?.rest == true -> Triple("◦", "rest", Hyle.OnSurfaceDim)
                     mark?.checkin == true -> Triple("·", "check-in", Hyle.Accent)
                     else -> Triple("○", "no logged activity", Hyle.OnSurfaceDim)
@@ -164,16 +217,20 @@ private fun StreakStrip(marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.D
 
 private fun dayText(m: xyz.mdhv.formanalyser.app.domain.DayMarks?): String =
     listOfNotNull(
-        "session".takeIf { m?.session == true },
+        "session".takeIf { m?.sport == true },
+        m?.exercise?.joinToString(", ")?.ifEmpty { null },
         "rest day".takeIf { m?.rest == true },
         "check-in".takeIf { m?.checkin == true },
         m?.events?.joinToString(", ")?.ifEmpty { null },
         "on pause".takeIf { m?.hiatus == true },
     ).joinToString(", ").ifEmpty { "nothing logged" }
 
+/** The first day of the week where this phone is set, as the weekly numbers use it. */
+private fun weekStart(): DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+
 private fun monthDays(first: LocalDate): List<LocalDate?> {
     val month = first.month
-    val lead = (first.dayOfWeek.value - DayOfWeek.MONDAY.value + 7) % 7
+    val lead = (first.dayOfWeek.value - weekStart().value + 7) % 7
     val days = mutableListOf<LocalDate?>()
     repeat(lead) { days.add(null) }
     var d = first
@@ -188,14 +245,15 @@ private fun monthDays(first: LocalDate): List<LocalDate?> {
 private fun MonthGrid(
     days: List<LocalDate?>,
     marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.DayMarks>,
+    plans: PlanViewModel.Plans?,
     onDay: (LocalDate) -> Unit,
 ) {
     val today = LocalDate.now()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+            (0L..6L).map(weekStart()::plus).forEach {
                 Text(
-                    it,
+                    it.name.take(1),
                     color = Hyle.OnSurfaceDim,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium,
@@ -205,13 +263,16 @@ private fun MonthGrid(
         days.chunked(7).forEach { week ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 week.forEach { d ->
+                    val planned = d?.let { plans?.on(it) }.orEmpty()
                     Box(
                         Modifier.weight(1f)
                             .height(52.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .then(
                                 if (d == null) Modifier
-                                else Modifier.clickable { onDay(d) }.semantics { contentDescription = "$d, ${dayText(marks[d])}" }
+                                else Modifier.clickable { onDay(d) }.semantics { contentDescription =
+                                        (listOf("$d", dayText(marks[d])) + planned.map { "planned: ${it.title}" }).joinToString(", ")
+                                }
                             )
                             .background(
                                 when {
@@ -235,6 +296,9 @@ private fun MonthGrid(
                                 Text(
                                     buildString {
                                         if (m?.session == true) append("●")
+                                        if (planned.any { it.isCompetition }) append("◆")
+                                        // A practice that was done shows as done.
+                                        else if (plans?.open(d) == true) append("◇")
                                         if (m?.rest == true) append("◦")
                                         if (m?.checkin == true) append("·")
                                         if (m?.event == true) append("✦")

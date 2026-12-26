@@ -141,10 +141,11 @@ class ExportViewModel @JvmOverloads constructor(
 
     /** What the athlete may add to an export beyond their training, a group at a time. */
     enum class HealthGroup(val tables: Set<String>) {
-        CHECKINS(setOf("checkin", "soreness")),
+        CHECKINS(setOf("checkin", "soreness", "water_log")),
         BODY(setOf("injury", "pain_log", "physio_plan", "physio_exercise", "physio_session")),
         MEDICATION(setOf("medication_entry")),
         DOCUMENTS(setOf("document")),
+        DETAILS(setOf("athlete_detail")),
     }
 
     fun load() {
@@ -920,6 +921,10 @@ class ExportViewModel @JvmOverloads constructor(
         return when (column.type) {
             "TEXT" -> {
                 require(primitive.isString) { "$table.${column.name} must be text" }
+                // The app reads these as days, and a day it can't read would stop it from opening.
+                if (column.name in DAY_COLUMNS) {
+                    require(runCatching { java.time.LocalDate.parse(primitive.content) }.isSuccess) { "$table.${column.name} must be a day" }
+                }
                 primitive.content
             }
             "INTEGER" ->
@@ -1105,6 +1110,8 @@ class ExportViewModel @JvmOverloads constructor(
             if (sqlName == "hiatus") predicates += "lifeEventId IS NULL"
             // A deleted bow is marked in its own details; see Tuning.retired.
             if (sqlName == "rig") predicates += "(tuningJson IS NULL OR tuningJson NOT LIKE '%\"retiredAtMs\":%')"
+            // An ended training plan is no longer shown anywhere, so it doesn't travel either.
+            if (sqlName == "goal" || sqlName == "training_plan") predicates += "state != 'ARCHIVED'"
             for (ref in RetractionRegistry.ownedRefs(sqlName)) {
                 predicates +=
                     "NOT EXISTS (SELECT 1 FROM `${ref.parent}` p WHERE p.id = `$sqlName`.`${ref.column}` AND p.deletedAt IS NOT NULL)"
@@ -1123,6 +1130,8 @@ class ExportViewModel @JvmOverloads constructor(
         /** Row ceilings that bound a zip-bomb-shaped archive (the byte limits above do not). */
         internal const val MAX_TABLE_ROWS = 200_000
         internal const val MAX_ARCHIVE_ROWS = 1_000_000
+
+        private val DAY_COLUMNS = setOf("date", "startDate", "endDate", "beganDate", "onset", "resolvedDate")
 
         /** Parents before children so foreign-key enforcement remains active throughout import. */
         private val IMPORT_ORDER =

@@ -58,6 +58,7 @@ private fun Modifier.col() = fillMaxSize().padding(16.dp)
 @Composable
 fun SettingsRootScreen(
     onProfile: () -> Unit,
+    onForms: () -> Unit,
     onSports: () -> Unit,
     onRigs: () -> Unit,
     onCapture: () -> Unit,
@@ -76,6 +77,7 @@ fun SettingsRootScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
         HyleListRow("Profile & identity", onClick = onProfile)
+        HyleListRow("Forms", subtitle = "Answers for entry and medical forms", onClick = onForms)
         HyleListRow("Sports", onClick = onSports)
         HyleListRow("Equipment (rigs)", onClick = onRigs)
         HyleListRow("Capture", onClick = onCapture)
@@ -422,7 +424,8 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
             Switch(checked = keep, onCheckedChange = { vm.setKeepRawVideo(it) })
         }
         Text(
-            "Off by default. Pose analysis runs on-device. Turning this off stops new recordings; existing clips follow the retention choice below.",
+            "Off by default. When it is on, archery films, and those you add to a session in any other sport, are kept on this phone. You can set two beside each other in Progress. " +
+                "Turning it off stops new recordings. Kept videos follow the choice below.",
             color = Hyle.OnSurfaceDim,
         )
         HyleSectionHeader("Raw video retention")
@@ -663,8 +666,8 @@ fun SettingsAboutScreen(onLicences: () -> Unit) {
         Text(
             "Crocodyl keeps your sessions, poses, scores and profile on this device, with no account, " +
                 "analytics or tracking. Nothing leaves it unless you send it: a question to an " +
-                "online AI model goes to the provider you choose, with your own key, and an export goes " +
-                "only where you save or share it.",
+                "online AI model goes to the provider you choose, with your own key, and an export or a " +
+                "form goes only where you save or send it.",
             color = Hyle.OnSurfaceDim,
         )
         Text(

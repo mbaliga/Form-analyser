@@ -1,6 +1,7 @@
 package xyz.mdhv.formanalyser.app.sport
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import xyz.mdhv.crocodyl.session.SegmentKind
 import xyz.mdhv.crocodyl.session.SessionDocument
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.ui.DayDialog
+import xyz.mdhv.formanalyser.app.ui.DeleteWithQuestion
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 import xyz.mdhv.formanalyser.app.ui.theme.HyleStepper
 
@@ -74,6 +76,8 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
         finishing = false
         vm.keepGoing()
     }
+    // The arrow does what the phone's own back does, so a film or a half-finished session asks first.
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     KeepScreenOn(live != null && !finishing)
 
     Scaffold(containerColor = Hyle.Background) { insets ->
@@ -83,7 +87,7 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { back?.onBackPressed() ?: onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Hyle.OnBackground)
                 }
                 Text(sport.label, color = Hyle.OnBackground, style = MaterialTheme.typography.headlineMedium)
@@ -100,13 +104,14 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
                     }
                     filming && kind != null -> {
                         val label = live.climb?.filmLabel()
-                        fun comparable(r: MovementReview) = r.kind == kind.id &&
+                        fun comparable(r: MovementReview) = r.kind == kind.id && r.metrics.isNotEmpty() &&
                             (kind != MovementKind.CLIMB || (label != null && label.equals(r.label, ignoreCase = true)))
                         MovementReviewScreen(
                             kind,
+                            live.id,
                             before = live.reviews.lastOrNull(::comparable)
                                 ?: state.history.firstNotNullOfOrNull { p -> p.document.reviews.lastOrNull(::comparable) },
-                            onKeep = { vm.addReview(it.copy(label = label)) },
+                            onKeep = { review, videoLost -> vm.addReview(review.copy(label = label), videoLost) },
                             onClose = { filming = false },
                         )
                     }
@@ -253,7 +258,7 @@ private fun Live(
         QuietButton(if (live.climb != null) "Film this climb" else "Film ${MovementText.title(kind).lowercase()}", onClick = onFilm)
     }
     Records(live.counted, onChange = vm::setCounted)
-    live.reviews.forEach { FilmedReview(it) }
+    live.reviews.forEach { review -> FilmedReview(review) { vm.removeReview(review) } }
 }
 
 /** The parts of the session in order. Tapping one moves to it. */
@@ -283,11 +288,14 @@ private fun SegmentStrip(vm: SportSessionViewModel, sport: Sport, live: LiveSess
 }
 
 @Composable
-private fun FilmedReview(review: MovementReview) {
+private fun FilmedReview(review: MovementReview, canRemove: Boolean = true, onRemove: () -> Unit) {
     val title = MovementKind.fromId(review.kind)?.let(MovementText::title) ?: review.kind
     Column {
         Label("${review.label?.let { "$title / $it" } ?: title}, filmed for ${SportSummary.clock(review.seconds * 1000L)}")
         ReviewLines(review)
+        if (canRemove) DeleteWithQuestion(
+            "this film", if (review.clipId != null) "Its numbers go for good, and its video if it is on this phone." else "Its numbers go for good.", "Remove", onRemove,
+        )
     }
 }
 
@@ -351,7 +359,7 @@ private fun EffortAndNote(effort: Int?, onEffort: (Int?) -> Unit, note: String, 
 private fun History(vm: SportSessionViewModel, sport: Sport, state: SportSessionState) {
     if (state.deleted != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Session deleted", color = Hyle.OnSurfaceDim, modifier = Modifier.weight(1f))
+            Text(if (state.deletedHasVideo) "Session deleted. Its video stays in Settings, Capture." else "Session deleted", color = Hyle.OnSurfaceDim, modifier = Modifier.weight(1f))
             QuietButton("Undo", onClick = vm::undoDelete)
         }
     }
@@ -398,7 +406,7 @@ private fun PastDetails(vm: SportSessionViewModel, sport: Sport, document: Sessi
             Fact(s.segmentKind?.label(sport) ?: s.kind, SportSummary.minutes(s.durationS))
         }
         Records(document.counted, addsTo = sport.takeIf { session.readable }) { vm.changeCounted(session, it) }
-        document.reviews.forEach { FilmedReview(it) }
+        document.reviews.forEach { review -> FilmedReview(review, session.readable) { vm.removeReview(session, review) } }
         document.note?.let { Text(it, color = Hyle.OnSurfaceDim, modifier = Modifier.padding(vertical = 8.dp)) }
         Row {
             if (session.readable) QuietButton("Change") { changing = true }

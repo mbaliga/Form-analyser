@@ -34,8 +34,9 @@ enum class MovementKind(val id: String, private val needed: List<Int>) {
     /** Whether everything this review needs can be seen in [frame]. */
     fun sees(frame: PoseFrame): Boolean = needed.all { frame[it].visibility >= MIN_VISIBILITY }
 
-    fun read(frames: List<PoseFrame>): MovementReading {
-        if (frames.size < 2) return MovementReading(0, 0.0, emptyMap())
+    /** [filmedSeconds] is how long the camera ran, which a film without a body in it still has. */
+    fun read(frames: List<PoseFrame>, filmedSeconds: Int = 0): MovementReading {
+        if (frames.size < 2) return MovementReading(filmedSeconds, 0.0, emptyMap())
         val seconds = seconds(frames.first(), frames.last())
         val seen = frames.filter(::sees)
         // Time counts, not frames: the analyser drops frames when it finds nobody.
@@ -47,6 +48,11 @@ enum class MovementKind(val id: String, private val needed: List<Int>) {
                 SHADOWBOXING -> Shadowboxing.metrics(seen)
                 CLIMB -> Climb.metrics(seen)
             }
+        if (metrics.isEmpty()) return MovementReading(
+            maxOf(seconds.toInt(), filmedSeconds),
+            (seenSeconds(frames, seen) / maxOf(seconds, filmedSeconds.toDouble())).coerceIn(0.0, 1.0),
+            metrics,
+        )
         return MovementReading(seconds.toInt(), coverage.coerceIn(0.0, 1.0), metrics)
     }
 

@@ -22,6 +22,7 @@ class Repository internal constructor(private val db: AppDatabase) {
     /** Direct DAO access for the wellness (Phase 2) and body (Phase 3) layers — thin by design. */
     val wellness: WellnessDao = db.wellnessDao()
     val body: BodyDao = db.bodyDao()
+    val log: AthleteLogDao = db.athleteLogDao()
 
     suspend fun allSessions(athleteId: String): List<SessionEntity> =
         sessions.allForAthlete(athleteId)

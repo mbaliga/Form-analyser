@@ -622,7 +622,7 @@ object WidgetTables {
         mapOf(
             WidgetKind.LAST_SCORECARD to setOf("athletes", "rig", "score_session", "score_arrow"),
             WidgetKind.THIS_WEEK to
-                setOf("athletes", "sessions", "shots", "score_session", "score_arrow", "sport_session", "training_plan"),
+                setOf("athletes", "sessions", "shots", "score_session", "score_arrow", "sport_session", "training_plan", "exercise_log"),
             WidgetKind.NEXT_PHYSIO to
                 setOf("athletes", "physio_plan", "physio_exercise", "physio_session"),
             WidgetKind.READINESS to
@@ -631,6 +631,7 @@ object WidgetTables {
                     "sessions",
                     "shots",
                     "sport_session",
+                    "exercise_log",
                     "checkin",
                     "soreness",
                     "hiatus",

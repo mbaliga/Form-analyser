@@ -22,6 +22,18 @@ checked by anyone yet. Tick it off on a real phone before the first upload.
 - [ ] Mark the arrows on a photo of a triple face. Pinch to look closer. Can you put a mark where the arrow is?
 - [ ] Save sight marks for two distances on a bow, close the app, and find them again.
 
+## Calendar, logs, videos and forms
+- [ ] Plan a weekly practice for six weeks and a competition after it. Do the weeks before it look right, and does
+      today's practice show on Home? Train once and see its mark fill in.
+- [ ] Delete one practice of the row, then the rest of it. The others should stay.
+- [ ] Log three drinks and a run. The day should show both, and the run should count in Load.
+- [ ] Turn on "Keep raw video" and film footwork, shadowboxing or a climb twice. In Progress, "Then and now", line the
+      two up and play both at half speed. Do they stay together, upright and in the right shape?
+- [ ] Film one more and press "Discard". It should not show up in Settings, Capture.
+- [ ] Log a physio session with "Pain now" on two days. Two weeks into a plan, does Body say something you agree with?
+- [ ] Save your details in Settings, Forms. Fill in a real entry form with them. What did it ask for that is missing?
+- [ ] Update over the build of 25 December, with your data in it. Everything should still be there.
+
 ## Coach
 Needs a key from one of the four companies. Each question costs about a cent or less.
 - [ ] Settings, AI coach: save a key, press "Test the key", and check that it names the models it can use.

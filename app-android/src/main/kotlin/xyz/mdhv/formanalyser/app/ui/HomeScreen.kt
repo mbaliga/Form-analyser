@@ -21,6 +21,7 @@ import xyz.mdhv.formanalyser.app.ui.components.EquipmentAtelierCard
 import xyz.mdhv.formanalyser.app.ui.components.SportRow
 import xyz.mdhv.formanalyser.app.ui.theme.*
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 
 @Composable
@@ -31,6 +32,7 @@ fun HomeScreen(
     onOpenReview: (String) -> Unit,
     onOpenCard: (String) -> Unit,
     onAllPractice: () -> Unit,
+    onCalendar: () -> Unit,
     onManageRigs: () -> Unit,
     onLog: () -> Unit,
     onCoach: () -> Unit,
@@ -46,6 +48,7 @@ fun HomeScreen(
     val recent by vm.recent.collectAsState()
     val readiness by vm.readiness.collectAsState()
     val streak by vm.streak.collectAsState()
+    val coming by vm.coming.collectAsState()
     val openCard by vm.openCard.collectAsState()
     val quiet = readiness?.level == xyz.mdhv.formanalyser.wellness.ReadinessLevel.QUIET
     val readinessLabel =
@@ -85,6 +88,20 @@ fun HomeScreen(
         }
         sports.filter { it != Sport.ARCHERY }.forEach { sport ->
             item(sport.id) { SportRow(sport, sport in running) }
+        }
+        if (coming.isNotEmpty()) {
+            item { HomeSectionLabel("COMING UP") }
+            items(coming, { it.id }) { plan ->
+                HyleListRow(
+                    plan.title,
+                    subtitle = listOfNotNull(
+                        planWhen(plan, LocalDate.now()).replaceFirstChar(Char::uppercase),
+                        Sport.fromId(plan.sportId)?.label,
+                        plan.place,
+                    ).joinToString(" / ") + "  >",
+                    onClick = onCalendar,
+                )
+            }
         }
         item { HomeSectionLabel("YOUR PRACTICE") }
         openCard?.let { card ->

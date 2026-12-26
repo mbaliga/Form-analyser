@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import xyz.mdhv.formanalyser.wellness.PainDay
+import xyz.mdhv.formanalyser.wellness.PhysioCheck
 import xyz.mdhv.formanalyser.app.data.DocumentEntity
 import xyz.mdhv.formanalyser.app.data.DocumentRetraction
 import xyz.mdhv.formanalyser.app.data.InjuryEntity
@@ -50,8 +52,12 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
     val planExercises: StateFlow<Map<String, List<PhysioExerciseEntity>>> = _planExercises
 
     /** The newest session of each plan, so one saved by mistake can be taken back. */
-    private val _lastPhysio = MutableStateFlow<Map<String, PhysioSessionEntity>>(emptyMap())
-    val lastPhysio: StateFlow<Map<String, PhysioSessionEntity>> = _lastPhysio
+    private val _physioSessions = MutableStateFlow<Map<String, List<PhysioSessionEntity>>>(emptyMap())
+    val physioSessions: StateFlow<Map<String, List<PhysioSessionEntity>>> = _physioSessions
+
+    private val _physioChecks = MutableStateFlow<Map<String, PhysioCheck.Result>>(emptyMap())
+    /** Pain before and since each plan, by plan. */
+    val physioChecks: StateFlow<Map<String, PhysioCheck.Result>> = _physioChecks
 
     private val _documents = MutableStateFlow<List<DocumentEntity>>(emptyList())
     val documents: StateFlow<List<DocumentEntity>> = _documents
@@ -92,12 +98,32 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                 val plans = repo.body.allPlans(athlete.id)
                 _plans.value = plans
                 _planExercises.value = plans.associate { it.id to repo.body.exercisesFor(it.id) }
-                _lastPhysio.value =
-                    plans.mapNotNull { p -> repo.body.physioSessionsFor(p.id).firstOrNull()?.let { p.id to it } }.toMap()
+                val physio = plans.associate { it.id to repo.body.physioSessionsFor(it.id) }
+                _physioSessions.value = physio
+                val allPain = if (plans.isEmpty()) emptyList() else
+                    repo.body.painSince(athlete.id, 0L).map { PainDay(dayOf(it.ts), it.regionId, it.intensity) }
+                _physioChecks.value = plans.associate { p ->
+                    p.id to PhysioCheck.check(
+                        JsonLists.decode(p.targetRegionsJson).toSet(),
+                        LocalDate.parse(p.startDate),
+                        LocalDate.parse(p.beganDate ?: p.startDate),
+                        p.endDate?.let(LocalDate::parse),
+                        JsonLists.decode(p.scheduleJson).mapNotNull(::weekday).toSet(),
+                        physio[p.id].orEmpty().map { dayOf(it.ts) },
+                        allPain,
+                        LocalDate.now(),
+                    )
+                }
                 _documents.value = repo.body.documents(athlete.id)
             }
         }
     }
+
+    private fun dayOf(ms: Long): LocalDate =
+        java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+    /** "MO" to Monday. */
+    private fun weekday(code: String) = java.time.DayOfWeek.values().firstOrNull { it.name.startsWith(code.uppercase()) }
 
     fun loadRegionHistory(regionId: String) {
         viewModelScope.launch {
@@ -110,26 +136,28 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
     fun logPain(regionId: String, intensity: Int, tags: List<String>) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
-            withContext(Dispatchers.IO) {
-                // auto-link to an active injury covering this region (Phase 3 §E)
-                val injury =
-                    repo.body.activeInjuries(athlete.id).firstOrNull {
-                        regionId in JsonLists.decode(it.regionsJson)
-                    }
-                repo.body.insertPain(
-                    PainLogEntity(
-                        id = UUID.randomUUID().toString(),
-                        athleteId = athlete.id,
-                        ts = System.currentTimeMillis(),
-                        regionId = regionId,
-                        intensity = intensity,
-                        tagsJson = JsonLists.encode(tags),
-                        injuryId = injury?.id,
-                    )
-                )
-            }
+            withContext(Dispatchers.IO) { savePain(athlete.id, regionId, intensity, tags) }
             load()
         }
+    }
+
+    private suspend fun savePain(athleteId: String, regionId: String, intensity: Int, tags: List<String>, at: Long = System.currentTimeMillis()) {
+        // auto-link to an active injury covering this region (Phase 3 §E)
+        val injury =
+            repo.body.activeInjuries(athleteId).firstOrNull {
+                regionId in JsonLists.decode(it.regionsJson)
+            }
+        repo.body.insertPain(
+            PainLogEntity(
+                id = UUID.randomUUID().toString(),
+                athleteId = athleteId,
+                ts = at,
+                regionId = regionId,
+                intensity = intensity,
+                tagsJson = JsonLists.encode(tags),
+                injuryId = injury?.id,
+            )
+        )
     }
 
     /**
@@ -196,6 +224,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         regions: List<String>,
         schedule: List<String>,
         exercises: List<Triple<String, Int, Pair<Int?, Int?>>>,
+        began: LocalDate,
     ) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
@@ -208,6 +237,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     targetRegionsJson = JsonLists.encode(regions),
                     scheduleJson = JsonLists.encode(schedule),
                     startDate = existing?.startDate ?: LocalDate.now().toString(),
+                    beganDate = began.toString(),
                 )
                 repo.body.upsertPlan(
                     if (existing == null) plan
@@ -240,6 +270,18 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** For a plan made by mistake. Pain ratings are about the body, so they stay. */
+    fun deletePlan(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repo.body.clearPhysioSessions(id)
+                repo.body.clearExercises(id)
+                repo.body.deletePlan(id)
+            }
+            load()
+        }
+    }
+
     fun deletePhysioSession(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.body.deletePhysioSession(id) }
@@ -247,14 +289,17 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun logPhysioSession(planId: String, completedExerciseIds: List<String>, note: String?) {
+    /** [pain] is how each treated place feels now, for those that were rated. */
+    fun logPhysioSession(planId: String, completedExerciseIds: List<String>, note: String?, pain: Map<String, Int> = emptyMap(), day: LocalDate = LocalDate.now()) {
+        val at = WaterLog.stamp(day, System.currentTimeMillis())
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                repo.currentAthlete()?.let { a -> pain.forEach { (region, value) -> savePain(a.id, region, value, emptyList(), at) } }
                 repo.body.insertPhysioSession(
                     PhysioSessionEntity(
                         UUID.randomUUID().toString(),
                         planId,
-                        System.currentTimeMillis(),
+                        at,
                         JsonLists.encode(completedExerciseIds),
                         note,
                     )

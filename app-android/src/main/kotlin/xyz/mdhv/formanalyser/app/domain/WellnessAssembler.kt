@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import xyz.mdhv.crocodyl.session.Sport
+import xyz.mdhv.formanalyser.app.data.ExerciseLogEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.wellness.Acwr
@@ -18,6 +19,7 @@ import xyz.mdhv.formanalyser.wellness.Readiness
 import xyz.mdhv.formanalyser.wellness.ReadinessInput
 import xyz.mdhv.formanalyser.wellness.ReadinessResult
 import xyz.mdhv.formanalyser.wellness.SessionLoad
+import xyz.mdhv.formanalyser.wellness.SportDay
 import xyz.mdhv.formanalyser.wellness.StreakEngine
 import xyz.mdhv.formanalyser.wellness.StreakState
 import xyz.mdhv.formanalyser.wellness.WellnessConstants
@@ -75,7 +77,7 @@ class WellnessAssembler(private val repo: Repository) {
                 arrows = r.arrows,
                 sessionPoundageLbs = rigs[r.rigId]?.let { Tuning.effectivePoundage(it, drawLengthMm, r.atMs)?.lbs },
             )
-        } + practices.map(::practiceLoad)
+        } + practices.map(::practiceLoad) + repo.log.exercise(athleteId).map(::exerciseLoad)
     }
 
     private fun practiceLoad(p: SportSessionEntity) = SessionLoad(
@@ -86,6 +88,15 @@ class WellnessAssembler(private val repo: Repository) {
         rpe = p.perceivedEffortRpe?.toDouble(),
         usesBow = false,
         archery = p.sportId == Sport.ARCHERY.id,
+    )
+
+    private fun exerciseLoad(e: ExerciseLogEntity) = SessionLoad(
+        date = epochToDate(e.ts),
+        arrows = null,
+        sessionPoundageLbs = null,
+        durationMin = e.minutes.toDouble(),
+        rpe = e.effort.toDouble(),
+        usesBow = false,
     )
 
     suspend fun acwr(athleteId: String, today: LocalDate = LocalDate.now()): AcwrSeries =
@@ -110,12 +121,18 @@ class WellnessAssembler(private val repo: Repository) {
         return listOfNotNull(Acwr.compute(arrows, today).settled(), Acwr.computeSrpe(effort, today).settled()).maxOrNull()
     }
 
-    /** Every day with training of any kind on it: filmed, timed or scored. */
+    /** Every day with training of any kind on it: filmed, timed, scored, or exercise beside the sport. */
     suspend fun trainingDays(athleteId: String): Set<LocalDate> =
-        (repo.trainedSessions(athleteId).map { it.startedAtEpochMs } +
-                repo.allSportSessions(athleteId).map { it.startedAtEpochMs } +
-                repo.scoredRounds(athleteId).map { it.atMs })
-            .mapTo(HashSet(), ::epochToDate)
+        sportDays(athleteId).mapTo(HashSet()) { it.date }.apply {
+            repo.log.exercise(athleteId).forEach { add(epochToDate(it.ts)) }
+        }
+
+    /** The days a sport was trained, with the sport. */
+    suspend fun sportDays(athleteId: String): Set<SportDay> =
+        ((repo.trainedSessions(athleteId).map { it.startedAtEpochMs } + repo.scoredRounds(athleteId).map { it.atMs })
+            .map { SportDay(epochToDate(it), Sport.ARCHERY.id) } +
+                repo.allSportSessions(athleteId).map { SportDay(epochToDate(it.startedAtEpochMs), it.sportId) })
+            .toSet()
 
     /** One point for each archery session, filmed or scored, counted the way Progress counts them. */
     suspend fun arrowVolume(athleteId: String): List<TrainingVolume.Point> = TrainingVolume.points(

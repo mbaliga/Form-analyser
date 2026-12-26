@@ -79,7 +79,7 @@ data class ClimbRecord(
     val name: String? = null,
 )
 
-/** A camera review. Holds numbers only: no frame, landmark or video is kept. */
+/** A camera review. Holds numbers only: no frame or landmark, and the video only by its id. */
 @Serializable
 data class MovementReview(
     val kind: String,
@@ -89,4 +89,6 @@ data class MovementReview(
     val metrics: Map<String, Double> = emptyMap(),
     /** Which climb was filmed. Two films of a climb compare only when this is the same. */
     val label: String? = null,
+    /** The kept video on the phone that filmed it, if there is one. The video never leaves that phone. */
+    val clipId: String? = null,
 )

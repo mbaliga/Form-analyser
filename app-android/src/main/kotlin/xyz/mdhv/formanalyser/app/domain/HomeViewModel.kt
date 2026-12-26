@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
+import xyz.mdhv.formanalyser.app.data.PlannedSessionEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.RigEntity
 import xyz.mdhv.formanalyser.app.data.ScoringRepository
@@ -19,7 +20,9 @@ import xyz.mdhv.formanalyser.app.data.SessionEntity
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.equipment.PoundageSource
 import xyz.mdhv.formanalyser.wellness.ReadinessResult
+import xyz.mdhv.formanalyser.wellness.SportDay
 import xyz.mdhv.formanalyser.wellness.StreakState
+import java.time.LocalDate
 
 /** Home landing state (Phases 1–2). Manual refresh, matching the app's incumbent VM style. */
 /** One thing done in training, whichever way it was recorded. */
@@ -94,6 +97,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _openCard = MutableStateFlow<ScoringRepository.OpenCard?>(null)
     val openCard: StateFlow<ScoringRepository.OpenCard?> = _openCard
 
+    /** What is planned for today and tomorrow and not done yet, and the next competition when it is less than two months off. */
+    private val _coming = MutableStateFlow<List<PlannedSessionEntity>>(emptyList())
+    val coming: StateFlow<List<PlannedSessionEntity>> = _coming
+
     fun load() {
         viewModelScope.launch {
             _openCard.value = withContext(Dispatchers.IO) { ScoringRepository(getApplication()).openCard() }
@@ -102,6 +109,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _sports.value = prefs.sports.first()
             _running.value = Sport.entries.filter { prefs.liveSession(it).first() != null }.toSet()
             if (a != null) {
+                _coming.value = withContext(Dispatchers.IO) { comingUp(repo.log.planned(a.id), LocalDate.now(), assembler.sportDays(a.id)) }
                 _activeRig.value = withContext(Dispatchers.IO) { repo.activeRig(a.id) }
                 _recent.value = withContext(Dispatchers.IO) { repo.trainedSessions(a.id).takeLast(5).asReversed() }
                 _recentSport.value = withContext(Dispatchers.IO) { repo.allSportSessions(a.id).take(5) }
@@ -112,6 +120,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 _streak.value = withContext(Dispatchers.IO) { assembler.streak(a.id, planned) }
                 _activeInjuryCount.value = withContext(Dispatchers.IO) { repo.body.activeInjuries(a.id).size }
             }
+        }
+    }
+
+    companion object {
+        internal fun comingUp(plans: List<PlannedSessionEntity>, today: LocalDate, done: Set<SportDay> = emptySet()): List<PlannedSessionEntity> {
+            val next = plans.firstOrNull { it.isCompetition && LocalDate.parse(it.date) in today..today.plusDays(60) }
+            val soon = plans.filter {
+                val date = LocalDate.parse(it.date)
+                (date == today || date == today.plusDays(1)) && (it.isCompetition || SportDay(date, it.sportId) !in done)
+            }
+            return (soon + listOfNotNull(next)).distinctBy { it.id }
         }
     }
 

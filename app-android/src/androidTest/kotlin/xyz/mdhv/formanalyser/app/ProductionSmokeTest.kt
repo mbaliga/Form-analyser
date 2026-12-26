@@ -602,7 +602,7 @@ class ProductionSmokeTest {
                     instrumentation,
                     "Understand what changes performance. No projections, no causal shortcuts.",
                 )
-                assertTextEventually(instrumentation, "Finish a scored round to see it here.")
+                scrollScreenUntilText(instrumentation, "Finish a scored round to see it here.", forward = true)
 
                 clickBottomTabEventually(instrumentation, "Body")
                 assertTextEventually(instrumentation, "Context")
@@ -633,6 +633,56 @@ class ProductionSmokeTest {
             }
         } finally {
             runBlocking { prefs.setOnboarded(wasOnboarded) }
+        }
+    }
+
+    @Test
+    fun aPlannedCompetitionAndADrinkAreKeptAndShown() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = xyz.mdhv.formanalyser.app.data.AppPrefs(context)
+        val wasOnboarded = runBlocking { prefs.onboarded.first() }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val repository = Repository(context)
+        try {
+            runBlocking { prefs.setOnboarded(true) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
+                clickBottomTabEventually(instrumentation, "Calendar")
+                clickTextEventually(instrumentation, "+ Plan")
+                clickTextEventually(instrumentation, "Competition")
+                setEditableTextEventually(instrumentation, "Smoke Open")
+                scrollScreenUntilText(instrumentation, "Save", forward = true)
+                clickTextEventually(instrumentation, "Save")
+                scrollScreenUntilText(instrumentation, "Smoke Open", forward = true)
+
+                scrollScreenUntilText(instrumentation, "+ Log", forward = false)
+                clickTextEventually(instrumentation, "+ Log")
+                clickTextEventually(instrumentation, "Water")
+                clickTextEventually(instrumentation, "+ 330 ml")
+                assertTextEventually(instrumentation, "330 ml")
+
+                scrollScreenUntilText(instrumentation, "Back to types", forward = true)
+                clickTextEventually(instrumentation, "Back to types")
+                assertTextEventually(instrumentation, "Wellness check-in")
+                waitForScreenToSettle(instrumentation)
+                clickTextEventually(instrumentation, "Back to previous screen")
+                assertTextEventually(instrumentation, "← prev")
+                clickBottomTabEventually(instrumentation, "Home")
+                scrollScreenUntilText(instrumentation, "Smoke Open", forward = true)
+            }
+            runBlocking {
+                val athlete = repository.currentAthlete()!!.id
+                assertEquals("Smoke Open", repository.log.planned(athlete).single().title)
+                assertEquals(330, repository.log.waterSince(athlete, 0L).single().ml)
+            }
+        } finally {
+            runBlocking {
+                repository.currentAthlete()?.id?.let { athlete ->
+                    repository.log.planned(athlete).forEach { repository.log.deletePlanned(it.id) }
+                    repository.log.waterSince(athlete, 0L).forEach { repository.log.deleteWater(it.id) }
+                }
+                prefs.setOnboarded(wasOnboarded)
+            }
         }
     }
 
@@ -1075,6 +1125,23 @@ class ProductionSmokeTest {
             assertTextEventually(instrumentation, "Practice")
             clickTextEventually(instrumentation, "Session · 70 m")
             assertTextEventually(instrumentation, "Session review")
+        }
+        // The two videos play beside each other.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTextEventually(instrumentation, "CROCODYL  /  ARCHERY")
+            clickBottomTabEventually(instrumentation, "Progress")
+            scrollScreenUntilText(instrumentation, "Then and now", forward = true)
+            clickTextEventually(instrumentation, "Then and now")
+            assertTextEventually(instrumentation, "Earlier")
+            assertTextEventually(instrumentation, "Later")
+            assertTextEventually(instrumentation, "0.0 s")
+            scrollScreenUntilText(instrumentation, "Play both", forward = true)
+            clickTextEventually(instrumentation, "Play both")
+            assertTextEventually(instrumentation, "Pause")
+            // Played to the end, both stand past their start.
+            assertTextEventually(instrumentation, "Play both", timeoutMs = 40_000)
+            scrollScreenUntilText(instrumentation, "Earlier", forward = false)
+            assertTextAbsent(instrumentation, "0.0 s")
         }
     }
 

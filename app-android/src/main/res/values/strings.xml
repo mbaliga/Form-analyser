@@ -77,7 +77,7 @@
     </plurals>
     <string name="widget_week_unit">arrows</string>
     <string name="widget_week_unit_minutes">min trained</string>
-    <string name="widget_week_all_sports">All your sports together</string>
+    <string name="widget_week_all_sports">Sports and exercise together</string>
     <plurals name="widget_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>

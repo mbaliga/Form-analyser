@@ -45,6 +45,7 @@ class ExportViewModelQueryTest {
     @Test
     fun tablesWithoutRetractionColumnsAreDumpedWithoutTombstonePredicate() {
         assertEquals("SELECT * FROM `athletes`", ExportViewModel.tableDumpQuery("athletes"))
+        assertEquals("SELECT * FROM `goal` WHERE state != 'ARCHIVED'", ExportViewModel.tableDumpQuery("goal"))
         SQLiteDatabase.create(null).use { database ->
             database.execSQL("CREATE TABLE `athletes` (id TEXT NOT NULL)")
             database.execSQL("INSERT INTO `athletes` VALUES ('athlete-1')")

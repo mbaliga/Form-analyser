@@ -26,6 +26,7 @@ class AppPrefs(private val context: Context) {
         val CYCLE_ENABLED = booleanPreferencesKey("cycle_enabled")
         val SORENESS_CHIPS = booleanPreferencesKey("soreness_chips")      // true = chips fallback, false = mini-atlas
         val PAIRED_SESSION_WALKTHROUGH_SEEN = booleanPreferencesKey("paired_session_walkthrough_seen")
+        val WATER_GOAL_ML = intPreferencesKey("water_goal_ml")
         val SPORTS = stringPreferencesKey("sports") // CSV of Sport.id
         fun liveSession(sport: Sport) = stringPreferencesKey("live_session_${sport.id}")
     }
@@ -56,6 +57,11 @@ class AppPrefs(private val context: Context) {
     suspend fun setPlannedRestDays(v: String) = context.dataStore.edit { it[Keys.PLANNED_REST_DAYS] = v }
     suspend fun setCycleEnabled(v: Boolean) = context.dataStore.edit { it[Keys.CYCLE_ENABLED] = v }
     suspend fun setSorenessChips(v: Boolean) = context.dataStore.edit { it[Keys.SORENESS_CHIPS] = v }
+
+    /** 0 is no goal. */
+    val waterGoalMl: Flow<Int> = context.dataStore.data.map { it[Keys.WATER_GOAL_ML] ?: 0 }
+
+    suspend fun setWaterGoalMl(v: Int) = context.dataStore.edit { it[Keys.WATER_GOAL_ML] = v }
 
     val pairedSessionWalkthroughSeen: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.PAIRED_SESSION_WALKTHROUGH_SEEN] ?: false }

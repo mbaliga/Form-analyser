@@ -32,6 +32,7 @@ import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AthleteEntity
 import xyz.mdhv.formanalyser.app.data.CheckinEntity
+import xyz.mdhv.formanalyser.app.data.ExerciseLogEntity
 import xyz.mdhv.formanalyser.app.data.InjuryEntity
 import xyz.mdhv.formanalyser.app.data.LifeEventEntity
 import xyz.mdhv.formanalyser.app.data.PhysioExerciseEntity
@@ -229,9 +230,10 @@ class WidgetSourceTest {
                 db.sportSessionDao().insert(
                     SportSessionEntity("sp1", "a1", "fencing", now.toInstant().toEpochMilli(), 5_400, 6, "3 bouts", "{}", "{}"),
                 )
+                db.athleteLogDao().saveExercise(ExerciseLogEntity("ex1", "a1", now.toInstant().toEpochMilli(), "Strength", 30, 5))
             }
             val week = load(WidgetKind.THIS_WEEK) as WidgetContent.ThisWeek
-            assertEquals(90 to 1, week.model.total to week.model.sessions)
+            assertEquals(120 to 2, week.model.total to week.model.sessions)
             assertTrue(allTexts(week, WidgetKind.THIS_WEEK).none { "arrow" in it })
             val quick = load(WidgetKind.QUICK_START)
             assertTrue(allTexts(quick, WidgetKind.QUICK_START).none { "Score" in it || "scorecard" in it })

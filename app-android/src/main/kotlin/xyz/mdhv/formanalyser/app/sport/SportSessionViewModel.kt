@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.random.Random
@@ -34,6 +35,8 @@ import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.crocodyl.session.Stopwatch
 import xyz.mdhv.formanalyser.app.data.AppDatabase
 import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.data.CaptureMediaEntity
+import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.SportSessionEntity
 
 /** [readable] is false when the saved details could not be read, so changing them would lose them. */
@@ -59,6 +62,8 @@ data class SportSessionState(
     val message: String? = null,
     /** Offered for undo until the next change. */
     val deleted: SportSessionEntity? = null,
+    /** A video of the deleted session is still on this phone. */
+    val deletedHasVideo: Boolean = false,
 )
 
 /**
@@ -144,7 +149,11 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(clock = it.clock.copy(watch = Stopwatch(minutes * 60_000L)))
     }
 
-    fun discard() = stateHolder.update { it.copy(live = null, message = null) }
+    fun discard() {
+        val id = stateHolder.value.live?.id
+        stateHolder.update { it.copy(live = null, message = null) }
+        if (id != null) deleteClips(id) { true }
+    }
 
     fun save(effort: Int?, note: String) {
         val live = stateHolder.value.live ?: return
@@ -230,7 +239,9 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
             segments = listOf(SessionSegment(SegmentKind.MAIN.id, minutes * 60)),
             note = cleanNote(note),
         )
-        val startedAt = now() - daysAgo * DAY_MS - minutes * 60_000L
+        // Just after midnight, an hour ago is yesterday, and "today" was asked for.
+        val day = LocalDate.now().minusDays(daysAgo.toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val startedAt = (now() - daysAgo * DAY_MS - minutes * 60_000L).coerceAtLeast(day)
         writeThen("Added.", UUID.randomUUID().toString(), startedAt, document, effort)
     }
 
@@ -241,7 +252,8 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 AppDatabase.get(getApplication()).sportSessionDao().retract(session.entity.id, now())
             }
-            stateHolder.update { it.copy(deleted = session.entity, message = null) }
+            val video = withContext(Dispatchers.IO) { Repository(getApplication()).captureMedia(session.entity.id).isNotEmpty() }
+            stateHolder.update { it.copy(deleted = session.entity, deletedHasVideo = video, message = null) }
             loadHistory()
         }
     }
@@ -257,7 +269,33 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissDeleted() = stateHolder.update { it.copy(deleted = null) }
 
-    fun addReview(review: MovementReview) = edit { it.copy(reviews = it.reviews + review) }
+    fun addReview(review: MovementReview, videoLost: Boolean) {
+        edit { it.copy(reviews = it.reviews + review) }
+        if (videoLost) stateHolder.update { it.copy(message = "The video could not be saved, so only the numbers were added.") }
+    }
+
+    /** Takes a film out of the session under way, with its video. */
+    fun removeReview(review: MovementReview) {
+        val id = stateHolder.value.live?.id ?: return
+        edit { it.copy(reviews = it.reviews - review) }
+        deleteClips(id) { it.id == review.clipId }
+    }
+
+    /** The same for a finished session. */
+    internal fun removeReview(session: PastSession, review: MovementReview) {
+        writeThen(
+            "Removed.", session.entity.id, session.entity.startedAtEpochMs,
+            session.document.copy(reviews = session.document.reviews - review), session.entity.perceivedEffortRpe,
+        )
+        deleteClips(session.entity.id) { it.id == review.clipId }
+    }
+
+    private fun deleteClips(sessionId: String, which: (CaptureMediaEntity) -> Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val repo = Repository(getApplication())
+            repo.captureMedia(sessionId).filter(which).forEach { repo.deleteCaptureMedia(it) }
+        }
+    }
 
     // --- fencing ---
 

@@ -1,5 +1,6 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import xyz.mdhv.formanalyser.app.sport.Label
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -107,14 +108,20 @@ private fun decodePhysioExercises(
  * than popping the stack, so its arrow lands here too.
  */
 @Composable
-internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
+internal fun rememberDiscardGuard(
+    dirty: Boolean,
+    onLeave: () -> Unit,
+    title: String = "Discard changes?",
+    text: String = "What you have filled in here has not been saved.",
+    stay: String = "Keep editing",
+): () -> Unit {
     var asking by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = dirty) { asking = true }
     if (asking)
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { Text("Discard changes?") },
-            text = { Text("What you have filled in here has not been saved.") },
+            title = { Text(title) },
+            text = { Text(text) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -125,7 +132,7 @@ internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Un
                     Text("Discard", color = Hyle.Danger)
                 }
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep editing") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stay) } },
         )
     return { if (dirty) asking = true else onLeave() }
 }
@@ -468,11 +475,13 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
     fun updateExercises(value: List<Triple<String, Int, Pair<Int?, Int?>>>) {
         exercisesJson = encodePhysioExercises(value)
     }
+    var started by rememberSaveable(existing?.id) { mutableStateOf(existing?.beganDate ?: existing?.startDate ?: LocalDate.now().toString()) }
+    var choosingStart by rememberSaveable { mutableStateOf(false) }
     val dirty =
         title != (existing?.title ?: "") ||
             regions != JsonLists.decode(existing?.targetRegionsJson).toSet() ||
             schedule != JsonLists.decode(existing?.scheduleJson).toSet() ||
-            exercises != persistedExercises
+            exercises != persistedExercises || (existing != null && started != (existing.beganDate ?: existing.startDate))
     val leave = rememberDiscardGuard(dirty, onDone)
 
     Column(
@@ -499,6 +508,15 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
         HyleDayChips(schedule) { d ->
             scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
+        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now. Planned sessions count from when you added the plan.")
+        TextButton(onClick = { choosingStart = true }) {
+            Text(LocalDate.parse(started).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) + "  >")
+        }
+        if (choosingStart) DayDialog(
+            LocalDate.parse(started),
+            last = existing?.endDate?.let(LocalDate::parse) ?: LocalDate.now(),
+            onClose = { choosingStart = false },
+        ) { started = it.toString() }
         HyleSectionHeader("Exercises")
         exercises.forEachIndexed { i, (name, sets, repsHold) ->
             OutlinedTextField(
@@ -558,14 +576,14 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             Text("Add exercise")
         }
 
-        if (existing != null) {
+        if (existing != null && (existing.endDate == null || existing.endDate >= LocalDate.now().toString())) {
             var ending by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { ending = true }) { Text("End this plan", color = Hyle.Danger) }
             if (ending) {
                 AlertDialog(
                     onDismissRequest = { ending = false },
                     title = { Text("End this plan?") },
-                    text = { Text("It stops asking for sessions. What you did under it stays in your history.") },
+                    text = { Text("It stops asking for sessions. What you did under it stays in your history. An ended plan can't be started again, but you can add a new one.") },
                     confirmButton = {
                         TextButton(
                             onClick = {
@@ -580,6 +598,13 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             }
         }
 
+        if (existing != null) DeleteWithQuestion(
+            "this plan", "Its exercises and the sessions logged under it go for good. Pain you rated stays.", "Delete this plan",
+        ) {
+            vm.deletePlan(existing.id)
+            onDone()
+        }
+
         if (regions.isEmpty())
             Text(
                 "Pick at least one target region to save this plan.",
@@ -590,7 +615,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
             OutlinedButton(onClick = leave, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(
                 onClick = {
-                    vm.savePlan(existing, title, regions.toList(), schedule.toList(), exercises)
+                    vm.savePlan(existing, title, regions.toList(), schedule.toList(), exercises, LocalDate.parse(started))
                     onDone()
                 },
                 enabled = regions.isNotEmpty(),

@@ -56,6 +56,8 @@ import xyz.mdhv.formanalyser.body.BodyFace
 
 private enum class LogType(val label: String, val privateClass: Boolean = false) {
     CHECKIN("Wellness check-in"),
+    WATER("Water"),
+    EXERCISE("Exercise"),
     REST("Rest day"),
     MOOD("Mood", privateClass = true),
     LIFE("Life event", privateClass = true),
@@ -122,6 +124,8 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
             forms.SaveableStateProvider(open?.name.orEmpty()) {
             when (open) {
                 LogType.CHECKIN -> CheckinForm(vm, onDone)
+                LogType.WATER -> WaterForm(vm)
+                LogType.EXERCISE -> ExerciseForm(vm, onDone)
                 LogType.REST -> RestForm(vm, onDone)
                 LogType.MOOD -> MoodForm(vm, onDone)
                 LogType.LIFE ->
@@ -178,13 +182,14 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
 /** Asks for a day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DayDialog(day: LocalDate, last: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
+internal fun DayDialog(day: LocalDate, last: LocalDate? = null, first: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
     // The picker counts days in UTC, whatever the phone's time zone.
     val picker = rememberDatePickerState(
         day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) =
-                last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                (last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()) &&
+                    (first == null || utcTimeMillis >= first.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         },
     )
     DatePickerDialog(
@@ -235,7 +240,8 @@ private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
             LogType.CYCLE -> EntryKind.CYCLE
             LogType.MEDICATION -> EntryKind.MEDICATION
             LogType.EVENT -> EntryKind.EVENT
-            LogType.CHECKIN, null -> return
+            LogType.EXERCISE -> EntryKind.EXERCISE
+            LogType.CHECKIN, LogType.WATER, null -> return
         }
     val entries by vm.entries.collectAsState()
     val mine = entries.filter { it.kind == kind }
@@ -484,7 +490,7 @@ private fun EventForm(vm: WellnessViewModel, onDone: () -> Unit) {
     OutlinedTextField(
         title,
         { title = it.take(80) },
-        label = { Text("What is it? A competition, a trip, a new string") },
+        label = { Text("What is it? A trip, a new string") },
         modifier = Modifier.fillMaxWidth(),
     )
     TextButton(onClick = { choosing = true }) {

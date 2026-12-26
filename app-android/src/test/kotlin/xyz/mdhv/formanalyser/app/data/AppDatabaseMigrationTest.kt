@@ -64,6 +64,7 @@ class AppDatabaseMigrationTest {
             AppDatabase.MIGRATION_9_10.migrate(db)
             AppDatabase.MIGRATION_10_11.migrate(db)
             AppDatabase.MIGRATION_11_12.migrate(db)
+            AppDatabase.MIGRATION_12_13.migrate(db)
 
             assertEquals("Legacy", scalar(db, "SELECT displayName FROM athletes WHERE id = 'a1'"))
             assertEquals("38.5", scalar(db, "SELECT drawWeightLbs FROM sessions WHERE id = 's1'"))
@@ -91,6 +92,8 @@ class AppDatabaseMigrationTest {
             assertTrue(columnExists(db, "injury", "deletedAt"))
             assertTrue(columnExists(db, "score_candidate", "detectorVersion"))
             assertTrue(columnExists(db, "document", "deletedAt"))
+            listOf("planned_session", "water_log", "exercise_log", "athlete_detail").forEach { assertTrue(it, tableExists(db, it)) }
+            assertTrue(columnExists(db, "physio_plan", "beganDate"))
         } finally {
             helper.close()
             context.deleteDatabase(name)
@@ -225,6 +228,7 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_9_10,
                     AppDatabase.MIGRATION_10_11,
                     AppDatabase.MIGRATION_11_12,
+                    AppDatabase.MIGRATION_12_13,
                 )
                 // Test-only: Robolectric runs this test body ON what Room sees as the main thread
                 // (there is no separate real UI thread to hop to), so without this Room's own

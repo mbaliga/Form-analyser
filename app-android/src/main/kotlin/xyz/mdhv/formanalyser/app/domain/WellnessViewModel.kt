@@ -16,6 +16,7 @@ import xyz.mdhv.formanalyser.app.data.AppPrefs
 import xyz.mdhv.formanalyser.app.data.CheckinEntity
 import xyz.mdhv.formanalyser.app.data.CycleEntity
 import xyz.mdhv.formanalyser.app.data.EventEntity
+import xyz.mdhv.formanalyser.app.data.ExerciseLogEntity
 import xyz.mdhv.formanalyser.app.data.HiatusEntity
 import xyz.mdhv.formanalyser.app.data.LifeEventEntity
 import xyz.mdhv.formanalyser.app.data.MedicationEntity
@@ -23,6 +24,7 @@ import xyz.mdhv.formanalyser.app.data.MoodEntity
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.data.RestDayEntity
 import xyz.mdhv.formanalyser.app.data.SorenessEntity
+import xyz.mdhv.formanalyser.app.data.WaterLogEntity
 import xyz.mdhv.formanalyser.wellness.CycleEstimate
 import xyz.mdhv.formanalyser.wellness.CycleEstimator
 
@@ -66,7 +68,7 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
         const val ENTRY_LIMIT = 500
     }
 
-    enum class EntryKind { REST, MOOD, LIFE, CYCLE, MEDICATION, EVENT }
+    enum class EntryKind { REST, MOOD, LIFE, CYCLE, MEDICATION, EVENT, EXERCISE }
 
     /** Something logged earlier, listed under its own form so it can be taken back. */
     data class LoggedEntry(val kind: EntryKind, val id: String, val title: String, val detail: String, val ongoing: Boolean = false)
@@ -82,6 +84,7 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
             EntryKind.CYCLE -> repo.wellness.deleteCycle(entry.id)
             EntryKind.MEDICATION -> repo.wellness.deleteMedication(entry.id)
             EntryKind.EVENT -> repo.wellness.deleteEvent(entry.id)
+            EntryKind.EXERCISE -> repo.log.deleteExercise(entry.id)
         }
     }
 
@@ -107,7 +110,38 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
             LoggedEntry(EntryKind.MEDICATION, it.id, listOfNotNull(it.name, it.dose).joinToString(" "), day(it.ts) + if (it.taken) "" else " / not taken")
         } + w.recentEvents(ENTRY_LIMIT).map {
             LoggedEntry(EntryKind.EVENT, it.id, it.title, day(it.ts))
+        } + repo.currentAthlete()?.let { repo.log.exercise(it.id) }.orEmpty().map {
+            LoggedEntry(
+                EntryKind.EXERCISE, it.id, "${it.kind} / ${it.minutes} min",
+                listOfNotNull(day(it.ts), "effort ${it.effort} of 10", it.note).joinToString(" / "),
+            )
         }
+    }
+
+    private val _water = MutableStateFlow<List<WaterLogEntity>>(emptyList())
+    val water: StateFlow<List<WaterLogEntity>> = _water
+
+    /** What the athlete aims to drink in a day, in ml. 0 is no goal. */
+    val waterGoal = prefs.waterGoalMl
+
+    fun setWaterGoal(ml: Int) {
+        viewModelScope.launch { prefs.setWaterGoalMl(ml) }
+    }
+
+    fun logWater(ml: Int, day: LocalDate) = io {
+        val athlete = repo.currentAthlete() ?: return@io
+        val at = WaterLog.stamp(day, System.currentTimeMillis())
+        repo.log.saveWater(WaterLogEntity(UUID.randomUUID().toString(), athlete.id, at, ml))
+    }
+
+    fun deleteWater(id: String) = io { repo.log.deleteWater(id) }
+
+    fun logExercise(kind: String, minutes: Int, effort: Int, note: String, day: LocalDate) = io {
+        val athlete = repo.currentAthlete() ?: return@io
+        val at = WaterLog.stamp(day, System.currentTimeMillis())
+        repo.log.saveExercise(
+            ExerciseLogEntity(UUID.randomUUID().toString(), athlete.id, at, kind, minutes, effort, note.trim().ifEmpty { null })
+        )
     }
 
     fun load() {
@@ -119,6 +153,7 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
             _cycles.value = cycles
             withContext(Dispatchers.IO) { repo.currentAthlete() }
                 ?.let { a ->
+                    _water.value = withContext(Dispatchers.IO) { repo.log.waterSince(a.id, 0L) }
                     _recentCheckins.value =
                         withContext(Dispatchers.IO) {
                                 repo.wellness.checkinsSince(
@@ -255,7 +290,7 @@ class WellnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** [day] can be ahead, for a competition that is still to come. */
+    /** [day] can be ahead, for something that is still to come. */
     fun logEvent(title: String, day: LocalDate) = io {
         repo.wellness.insertEvent(
             EventEntity(

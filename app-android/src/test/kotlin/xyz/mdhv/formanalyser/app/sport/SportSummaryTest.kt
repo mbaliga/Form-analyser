@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import xyz.mdhv.crocodyl.session.BoutRecord
 import xyz.mdhv.crocodyl.session.ClimbRecord
+import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.crocodyl.session.RoundRecord
 import xyz.mdhv.crocodyl.session.SessionDocument
 import xyz.mdhv.crocodyl.session.SessionSegment
@@ -114,5 +115,15 @@ class SportSummaryTest {
         val document = SessionDocument(rounds = rounds, plannedRounds = 5)
         assertEquals(4, document.with(document.counted.copy(rounds = rounds.drop(1))).plannedRounds)
         assertEquals(0, document.with(document.counted.copy(rounds = emptyList())).plannedRounds)
+    }
+
+    @Test
+    fun `a film follows its climb when the grade is corrected`() {
+        val arete = ClimbRecord("c", "boulder", "v", "V4", result = "sent", name = "Arete")
+        val slab = ClimbRecord("d", "boulder", "v", "V2", result = "sent", name = "Slab")
+        fun film(label: String?) = MovementReview("climb", 30, 1.0, label = label)
+        val document = SessionDocument(climbs = listOf(arete, slab), reviews = listOf(film("Arete / V4"), film("Slab / V2"), film(null)))
+        val corrected = document.with(document.counted.copy(climbs = listOf(arete.copy(grade = "V5"), slab)))
+        assertEquals(listOf("Arete / V5", "Slab / V2", null), corrected.reviews.map { it.label })
     }
 }

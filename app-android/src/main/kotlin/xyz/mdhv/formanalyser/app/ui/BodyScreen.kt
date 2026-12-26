@@ -17,12 +17,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import xyz.mdhv.formanalyser.app.domain.*
+import xyz.mdhv.formanalyser.app.sport.Choices
+import xyz.mdhv.formanalyser.app.sport.Label
 import xyz.mdhv.formanalyser.app.ui.components.*
 import xyz.mdhv.formanalyser.app.ui.theme.*
 import xyz.mdhv.formanalyser.body.BodyFace
 import xyz.mdhv.formanalyser.body.RegionIds
+import xyz.mdhv.formanalyser.wellness.PhysioCheck
 
 private val PAIN_TAGS = listOf("sharp", "dull", "ache", "tingling", "stiff")
 
@@ -40,7 +44,8 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     val injuries by vm.injuries.collectAsState()
     val plans by vm.plans.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
-    val lastPhysio by vm.lastPhysio.collectAsState()
+    val physioSessions by vm.physioSessions.collectAsState()
+    val physioChecks by vm.physioChecks.collectAsState()
     var face by rememberSaveable { mutableStateOf(BodyFace.BACK) }
     var view by rememberSaveable { mutableStateOf("Context") }
     var dialRegion by rememberSaveable { mutableStateOf<String?>(null) }
@@ -178,6 +183,7 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             if (!ended) OutlinedButton(onClick = { logPhysioPlan = p.id }) { Text("Log") }
                         },
                     )
+                    physioChecks[p.id]?.let { PhysioProgress(it) }
                 }
                 Button(onClick = { onEditPlan(null) }, modifier = Modifier.fillMaxWidth()) {
                     Text("New physio plan")
@@ -237,14 +243,23 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
     }
     logPhysioPlan?.let { id ->
         val exercises = planExercises[id].orEmpty()
-        var done by remember(id) { mutableStateOf(setOf<String>()) }
+        var done by rememberSaveable(id) { mutableStateOf(listOf<String>()) }
+        val plan = plans.firstOrNull { it.id == id }
+        val places = plan?.let { JsonLists.decode(it.targetRegionsJson) }.orEmpty()
+        // Null follows the calendar, so a question left open past midnight means the new day.
+        var physioDay by rememberSaveable(id) { mutableStateOf<String?>(null) }
+        var showLogged by rememberSaveable(id) { mutableStateOf(false) }
+        var painNow by rememberSaveable(id) { mutableStateOf(mapOf<String, Int>()) }
         AlertDialog(
             onDismissRequest = { logPhysioPlan = null },
             title = { Text("Physio session") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PastDay(physioDay?.let(LocalDate::parse) ?: LocalDate.now(), first = plan?.let { LocalDate.parse(it.beganDate ?: it.startDate) }) { picked ->
+                        physioDay = picked.takeIf { it != LocalDate.now() }?.toString()
+                    }
                     Text(
-                        if (exercises.isEmpty()) "Saving marks today's session as done." else "Tick what you did.",
+                        if (exercises.isEmpty()) "Saving marks the session as done." else "Tick what you did.",
                         color = Hyle.OnSurfaceDim,
                     )
                     exercises.forEach { ex ->
@@ -254,20 +269,29 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                             label = { Text(ex.name) },
                         )
                     }
-                    lastPhysio[id]?.let { last ->
-                        TextButton(onClick = { vm.deletePhysioSession(last.id) }) {
-                            Text(
-                                "Remove the one from ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(last.ts))}",
-                                color = Hyle.Danger,
-                            )
+                    if (places.isNotEmpty()) Label(if (physioDay == null) "Pain now, if you like" else "Pain that day, if you like", "0 is none and 10 is the worst. A few ratings show whether it changes, so a 0 is worth adding too.")
+                    places.forEach { place ->
+                        Text(bodyRegionDisplayName(place), color = Hyle.OnBackground)
+                        Choices((0..10).toList(), painNow[place], { it.toString() }) {
+                            painNow = if (painNow[place] == it) painNow - place else painNow + (place to it)
                         }
+                    }
+                    val logged = physioSessions[id].orEmpty()
+                    if (logged.isNotEmpty() && !showLogged) TextButton(onClick = { showLogged = true }) { Text("Sessions you logged  >") }
+                    if (showLogged) logged.forEach { session ->
+                        val on = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(session.ts))
+                        DeleteWithQuestion(
+                            "the session of $on",
+                            "It can't be brought back. Pain you rated with it stays in History, where you can delete it too.",
+                            "Remove the one from $on",
+                        ) { vm.deletePhysioSession(session.id) }
                     }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.logPhysioSession(id, done.toList(), null)
+                        vm.logPhysioSession(id, done, null, painNow, physioDay?.let(LocalDate::parse) ?: LocalDate.now())
                         logPhysioPlan = null
                     },
                     enabled = exercises.isEmpty() || done.isNotEmpty(),
@@ -276,6 +300,63 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
                 }
             },
             dismissButton = { TextButton(onClick = { logPhysioPlan = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Whether pain changed since a physio plan began, or what is still needed to say so. */
+@Composable
+private fun PhysioProgress(check: PhysioCheck.Result) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (check.missing == null) {
+            Label(
+                PhysioCheck.phrase(check.places, check.leftOut.size, check.ended),
+                "Each place is compared with itself: your ratings from the four weeks before it began, and its first days, " +
+                    "against the latest two weeks. The more days you rate, the good ones too, the more it says. " +
+                    "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
+                    "ask your physio or doctor.",
+            )
+            check.places.forEach { place ->
+                Text(bodyRegionDisplayName(place.region), color = Hyle.OnBackground)
+                Text(
+                    "Pain %.1f before  >  %.1f %s, of 10  /  rated on %d and %d days".format(
+                        place.before, place.latest, if (check.ended) "at its end" else "lately", place.beforeDays, place.latestDays,
+                    ),
+                    color = Hyle.OnSurfaceDim,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            check.leftOut.forEach { place ->
+                Text(bodyRegionDisplayName(place.region), color = Hyle.OnBackground)
+                Text(
+                    listOfNotNull(
+                        place.before?.let { "Pain %.1f before".format(it) } ?: "Too few ratings from before",
+                        place.latest?.let { "pain %.1f %s".format(it, if (check.ended) "at its end" else "lately") }
+                            ?: if (check.ended) "too few at its end" else "too few lately",
+                    ).joinToString("  /  "),
+                    color = Hyle.OnSurfaceDim,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            Text(
+                when (check.missing) {
+                    PhysioCheck.Missing.REGION -> "Choose where it aims in the plan, to compare pain before and after."
+                    PhysioCheck.Missing.RATE_NOW -> "Rate the pain on two of the first three days, to have something to compare with later."
+                    PhysioCheck.Missing.BEFORE -> "There are too few pain ratings from before this plan to compare with."
+                    PhysioCheck.Missing.ENDED -> "It ended too soon to compare pain before and after."
+                    PhysioCheck.Missing.TIME -> "Pain before and after can be compared two weeks in."
+                    else -> if (check.ended) "There are too few pain ratings from its last two weeks to compare with."
+                        else "Rate your pain on two days to see whether it changed."
+                },
+                color = Hyle.OnSurfaceDim,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Text(
+            "${check.sessionsDone} done" + check.sessionsPlanned?.let { "  /  $it planned, by the days the plan has now" }.orEmpty(),
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -354,7 +435,8 @@ internal fun bodyRegionDisplayName(regionId: String): String {
         "glute" -> "Glute"
         "hamstring" -> "Hamstring"
         "calf" -> "Calf"
-        else -> error("Unmapped body region: $regionId")
+        // A file from a newer version can name a place this one doesn't know.
+        else -> return regionId.replace('_', ' ').replaceFirstChar(Char::uppercase)
     }
     return if (side == null) name else "$name, $side"
 }

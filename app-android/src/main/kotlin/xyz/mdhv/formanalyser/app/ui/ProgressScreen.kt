@@ -1,5 +1,7 @@
 package xyz.mdhv.formanalyser.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,8 +38,8 @@ import xyz.mdhv.formanalyser.scoring.RoundPack
 import xyz.mdhv.formanalyser.scoring.ScoringKind
 
 @Composable
-fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
-    LaunchedEffect(Unit) { vm.load() }
+fun ProgressScreen(vm: ProgressViewModel, onClips: () -> Unit, onBody: () -> Unit) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     val s by vm.state.collectAsState()
     val context = LocalContext.current
     var goalOpen by rememberSaveable { mutableStateOf(false) }
@@ -77,6 +79,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
                 onClick = { context.startActivity(SportSessionActivity.intent(context, p.sport)) },
             )
         }
+        item { HyleListRow("Then and now", subtitle = "Two of your videos beside each other  >", onClick = onClips) }
         s.scoreSeries?.let { series ->
             item {
                 val totals = series.points.map { it.total }
@@ -238,7 +241,7 @@ fun ProgressScreen(vm: ProgressViewModel, onBody: () -> Unit) {
         PlanDialog(
             existing,
             onDismiss = close,
-            onEnd = existing?.let { plan -> { close(); vm.endPlan(plan.id) } },
+            onDelete = existing?.let { plan -> { close(); vm.deletePlan(plan.id) } },
             onSave = { t, p, f, w, r ->
                 close()
                 vm.savePlan(existing, t, p, f, w, r)
@@ -366,7 +369,7 @@ private fun GoalRow(g: ProgressViewModel.GoalCard, vm: ProgressViewModel, rounds
                         TextButton(onClick = { vm.setGoalState(g.entity.id, GoalState.ACTIVE) }) { Text("Resume") }
                 }
                 TextButton(onClick = onEdit) { Text("Edit") }
-                DeleteWithQuestion("this goal", "Your training stays.") { vm.setGoalState(g.entity.id, GoalState.ARCHIVED) }
+                DeleteWithQuestion("this goal", "Your training stays.") { vm.deleteGoal(g.entity.id) }
             }
         }
     }
@@ -501,7 +504,7 @@ private fun GoalDialog(
 private fun PlanDialog(
     existing: TrainingPlanEntity?,
     onDismiss: () -> Unit,
-    onEnd: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     onSave: (String, String, String, Int?, String?) -> Unit,
 ) {
     var t by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
@@ -530,7 +533,7 @@ private fun PlanDialog(
         },
         dismissButton = {
             Row {
-                onEnd?.let { TextButton(onClick = it) { Text("End plan", color = Hyle.Danger) } }
+                onDelete?.let { DeleteWithQuestion("this plan", "Your training stays.", onDelete = it) }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
