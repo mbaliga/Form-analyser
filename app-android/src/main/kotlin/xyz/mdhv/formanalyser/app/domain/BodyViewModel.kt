@@ -106,6 +106,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     p.id to PhysioCheck.check(
                         JsonLists.decode(p.targetRegionsJson).toSet(),
                         LocalDate.parse(p.startDate),
+                        LocalDate.parse(p.beganDate ?: p.startDate),
                         p.endDate?.let(LocalDate::parse),
                         JsonLists.decode(p.scheduleJson).mapNotNull(::weekday).toSet(),
                         physio[p.id].orEmpty().map { dayOf(it.ts) },
@@ -223,7 +224,7 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
         regions: List<String>,
         schedule: List<String>,
         exercises: List<Triple<String, Int, Pair<Int?, Int?>>>,
-        started: LocalDate,
+        began: LocalDate,
     ) {
         viewModelScope.launch {
             val athlete = withContext(Dispatchers.IO) { repo.currentAthlete() } ?: return@launch
@@ -235,7 +236,8 @@ class BodyViewModel(app: Application) : AndroidViewModel(app) {
                     title = title.ifBlank { "Physio plan" },
                     targetRegionsJson = JsonLists.encode(regions),
                     scheduleJson = JsonLists.encode(schedule),
-                    startDate = started.toString(),
+                    startDate = existing?.startDate ?: LocalDate.now().toString(),
+                    beganDate = began.toString(),
                 )
                 repo.body.upsertPlan(
                     if (existing == null) plan

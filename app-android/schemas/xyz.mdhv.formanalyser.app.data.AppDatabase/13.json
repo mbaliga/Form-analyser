@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "85802d974573ecae832c17d3fe37ad77",
+    "identityHash": "f2d401ead550b2660412b572ae477fe9",
     "entities": [
       {
         "tableName": "athletes",
@@ -917,7 +917,7 @@
       },
       {
         "tableName": "physio_plan",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `title` TEXT NOT NULL, `targetRegionsJson` TEXT NOT NULL, `scheduleJson` TEXT NOT NULL, `startDate` TEXT NOT NULL, `endDate` TEXT, `source` TEXT NOT NULL, `notes` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `title` TEXT NOT NULL, `targetRegionsJson` TEXT NOT NULL, `scheduleJson` TEXT NOT NULL, `startDate` TEXT NOT NULL, `endDate` TEXT, `source` TEXT NOT NULL, `notes` TEXT, `beganDate` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -969,6 +969,11 @@
           {
             "fieldPath": "notes",
             "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "beganDate",
+            "columnName": "beganDate",
             "affinity": "TEXT"
           }
         ],
@@ -2809,7 +2814,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '85802d974573ecae832c17d3fe37ad77')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f2d401ead550b2660412b572ae477fe9')"
     ]
   }
 }

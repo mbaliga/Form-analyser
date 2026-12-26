@@ -93,6 +93,7 @@ class AppDatabaseMigrationTest {
             assertTrue(columnExists(db, "score_candidate", "detectorVersion"))
             assertTrue(columnExists(db, "document", "deletedAt"))
             listOf("planned_session", "water_log", "exercise_log", "athlete_detail").forEach { assertTrue(it, tableExists(db, it)) }
+            assertTrue(columnExists(db, "physio_plan", "beganDate"))
         } finally {
             helper.close()
             context.deleteDatabase(name)

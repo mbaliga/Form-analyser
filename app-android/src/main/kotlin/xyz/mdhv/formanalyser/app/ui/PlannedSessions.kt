@@ -55,7 +55,7 @@ internal fun ComingUp(plans: PlanViewModel.Plans, onOpen: (PlannedSessionEntity)
     var all by rememberSaveable { mutableStateOf(false) }
     competitions.forEach { plan ->
         PlanRow(plan, plans.today, onOpen)
-        plans.runUps[plan.id]?.let { RunUpWeeks(it, plans.today) }
+        plans.runUps[plan.id]?.let { RunUpWeeks(it, plans.today, LocalDate.parse(plan.date)) }
     }
     practices.take(if (all) practices.size else 4).forEach { PlanRow(it, plans.today, onOpen) }
     if (!all && practices.size > 4) TextButton(onClick = { all = true }) { Text("Show all ${practices.size} practices") }
@@ -77,7 +77,7 @@ internal fun PlanRow(plan: PlannedSessionEntity, today: LocalDate, onOpen: (Plan
 }
 
 @Composable
-private fun RunUpWeeks(weeks: List<RunUpWeek>, today: LocalDate) {
+private fun RunUpWeeks(weeks: List<RunUpWeek>, today: LocalDate, competition: LocalDate) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(
             "The weeks before it",
@@ -99,6 +99,11 @@ private fun RunUpWeeks(weeks: List<RunUpWeek>, today: LocalDate) {
                 )
             }
         }
+        if (weeks.last().start.plusWeeks(1) <= competition) Text(
+            "The later weeks show up as they come closer.",
+            color = Hyle.OnSurfaceDim,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -131,7 +136,7 @@ internal fun PlanForm(
     val leave = rememberDiscardGuard(changed && !saving, onClose)
 
     Text(if (old == null) "Plan" else "Change the plan", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
-    if (old?.isCompetition == true && LocalDate.parse(old.date) >= LocalDate.now()) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
+    if (old?.isCompetition == true && LocalDate.parse(old.date) >= LocalDate.now() && !changed) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
     Choices(listOf(false, true), competition, { if (it) "Competition" else "Practice" }) { competition = it }
     if (sports.size > 1 || sport !in sports) {
         Label("Sport")
@@ -147,7 +152,7 @@ internal fun PlanForm(
     TextButton(onClick = { choosing = true }) {
         Text(LocalDate.parse(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) + "  >")
     }
-    if (choosing) DayDialog(LocalDate.parse(day), onClose = { choosing = false }) { day = it.toString() }
+    if (choosing) DayDialog(LocalDate.parse(day), first = LocalDate.now().takeIf { old == null }, onClose = { choosing = false }) { day = it.toString() }
     if (old?.seriesId != null) Text("It repeats every week. A change here is for this one only.", color = Hyle.OnSurfaceDim)
     if (old == null && !competition) {
         Label("Weeks in a row")

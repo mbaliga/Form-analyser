@@ -16,6 +16,7 @@ import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.data.Repository
 import xyz.mdhv.formanalyser.app.sport.MovementText
 import xyz.mdhv.formanalyser.app.sport.PastSession
+import xyz.mdhv.formanalyser.app.sport.SportSummary
 import xyz.mdhv.formanalyser.app.ui.components.featureLabel
 
 /** A kept video with what was measured in it. Only clips with the same [subject] are worth comparing. */
@@ -47,7 +48,7 @@ class ClipsViewModel(app: Application) : AndroidViewModel(app) {
             val media = repo.allCaptureMedia().filter { File(it.path).isFile }.associateBy { it.id }
             val filmed = repo.allSportSessions(athlete.id).flatMap { PastSession.of(it).document.reviews }.mapNotNull { review ->
                 val file = media[review.clipId] ?: return@mapNotNull null
-                Clip(file.id, file.path, file.videoStartedAtMs, file.durationMs, subject(review), MovementText.lines(review).toMap(), comparable = review.kind != MovementKind.CLIMB.id || review.label != null)
+                Clip(file.id, file.path, file.videoStartedAtMs, file.durationMs, subject(review), mapOf("Filmed for" to SportSummary.clock(review.seconds * 1000L)) + MovementText.lines(review), comparable = review.kind != MovementKind.CLIMB.id || review.label != null)
             }
             val spots = repo.wellness.cameraSpots()
             val shot = repo.allSessions(athlete.id).flatMap { session ->

@@ -135,8 +135,8 @@ class FormsViewModel(app: Application) : AndroidViewModel(app) {
                         line(DetailField.WEIGHT).takeIf { sport == Sport.MUAY_THAI || it.value != null },
                         sport?.let { FormLine("Licence or member number", saved[licenceField(it)]) },
                         rig?.takeIf { sport == Sport.ARCHERY }?.let { FormLine("Bow", it.bowType.lowercase().replaceFirstChar(Char::uppercase)) },
-                        FormLine(if (sport == Sport.ARCHERY) "Shoots" else "Hand", if (athlete.handedness == "LH") "Left-handed" else "Right-handed")
-                            .takeIf { sport == Sport.ARCHERY || sport == Sport.FENCING },
+                        // Only archers are asked for it, and it is the hand that draws the bow.
+                        FormLine("Shoots", if (athlete.handedness == "LH") "Left-handed" else "Right-handed").takeIf { sport == Sport.ARCHERY },
                         FormLine("Club", athlete.club?.ifBlank { null }),
                         line(DetailField.COUNTRY),
                         line(DetailField.EMAIL), line(DetailField.PHONE), line(DetailField.ADDRESS),

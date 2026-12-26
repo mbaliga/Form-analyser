@@ -182,13 +182,14 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
 /** Asks for a day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DayDialog(day: LocalDate, last: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
+internal fun DayDialog(day: LocalDate, last: LocalDate? = null, first: LocalDate? = null, onClose: () -> Unit, onDay: (LocalDate) -> Unit) {
     // The picker counts days in UTC, whatever the phone's time zone.
     val picker = rememberDatePickerState(
         day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) =
-                last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                (last == null || utcTimeMillis <= last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()) &&
+                    (first == null || utcTimeMillis >= first.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
         },
     )
     DatePickerDialog(

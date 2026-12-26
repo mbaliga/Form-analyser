@@ -186,5 +186,5 @@ private fun Details(
         OutlinedTextField(value(id), { type(id, it) }, label = { Text(sport.label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
     MainButton(if (changed) "Save" else "Saved", Modifier.fillMaxWidth(), enabled = changed, onClick = onSave)
-    Text("Your club and hand come from Profile, and injuries from Body.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
+    Text("Your club, and an archer's hand, come from Profile, and injuries from Body.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
 }

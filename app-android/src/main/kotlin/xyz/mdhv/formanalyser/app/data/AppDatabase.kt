@@ -622,10 +622,11 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
-        /** V12 -> V13: planned sessions and competitions, water, exercise, and saved answers for forms. New tables only. */
+        /** V12 -> V13: planned sessions and competitions, water, exercise, saved answers for forms, and when a physio plan really began. */
         val MIGRATION_12_13 =
             object : Migration(12, 13) {
                 override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `physio_plan` ADD COLUMN `beganDate` TEXT")
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS `planned_session` (`id` TEXT NOT NULL, `athleteId` TEXT NOT NULL, `kind` TEXT NOT NULL, `sportId` TEXT NOT NULL, `date` TEXT NOT NULL, `title` TEXT NOT NULL, `place` TEXT, `note` TEXT, `seriesId` TEXT, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
                     )

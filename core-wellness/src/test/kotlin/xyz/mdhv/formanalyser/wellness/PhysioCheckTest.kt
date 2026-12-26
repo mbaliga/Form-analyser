@@ -4,31 +4,28 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class PhysioCheckTest {
     private val start = LocalDate.of(2027, 1, 4) // a Monday
     private val knee = setOf("knee_l")
     private fun pain(day: Int, value: Int, region: String = "knee_l") = PainDay(start.plusDays(day.toLong()), region, value)
-    private fun check(pain: List<PainDay>, day: Int, regions: Set<String> = knee, sessions: List<Int> = emptyList(), end: Int? = null) =
+    private fun check(pain: List<PainDay>, day: Int, regions: Set<String> = knee, sessions: List<Int> = emptyList(), end: Int? = null, began: Int? = null) =
         PhysioCheck.check(
-            regions, start, end?.let { start.plusDays(it.toLong()) }, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY),
+            regions, start, began?.let { start.plusDays(it.toLong()) } ?: start, end?.let { start.plusDays(it.toLong()) }, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY),
             sessions.map { start.plusDays(it.toLong()) }, pain, start.plusDays(day.toLong()),
         )
 
     @Test fun lessPainThanBeforeShowsBothNumbers() {
         val r = check(listOf(pain(-10, 6), pain(-3, 7), pain(0, 5), pain(20, 3), pain(27, 2), pain(27, 9, "back")), 28)
-        assertEquals(6.0, r.before)
-        assertEquals(2.5, r.latest)
-        assertEquals(-3.5, r.change)
-        assertEquals(3 to 2, r.beforeDays to r.latestDays)
-        assertEquals("Less pain than before you started", PhysioCheck.phrase(r.change!!))
+        assertEquals(listOf(PhysioCheck.Place("knee_l", 6.0, 3, 2.5, 2)), r.places)
+        assertEquals("Less pain than before you started", PhysioCheck.phrase(r.places, r.ended))
     }
 
     @Test fun oneRatingADayCountsTheWorst() {
         val r = check(listOf(pain(-1, 2), pain(-1, 6), pain(0, 4), pain(19, 4), pain(20, 4)), 21)
-        assertEquals(5.0, r.before)
-        assertEquals("About the same as before you started", PhysioCheck.phrase(-.5))
+        assertEquals(5.0, r.places.single().before)
+        assertEquals("Less pain than before you started", PhysioCheck.phrase(r.places, false))
+        assertEquals("About the same as before you started", PhysioCheck.phrase(listOf(PhysioCheck.Place("knee_l", 5.0, 2, 4.5, 2)), false))
     }
 
     @Test fun aPlaceIsOnlyComparedWithItself() {
@@ -39,9 +36,20 @@ class PhysioCheckTest {
         val other = check(before + elbow(20, 1) + elbow(21, 1), 25, regions = both)
         assertEquals(PhysioCheck.Missing.LATEST, other.missing)
         val r = check(before + elbow(-3, 2) + elbow(20, 1) + elbow(21, 1) + shoulder(20, 5) + shoulder(22, 5), 25, regions = both)
-        assertEquals(listOf("shoulder_l"), r.places)
-        assertEquals(6.0, r.before)
-        assertEquals(5.0, r.latest)
+        assertEquals(listOf(PhysioCheck.Place("shoulder_l", 6.0, 2, 5.0, 2)), r.places)
+    }
+
+    @Test fun placesThatWentDifferentWaysAreNeverCalledLessPain() {
+        fun place(name: String, before: Double, latest: Double) = PhysioCheck.Place(name, before, 2, latest, 2)
+        val shoulder = place("shoulder_l", 8.0, 2.0)
+        assertEquals("More pain in at least one place than before you started", PhysioCheck.phrase(listOf(place("knee_l", 2.0, 6.0), shoulder), false))
+        assertEquals("Less pain in some places than before you started", PhysioCheck.phrase(listOf(place("knee_l", 2.0, 2.0), shoulder), false))
+    }
+
+    @Test fun sessionsCountFromWhenThePlanWasAddedAndPainFromWhenPhysioBegan() {
+        val r = check(listOf(pain(-30, 6), pain(-29, 6), pain(1, 3), pain(2, 3)), 3, sessions = listOf(0), began = -28)
+        assertEquals(1, r.sessionsPlanned)
+        assertEquals(-3.0, r.places.single().change)
     }
 
     @Test fun aSessionOnTheDayThePlanEndsStillCounts() {
@@ -55,7 +63,7 @@ class PhysioCheckTest {
         assertEquals(PhysioCheck.Missing.TIME, check(before + pain(8, 1) + pain(9, 1), 10).missing)
         val r = check(before + pain(5, 1), 30)
         assertEquals(PhysioCheck.Missing.LATEST, r.missing)
-        assertNull(r.change)
+        assertEquals(emptyList(), r.places)
     }
 
     @Test fun sessionsAreCountedAgainstTheDaysOfThePlan() {
@@ -68,8 +76,8 @@ class PhysioCheckTest {
 
     @Test fun anEndedPlanIsJudgedByItsOwnLastWeeks() {
         val r = check(listOf(pain(-2, 6), pain(-1, 6), pain(18, 2), pain(20, 2), pain(60, 9)), 70, end = 21)
-        assertEquals(2.0, r.latest)
-        assertEquals("Less pain in its last two weeks than before it began", PhysioCheck.phrase(r.change!!, r.ended))
+        assertEquals(2.0, r.places.single().latest)
+        assertEquals("Less pain in its last two weeks than before it began", PhysioCheck.phrase(r.places, r.ended))
         assertEquals(PhysioCheck.Missing.ENDED, check(listOf(pain(-2, 6), pain(-1, 6)), 40, end = 9).missing)
     }
 }

@@ -128,6 +128,10 @@ internal fun ExerciseForm(vm: WellnessViewModel, onDone: () -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     var day by rememberSaveable { mutableStateOf<String?>(null) }
     Label("Training beside your sport", "Time your sport itself from Home, so that nothing is counted twice.")
+    if (vm.entries.collectAsState().value.none { it.kind == WellnessViewModel.EntryKind.EXERCISE }) Text(
+        "If you did this before too, add the last few weeks. Otherwise your training looks like it jumped.",
+        color = Hyle.OnSurfaceDim,
+    )
     Choices(EXERCISES, kind, { it }) { kind = it }
     HyleStepper(minutes, { minutes = it }, 5..600, step = 5, suffix = " min")
     Label("How hard was it?", "1 is very light and 10 is the hardest you can imagine. Effort times minutes joins your training load.")

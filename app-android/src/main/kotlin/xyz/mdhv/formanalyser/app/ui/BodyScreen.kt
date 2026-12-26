@@ -298,26 +298,24 @@ fun BodyScreen(vm: BodyViewModel, onEditInjury: (String?) -> Unit, onEditPlan: (
 @Composable
 private fun PhysioProgress(check: PhysioCheck.Result) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        val change = check.change
-        if (change != null) {
+        if (check.missing == null) {
             Label(
-                PhysioCheck.phrase(change, check.ended),
-                "It takes the places you rated both before and lately, and sets your ratings from the four weeks before the plan, and its first days, against the latest two weeks. The more days you rate, the good ones too, the more it says. " +
+                PhysioCheck.phrase(check.places, check.ended),
+                "Each place is compared with itself: your ratings from the four weeks before it began, and its first days, " +
+                    "against the latest two weeks. The more days you rate, the good ones too, the more it says. " +
                     "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
                     "ask your physio or doctor.",
             )
-            Text(
-                "Pain %.1f before  >  %.1f %s, of 10  /  %s".format(
-                    check.before, check.latest, if (check.ended) "at its end" else "lately",
-                    check.places.joinToString { bodyRegionDisplayName(it).lowercase() },
-                ),
-                color = Hyle.OnBackground,
-            )
-            Text(
-                "Rated on ${check.beforeDays} days before and ${check.latestDays} after",
-                color = Hyle.OnSurfaceDim,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            check.places.forEach { place ->
+                Text(bodyRegionDisplayName(place.region), color = Hyle.OnBackground)
+                Text(
+                    "Pain %.1f before  >  %.1f %s, of 10  /  rated on %d and %d days".format(
+                        place.before, place.latest, if (check.ended) "at its end" else "lately", place.beforeDays, place.latestDays,
+                    ),
+                    color = Hyle.OnSurfaceDim,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         } else {
             Text(
                 when (check.missing) {

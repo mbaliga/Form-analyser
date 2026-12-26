@@ -35,7 +35,7 @@ class FormsViewModelTest {
         assertEquals("Sam Lee", lines.of("Full name"))
         assertEquals("The day before the birthday", "18", lines.of("Age on the day"))
         assertEquals("F12", lines.of("Licence or member number"))
-        assertEquals("Left-handed", lines.of("Hand"))
+        assertTrue("A fencer was never asked for a hand", lines.none { it.label == "Shoots" || it.label == "Hand" })
         assertEquals("River Club", lines.of("Club"))
         assertNull(lines.of("Email"))
         assertTrue("Fencing asks for no weight", lines.none { it.label.startsWith("Weight") })

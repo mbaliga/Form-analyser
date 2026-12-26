@@ -469,13 +469,13 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
     fun updateExercises(value: List<Triple<String, Int, Pair<Int?, Int?>>>) {
         exercisesJson = encodePhysioExercises(value)
     }
-    var started by rememberSaveable(existing?.id) { mutableStateOf(existing?.startDate ?: LocalDate.now().toString()) }
+    var started by rememberSaveable(existing?.id) { mutableStateOf(existing?.beganDate ?: existing?.startDate ?: LocalDate.now().toString()) }
     var choosingStart by rememberSaveable { mutableStateOf(false) }
     val dirty =
         title != (existing?.title ?: "") ||
             regions != JsonLists.decode(existing?.targetRegionsJson).toSet() ||
             schedule != JsonLists.decode(existing?.scheduleJson).toSet() ||
-            exercises != persistedExercises || (existing != null && started != existing.startDate)
+            exercises != persistedExercises || (existing != null && started != (existing.beganDate ?: existing.startDate))
     val leave = rememberDiscardGuard(dirty, onDone)
 
     Column(
@@ -502,7 +502,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
         HyleDayChips(schedule) { d ->
             scheduleJson = JsonLists.encode((if (d in schedule) schedule - d else schedule + d).toList())
         }
-        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now.")
+        Label("When it began", "If you had started before you added the plan here, set the real day. Pain before that day is compared with pain now. Sessions count from when you added the plan.")
         TextButton(onClick = { choosingStart = true }) {
             Text(LocalDate.parse(started).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) + "  >")
         }
