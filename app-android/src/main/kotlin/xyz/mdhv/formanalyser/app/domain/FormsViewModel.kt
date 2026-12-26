@@ -87,10 +87,11 @@ class FormsViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = withContext(Dispatchers.IO) {
                 val athlete = repo.currentAthlete() ?: return@withContext null
                 answers.forEach { (field, typed) ->
-                    val id = "${athlete.id}:$field"
                     val value = typed.trim()
-                    if (value.isEmpty()) repo.log.deleteDetail(id)
-                    else repo.log.saveDetail(AthleteDetailEntity(id, athlete.id, field, value, System.currentTimeMillis()))
+                    repo.log.deleteDetail(athlete.id, field)
+                    if (value.isNotEmpty()) {
+                        repo.log.saveDetail(AthleteDetailEntity("${athlete.id}:$field", athlete.id, field, value, System.currentTimeMillis()))
+                    }
                 }
                 read()
             }

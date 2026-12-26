@@ -90,7 +90,10 @@ interface AthleteLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveDetail(row: AthleteDetailEntity)
 
-    @Query("SELECT * FROM athlete_detail WHERE athleteId = :athleteId") suspend fun details(athleteId: String): List<AthleteDetailEntity>
+    /** Oldest first, so the newest answer wins where an added export brought a second one. */
+    @Query("SELECT * FROM athlete_detail WHERE athleteId = :athleteId ORDER BY updatedAtMs")
+    suspend fun details(athleteId: String): List<AthleteDetailEntity>
 
-    @Query("DELETE FROM athlete_detail WHERE id = :id") suspend fun deleteDetail(id: String)
+    @Query("DELETE FROM athlete_detail WHERE athleteId = :athleteId AND field = :field")
+    suspend fun deleteDetail(athleteId: String, field: String)
 }
