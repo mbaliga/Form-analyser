@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import xyz.mdhv.crocodyl.session.Sport
 import xyz.mdhv.formanalyser.app.data.PlannedSessionEntity
 import xyz.mdhv.formanalyser.app.domain.DetailField
@@ -74,14 +75,27 @@ fun FormsScreen(vm: FormsViewModel, competitionId: String?, onLeave: () -> Unit)
                 vm.save(changed) { typed = emptyMap() }
             }
             FormTab.ENTRY -> {
+                if (changed.isNotEmpty()) Unsaved { vm.save(changed) { typed = emptyMap() } }
                 val competition = state.competitions.firstOrNull { it.id == chosen } ?: state.competitions.firstOrNull()
-                if (state.competitions.size > 1) Choices(state.competitions, competition, PlannedSessionEntity::title) { chosen = it.id }
+                if (state.competitions.size > 1) Choices(state.competitions, competition, { "${it.title}, ${LocalDate.parse(it.date).format(competitionDay)}" }) { chosen = it.id }
                 if (competition == null) Text("Plan a competition in the calendar and its name, date and place join in.", color = Hyle.OnSurfaceDim)
                 Sheet(state, FormKind.ENTRY, competition) { tab = FormTab.DETAILS }
             }
-            FormTab.MEDICAL -> Sheet(state, FormKind.MEDICAL, null) { tab = FormTab.DETAILS }
+            FormTab.MEDICAL -> {
+                if (changed.isNotEmpty()) Unsaved { vm.save(changed) { typed = emptyMap() } }
+                Sheet(state, FormKind.MEDICAL, null) { tab = FormTab.DETAILS }
+            }
         }
     }
+}
+
+private val competitionDay = DateTimeFormatter.ofPattern("d MMM")
+
+/** The forms show saved answers only, so newer ones that wait are named here. */
+@Composable
+private fun Unsaved(onSave: () -> Unit) {
+    Text("You changed some details and haven't saved them. This form still shows the old ones.", color = Hyle.OnBackground)
+    QuietButton("Save the changes", onClick = onSave)
 }
 
 @Composable

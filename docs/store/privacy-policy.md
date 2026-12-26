@@ -22,7 +22,7 @@ which you start yourself.
   <!-- C01: app-android/build.gradle.kts:196-266 -->
 - **Your data lives on your phone**, in the app's own storage, and is excluded from Android cloud
   backup and device-to-device transfer.
-  <!-- C02: app-android/src/main/AndroidManifest.xml:30-32; app-android/src/main/res/xml/backup_rules.xml:4; app-android/src/main/res/xml/data_extraction_rules.xml:5-26 -->
+  <!-- C02: app-android/src/main/AndroidManifest.xml:32-34; app-android/src/main/res/xml/backup_rules.xml:4; app-android/src/main/res/xml/data_extraction_rules.xml:5-26 -->
 - **Data leaves your phone in four ways, and only because you ask:** a question to an online AI
   coach, a file you export or share, form answers you copy or send, and a mail you send to report an AI answer. With no API key
   entered, the app makes no network request at all.
@@ -49,7 +49,7 @@ Crocodyl watches you through the camera to estimate your pose.
   Crocodyl save what you film, in any sport, to a video file. <!-- C10: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:39; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:423-430; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:466-470 -->
 - That file is written without sound to the app's private files, which other apps and a computer
   plugged into the phone cannot open.
-  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:481-491; app-android/src/main/AndroidManifest.xml:6-18 -->
+  <!-- C11: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:481-491; app-android/src/main/AndroidManifest.xml:6-20 -->
 - You choose how long clips are kept: forever (the default), 30 days or 7 days. Expired clips are
   removed the next time the training workspace opens. <!-- C12: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/data/AppPrefs.kt:40-42; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:431-440; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/domain/SessionViewModel.kt:187-196 -->
 - You can delete a clip yourself at any time, from the Review screen or in Settings → Capture, which lists every
@@ -61,7 +61,7 @@ Crocodyl watches you through the camera to estimate your pose.
   picture and no video. The positions of your joints are held in memory while you film, turned into a
   few numbers (for example, how many lunges), and dropped. The numbers, and the video if you keep raw
   video, are saved only when you add them to the session. Discard them and the video is deleted.
-  <!-- C81: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseCamera.kt:36-41,109-134; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/sport/MovementReviewViewModel.kt:59-78,104-114; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseFrameBuffer.kt:32-36 -->
+  <!-- C81: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseCamera.kt:36-41,109-134; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/sport/MovementReviewViewModel.kt:59-78,104-116; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/capture/PoseFrameBuffer.kt:32-36 -->
 - **Other people.** Crocodyl measures one body and does not recognise anyone. If someone else is in
   the picture, please ask them first, and for anyone under 18, a parent or guardian too.
 - **End Scan** reads a photo of a target into memory so you can mark your arrows. Crocodyl does
@@ -112,19 +112,19 @@ trained if archery is not one of your sports, the next
 scheduled physio day with how many exercises and plans it holds, your readiness level with the
 latest check-in's energy, sleep, number of sore regions and workload ratio, and your active rig with
 its recorded tuning.
-<!-- C70: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:63-82,117-230; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetRenderer.kt:327-329 -->
+<!-- C70: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:63-82,117-231; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetRenderer.kt:327-329 -->
 A widget never shows a physio plan's name, body regions or notes, the details of an injury, or any
 mood, life-event, cycle, medication or document entry. The readiness widget shows the level, never
 the reasons behind it; as in the app, pain, an injury or a life event can lower that level.
-<!-- C71: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetModel.kt:427-438,506-512; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:175-213 -->
+<!-- C71: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetModel.kt:427-438,506-512; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:176-214 -->
 Android and your launcher (the app that draws your home screen) receive and draw what a widget
 shows, on your phone, and anyone who can see your home screen can read it. Remove the widget to
 stop.
-<!-- C72: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetRefresh.kt:152; app-android/src/main/AndroidManifest.xml:84-191 -->
+<!-- C72: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetRefresh.kt:152; app-android/src/main/AndroidManifest.xml:86-193 -->
 Widgets make no network request, and Crocodyl keeps no separate copy of your data for them. The only
 file they write holds the app's version number, when the database could not be opened, so that
 widgets stop retrying until you open the app.
-<!-- C73: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:262-289 -->
+<!-- C73: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/widget/WidgetSource.kt:263-290 -->
 
 ## What can leave your phone
 
@@ -189,7 +189,7 @@ maker runs no server and receives none of these requests.
 | DeepSeek | `https://api.deepseek.com/v1/chat/completions` | `https://api.deepseek.com/v1/models` | `Authorization: Bearer` header <!-- C42: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:37; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/ModelDiscovery.kt:80 --> |
 
 - Requests use HTTPS; the app does not allow plain-HTTP traffic.
-  <!-- C43: app-android/src/main/AndroidManifest.xml:38; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:335; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:182; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:296; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:155 -->
+  <!-- C43: app-android/src/main/AndroidManifest.xml:40; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/AnthropicClient.kt:335; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/OpenAiClient.kt:182; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/GoogleClient.kt:296; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/DeepSeekClient.kt:155 -->
 - The provider also sees your internet address, as any website does.
 - The provider's own terms and privacy policy govern what it does with a request.
   [OWNER: state your position on the AI providers as sub-processors, and whether any data
@@ -197,14 +197,15 @@ maker runs no server and receives none of these requests.
 
 ### 2. Exports and sharing
 
-- **You choose what goes into an export.** An export holds your training only, with planned days, rest days, pauses and events, unless you
-  choose to add health data. Then you switch on each part yourself: check-ins with water, injuries with
+- **You choose what goes into an export.** An export holds your training only, with exercise,
+  planned days, rest days, pauses, events and the notes on them, unless you choose
+  to add health data. Then you switch on each part yourself: check-ins with water, injuries with
   pain and physio, medication, documents, and your saved answers for forms. Private data (mood, life events, cycle, and raw-video records)
   can never be included.
   <!-- C44: core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ExportTier.kt:13-22; core-exchange/src/main/kotlin/xyz/mdhv/formanalyser/exchange/ConsentFilter.kt:66-72; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:96-125 -->
 - **Forms.** In Settings → Forms you can copy your saved answers or send them with another app. They
   go only where you paste or send them. The coach never gets them.
-  <!-- C80: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/FormsScreen.kt:86-140 -->
+  <!-- C80: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/FormsScreen.kt:100-154 -->
 - Before you export, the screen lists what will leave the device and what stays.
   <!-- C45: app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/ExportScreen.kt:127-152 -->
 - Your sport sessions are part of an export, including your notes, the names of your climbs and any
@@ -256,7 +257,7 @@ A unit test checks both halves.
 <!-- C57: app-android/src/test/kotlin/xyz/mdhv/formanalyser/app/MediaPipeTelemetrySinkTest.kt:28-50 -->
 The release preflight fails if the built app's manifest contains the backend, its scheduler services
 or `ACCESS_NETWORK_STATE`, and the app's own manifest strips that permission.
-<!-- C58: tools/release/verify_manifest_contract.py:11-25,73-85; tools/release/verify_android_release.sh:55; app-android/src/main/AndroidManifest.xml:24 -->
+<!-- C58: tools/release/verify_manifest_contract.py:11-25,73-85; tools/release/verify_android_release.sh:55; app-android/src/main/AndroidManifest.xml:26 -->
 
 The app declares no Firebase, Google Play services, advertising, billing or crash-reporting library,
 and a test fails the build if one is added.
@@ -270,11 +271,11 @@ licences.
 |---|---|
 | `CAMERA` | To see your form, to photograph a document for the vault and to photograph a target for End Scan. Camera frames are analysed on your device. The camera is optional: the app installs and works without one. <!-- C60: app-android/src/main/AndroidManifest.xml:6,11-14; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/CaptureScreen.kt:108-110; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/InjuryPhysioScreens.kt:274-289; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/EndScanScreen.kt:123-130 --> |
 | `VIBRATE` | Haptic cues, for example to confirm a recorded arrow. You can turn them off in Settings → Appearance. <!-- C61: app-android/src/main/AndroidManifest.xml:7-10; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/theme/HyleHaptics.kt:61-66; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ui/SettingsScreens.kt:491-498 --> |
-| `INTERNET` | Only for the optional online AI coach and the key test described above. <!-- C62: app-android/src/main/AndroidManifest.xml:16-18; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:75,127,187 --> |
+| `INTERNET` | Only for the optional online AI coach and the key test described above. <!-- C62: app-android/src/main/AndroidManifest.xml:18-20; app-android/src/main/kotlin/xyz/mdhv/formanalyser/app/ai/providers/HttpJson.kt:75,127,187 --> |
 
 These three are the complete list. The app does not ask for location, contacts, the microphone,
 storage, notifications or network-state access.
-<!-- C63: app-android/src/main/AndroidManifest.xml:5-24; tools/release/verify_manifest_contract.py:11-16 -->
+<!-- C63: app-android/src/main/AndroidManifest.xml:5-26; tools/release/verify_manifest_contract.py:11-16 -->
 The Android support library also declares one internal permission,
 `com.asoc.crocodyl.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, that only this app can hold; it is not
 something you are asked about.

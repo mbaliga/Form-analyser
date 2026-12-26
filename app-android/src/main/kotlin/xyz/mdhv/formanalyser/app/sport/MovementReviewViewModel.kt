@@ -109,9 +109,10 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun read(kind: MovementKind) {
+        val filmed = (stateHolder.value as? FilmState.Filming)?.let { ((System.currentTimeMillis() - it.startedAtMs) / 1_000).toInt() } ?: 0
         stateHolder.value = FilmState.Reading
         val frames = recorder.stop()?.frames.orEmpty()
-        stateHolder.value = FilmState.Done(withContext(Dispatchers.Default) { kind.read(frames) })
+        stateHolder.value = FilmState.Done(withContext(Dispatchers.Default) { kind.read(frames, filmed) })
     }
 
     fun reset() {

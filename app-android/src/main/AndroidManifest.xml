@@ -12,6 +12,8 @@
          and required="true" made it un-installable on camera-less Chromebooks — which is exactly
          the desktop form factor the roadmap targets. CaptureScreen degrades gracefully. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- The CAMERA permission asks for a rear camera on its own unless this says otherwise. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- BYOK cloud coach calls only. On-device coaching and everything else stay offline; no key,
          no call. The AI coach is opt-in and every provider is bring-your-own-key. -->

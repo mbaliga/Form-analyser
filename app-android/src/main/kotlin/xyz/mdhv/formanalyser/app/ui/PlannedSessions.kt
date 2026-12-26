@@ -132,6 +132,7 @@ internal fun PlanForm(
     var saving by rememberSaveable { mutableStateOf(false) }
     val sport = Sport.fromId(sportId) ?: sports.first()
     val changed = title != old?.title.orEmpty() || place != old?.place.orEmpty() || note != old?.note.orEmpty() ||
+        (old == null && (weeks > 1 || day != firstDay.toString())) ||
         (old != null && (day != old.date || sportId != old.sportId || competition != old.isCompetition))
     val leave = rememberDiscardGuard(changed && !saving, onClose)
 

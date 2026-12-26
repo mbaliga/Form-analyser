@@ -130,7 +130,7 @@ private fun TwoClips(first: Clip, second: Clip, all: List<Clip>, onFirst: (Clip)
     MainButton(if (playing) "Pause" else if (players.size > 1) "Play both" else "Play", Modifier.fillMaxWidth(), players.all { it.ready || it.failed } && players.any { it.ready }) {
         if (playing) stop() else {
             // At the end, playing starts again from where it was lined up.
-            if (players.any { it.positionMs >= it.lengthMs - 60 }) players.forEachIndexed { i, p -> p.seek(marks?.getOrNull(i) ?: 0) }
+            if (players.any { it.ready && it.positionMs >= it.lengthMs - 60 }) players.forEachIndexed { i, p -> p.seek(marks?.getOrNull(i) ?: 0) }
             else if (marks == null) marks = players.map { it.positionMs }
             playing = true
         }

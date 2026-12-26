@@ -176,4 +176,13 @@ class MovementTest {
         assertEquals(2.0, alone.getValue("longest_still_s"), .6)
         assertEquals(1.0, alone.getValue("path_ratio"), .1)
     }
+
+    @Test fun aFilmWithNobodyInItKeepsItsLength() {
+        val nobody = MovementKind.CLIMB.read(emptyList(), 180)
+        assertEquals(180 to 0.0, nobody.seconds to nobody.coverage)
+        assertEquals(false, nobody.usable)
+        val brief = MovementKind.FOOTWORK.read(film(3) { fencer(.2, 1) }, 60)
+        assertEquals(60, brief.seconds)
+        assertEquals(true, brief.coverage < 0.1)
+    }
 }

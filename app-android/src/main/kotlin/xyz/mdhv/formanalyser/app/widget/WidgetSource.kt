@@ -123,7 +123,8 @@ internal object WidgetSource {
         val timed = db.sportSessionDao().allForAthlete(athlete.id)
         if (!archer) {
             // Nobody shoots here, so the week is measured in minutes trained.
-            val minutes = timed.map { TrainingVolume.Point(it.startedAtEpochMs, (it.durationSeconds + 30) / 60) }
+            val minutes = timed.map { TrainingVolume.Point(it.startedAtEpochMs, (it.durationSeconds + 30) / 60) } +
+                db.athleteLogDao().exercise(athlete.id).map { TrainingVolume.Point(it.ts, it.minutes) }
             return WidgetContent.ThisWeek(WeekVolume.model(minutes, zone, today, firstDay, plan = null, minutes = true))
         }
 

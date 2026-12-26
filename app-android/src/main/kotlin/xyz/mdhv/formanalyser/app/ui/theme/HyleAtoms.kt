@@ -95,7 +95,7 @@ fun HyleStepper(
             text = {
                 OutlinedTextField(
                     text,
-                    { typed = it.filter(Char::isDigit).take(4) },
+                    { typed = it.filter(Char::isDigit).take(range.last.toString().length) },
                     label = { Text("${range.first} to ${range.last}$suffix") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,

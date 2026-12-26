@@ -1,6 +1,7 @@
 package xyz.mdhv.formanalyser.app.sport
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,8 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
         finishing = false
         vm.keepGoing()
     }
+    // The arrow does what the phone's own back does, so a film or a half-finished session asks first.
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     KeepScreenOn(live != null && !finishing)
 
     Scaffold(containerColor = Hyle.Background) { insets ->
@@ -84,7 +87,7 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { back?.onBackPressed() ?: onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Hyle.OnBackground)
                 }
                 Text(sport.label, color = Hyle.OnBackground, style = MaterialTheme.typography.headlineMedium)

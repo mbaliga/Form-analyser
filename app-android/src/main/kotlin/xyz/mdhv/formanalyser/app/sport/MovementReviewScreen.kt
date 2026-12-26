@@ -40,6 +40,7 @@ import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.capture.PoseCamera
 import xyz.mdhv.formanalyser.app.capture.cameraPermissionRequiresSettings
 import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.ui.DeleteQuestion
 import xyz.mdhv.formanalyser.app.ui.rememberDiscardGuard
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 
@@ -64,8 +65,8 @@ internal fun MovementReviewScreen(
         onClose()
     }
     BackHandler(onBack = close)
-    // A film that is ready to add is not thrown away by one gesture.
-    val waiting = state.let { it is FilmState.Done && (it.reading.usable || (keepVideo == true && videoSaved == true)) }
+    // A film under way or ready to add is not thrown away by one gesture.
+    val waiting = state is FilmState.Filming || state.let { it is FilmState.Done && (it.reading.usable || (keepVideo == true && videoSaved == true)) }
     rememberDiscardGuard(
         waiting && !keeping, close,
         title = "Discard this film?", text = "It has not been added to your session.", stay = "Keep it here",
@@ -222,6 +223,8 @@ private fun Result(
     onClose: () -> Unit,
 ) {
     val reading = state.reading
+    var again by remember { mutableStateOf(false) }
+    if (again) DeleteQuestion("this film", "It has not been added to your session.", { again = false }, onAgain)
     val review = MovementReview(kind.id, reading.seconds, reading.coverage, reading.metrics)
     if (!reading.usable) {
         Text(
@@ -230,7 +233,7 @@ private fun Result(
                 "measure. Move the phone further back or add light.",
             color = Hyle.OnBackground,
         )
-        MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy, onClick = onAgain)
+        MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy) { if (hasVideo) again = true else onAgain() }
         // Kept without numbers, because the athlete asked for films to be kept.
         if (hasVideo) QuietButton("Keep the video only", enabled = !busy) { onKeep(review.copy(metrics = emptyMap())) }
         QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy, onClick = onClose)
@@ -244,7 +247,7 @@ private fun Result(
     video?.let { Text(it, color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium) }
     MainButton("Add to session", Modifier.fillMaxWidth(), enabled = !busy) { onKeep(review) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        QuietButton("Film again", enabled = !busy, onClick = onAgain)
+        QuietButton("Film again", enabled = !busy) { again = true }
         QuietButton("Discard", enabled = !busy, onClick = onClose)
     }
 }

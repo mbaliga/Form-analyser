@@ -583,7 +583,7 @@ fun PhysioPlanEditScreen(vm: BodyViewModel, planId: String?, onDone: () -> Unit)
                 AlertDialog(
                     onDismissRequest = { ending = false },
                     title = { Text("End this plan?") },
-                    text = { Text("It stops asking for sessions. What you did under it stays in your history.") },
+                    text = { Text("It stops asking for sessions. What you did under it stays in your history. An ended plan can't be started again, but you can add a new one.") },
                     confirmButton = {
                         TextButton(
                             onClick = {
