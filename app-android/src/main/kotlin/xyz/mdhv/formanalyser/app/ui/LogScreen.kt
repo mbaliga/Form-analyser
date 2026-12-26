@@ -56,6 +56,8 @@ import xyz.mdhv.formanalyser.body.BodyFace
 
 private enum class LogType(val label: String, val privateClass: Boolean = false) {
     CHECKIN("Wellness check-in"),
+    WATER("Water"),
+    EXERCISE("Exercise"),
     REST("Rest day"),
     MOOD("Mood", privateClass = true),
     LIFE("Life event", privateClass = true),
@@ -122,6 +124,8 @@ fun LogScreen(vm: WellnessViewModel, cycleEnabled: Boolean, onDone: () -> Unit) 
             forms.SaveableStateProvider(open?.name.orEmpty()) {
             when (open) {
                 LogType.CHECKIN -> CheckinForm(vm, onDone)
+                LogType.WATER -> WaterForm(vm)
+                LogType.EXERCISE -> ExerciseForm(vm, onDone)
                 LogType.REST -> RestForm(vm, onDone)
                 LogType.MOOD -> MoodForm(vm, onDone)
                 LogType.LIFE ->
@@ -235,7 +239,8 @@ private fun LoggedEntries(vm: WellnessViewModel, type: LogType?) {
             LogType.CYCLE -> EntryKind.CYCLE
             LogType.MEDICATION -> EntryKind.MEDICATION
             LogType.EVENT -> EntryKind.EVENT
-            LogType.CHECKIN, null -> return
+            LogType.EXERCISE -> EntryKind.EXERCISE
+            LogType.CHECKIN, LogType.WATER, null -> return
         }
     val entries by vm.entries.collectAsState()
     val mine = entries.filter { it.kind == kind }

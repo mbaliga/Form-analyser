@@ -31,6 +31,7 @@ fun QuickAddSheet(
     onEquipment: () -> Unit,
     onGoal: () -> Unit,
     onPlan: () -> Unit,
+    onPlanDay: () -> Unit,
     onEventOrNote: () -> Unit,
     onImport: () -> Unit,
 ) {
@@ -45,10 +46,12 @@ fun QuickAddSheet(
             add(QuickAddAction("Equipment change", "Rig and tuning", onEquipment))
         }
         add(QuickAddAction("Wellness", "Sleep, energy, soreness", onWellness))
+        add(QuickAddAction("Water or exercise", "What you drank, and training beside your sport", onWellness))
         add(QuickAddAction("Rest day", "Keeps your rhythm going", onWellness))
         add(QuickAddAction("Goal", "Set a target against your own history", onGoal))
         add(QuickAddAction("Training plan", "What the next weeks are for", onPlan))
-        add(QuickAddAction("Event or note", "A competition, travel, a busy week", onEventOrNote))
+        add(QuickAddAction("Practice or competition", "Put a day to come in the calendar", onPlanDay))
+        add(QuickAddAction("Event or note", "Travel, a busy week", onEventOrNote))
         add(QuickAddAction("Import", "Bring in a Crocodyl file", onImport))
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {

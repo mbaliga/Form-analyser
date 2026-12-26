@@ -21,11 +21,14 @@ import java.time.ZoneId
 
 /** What the calendar knows about one day (icon stack + hiatus band). */
 data class DayMarks(
+    /** Training of any kind. */
     val session: Boolean = false,
+    val sport: Boolean = false,
     val rest: Boolean = false,
     val checkin: Boolean = false,
     val event: Boolean = false,
     val events: List<String> = emptyList(),
+    val exercise: List<String> = emptyList(),
     val hiatus: Boolean = false,
 )
 
@@ -69,6 +72,9 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
                     .map { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }.toSet()
                 val events = repo.wellness.recentEvents(500)
                     .groupBy({ Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }, { it.title })
+                val exercise = repo.log.exercise(athlete.id)
+                    .groupBy({ Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }, { "${it.kind.lowercase()} ${it.minutes} min" })
+                val sportDays = assembler.sportDays(athlete.id).map { it.date }.toSet()
                 val hiatuses = repo.wellness.allHiatuses().map {
                     LocalDate.parse(it.startDate) to (it.endDate?.let(LocalDate::parse) ?: today)
                 }
@@ -88,10 +94,12 @@ class CalendarViewModel(app: Application) : AndroidViewModel(app) {
                             d,
                             DayMarks(
                                 session = d in sessions,
+                                sport = d in sportDays,
                                 rest = d in rests,
                                 checkin = d in checkins,
                                 event = d in events,
                                 events = events[d].orEmpty(),
+                                exercise = exercise[d].orEmpty(),
                                 hiatus = hiatuses.any { (s, e) -> !d.isBefore(s) && !d.isAfter(e) },
                             ),
                         )

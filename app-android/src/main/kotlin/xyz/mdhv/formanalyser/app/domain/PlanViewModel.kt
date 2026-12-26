@@ -56,6 +56,14 @@ class PlanViewModel(app: Application) : AndroidViewModel(app) {
     private val _plans = MutableStateFlow<Plans?>(null)
     val plans: StateFlow<Plans?> = _plans
 
+    private val _asked = MutableStateFlow(false)
+    /** True when another screen asked for a new plan. */
+    val asked: StateFlow<Boolean> = _asked
+
+    fun startNew() { _asked.value = true }
+
+    fun started() { _asked.value = false }
+
     fun load() = change {}
 
     /** [changed] runs once the plans on show are the new ones. */

@@ -511,6 +511,10 @@ private fun MainShell() {
             { nav.navigate(Routes.S_RIGS) },
             { nav.navigate(Routes.PROGRESS) },
             { nav.navigate(Routes.PROGRESS) },
+            {
+                planVm.startNew()
+                navigateTab(nav, Routes.CALENDAR)
+            },
             { nav.navigate(Routes.LOG) },
             { nav.navigate(Routes.S_EXPORT) },
         )

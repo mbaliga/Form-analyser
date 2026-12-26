@@ -631,6 +631,7 @@ object WidgetTables {
                     "sessions",
                     "shots",
                     "sport_session",
+                    "exercise_log",
                     "checkin",
                     "soreness",
                     "hiatus",

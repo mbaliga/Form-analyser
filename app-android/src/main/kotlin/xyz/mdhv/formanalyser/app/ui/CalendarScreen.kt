@@ -59,9 +59,16 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onLog: () -> Un
         planVm.load()
     }
     val plans by planVm.plans.collectAsState()
+    val asked by planVm.asked.collectAsState()
     // The id of the plan being changed, NEW for a new one, or null.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(asked) {
+        if (asked) {
+            editing = NEW
+            planVm.started()
+        }
+    }
     val month by vm.month.collectAsState()
     val marks by vm.marks.collectAsState()
     val streak by vm.streak.collectAsState()
@@ -140,7 +147,7 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onLog: () -> Un
                 known?.on(day)?.forEach { plan -> PlanRow(plan, known.today) { editing = it.id } }
             }
             Text(
-                "● session   ◇ planned   ◆ competition   ◦ rest   · check-in   ✦ event   ░ hiatus",
+                "● training   ◇ planned   ◆ competition   ◦ rest   · check-in   ✦ event   ░ hiatus",
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -169,7 +176,7 @@ private fun StreakStrip(marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.D
                 val mark = marks[date]
                 val (glyph, meaning, color) = when {
                     mark?.hiatus == true -> Triple("░", "hiatus", Hyle.OnSurfaceDim)
-                    mark?.session == true -> Triple("●", "session", Hyle.RadiumGreen)
+                    mark?.session == true -> Triple("●", "training", Hyle.RadiumGreen)
                     mark?.rest == true -> Triple("◦", "rest", Hyle.OnSurfaceDim)
                     mark?.checkin == true -> Triple("·", "check-in", Hyle.Accent)
                     else -> Triple("○", "no logged activity", Hyle.OnSurfaceDim)
@@ -200,7 +207,8 @@ private fun StreakStrip(marks: Map<LocalDate, xyz.mdhv.formanalyser.app.domain.D
 
 private fun dayText(m: xyz.mdhv.formanalyser.app.domain.DayMarks?): String =
     listOfNotNull(
-        "session".takeIf { m?.session == true },
+        "session".takeIf { m?.sport == true },
+        m?.exercise?.joinToString(", ")?.ifEmpty { null },
         "rest day".takeIf { m?.rest == true },
         "check-in".takeIf { m?.checkin == true },
         m?.events?.joinToString(", ")?.ifEmpty { null },

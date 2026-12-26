@@ -153,6 +153,17 @@ class SessionEvidenceTest {
     }
 
     @Test
+    fun exerciseCountsAsTrainingAndLoadButNotAsTheSport() = runBlocking {
+        repo.log.saveExercise(xyz.mdhv.formanalyser.app.data.ExerciseLogEntity("e", "a", now, "Running", 40, 6))
+        val assembler = WellnessAssembler(repo)
+        assertEquals(1, assembler.trainingDays("a").size)
+        assertEquals(emptySet<Any>(), assembler.sportDays("a"))
+        val load = assembler.dailyLoads("a").single()
+        assertEquals(240.0, load.srpeLoad, 0.01)
+        assertEquals("It says nothing about arrows", true, load.complete)
+    }
+
+    @Test
     fun aRestoredSessionStillHoldsItsScorecard() = runBlocking {
         db.sessionDao().insert(SessionEntity("s", "a", now, 40.0, 70))
         val scoring = xyz.mdhv.formanalyser.app.data.ScoringRepository(db)
