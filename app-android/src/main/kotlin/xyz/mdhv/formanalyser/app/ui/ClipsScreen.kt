@@ -127,7 +127,7 @@ private fun TwoClips(first: Clip, second: Clip, all: List<Clip>, onFirst: (Clip)
         if (players.size > 1) Side("Later", second, right, all, Modifier.weight(1f), onSecond) { stop(); marks = null }
     }
     Label("Line them up", "Slide each video to the same moment, such as the release or the start of a lunge, then play both from there.")
-    MainButton(if (playing) "Pause" else if (players.size > 1) "Play both" else "Play", Modifier.fillMaxWidth(), players.all { it.ready }) {
+    MainButton(if (playing) "Pause" else if (players.size > 1) "Play both" else "Play", Modifier.fillMaxWidth(), players.all { it.ready || it.failed } && players.any { it.ready }) {
         if (playing) stop() else {
             // At the end, playing starts again from where it was lined up.
             if (players.any { it.positionMs >= it.lengthMs - 60 }) players.forEachIndexed { i, p -> p.seek(marks?.getOrNull(i) ?: 0) }

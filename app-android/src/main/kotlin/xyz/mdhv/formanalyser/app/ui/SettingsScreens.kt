@@ -424,7 +424,7 @@ fun SettingsCaptureScreen(vm: SettingsViewModel) {
             Switch(checked = keep, onCheckedChange = { vm.setKeepRawVideo(it) })
         }
         Text(
-            "Off by default. When it is on, every film you take in any sport is kept on this phone, and you can set two beside each other in Progress. " +
+            "Off by default. When it is on, archery films, and those you add to a session in any other sport, are kept on this phone. You can set two beside each other in Progress. " +
                 "Turning it off stops new recordings. Kept videos follow the choice below.",
             color = Hyle.OnSurfaceDim,
         )

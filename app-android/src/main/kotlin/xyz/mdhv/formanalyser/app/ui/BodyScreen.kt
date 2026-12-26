@@ -300,7 +300,7 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (check.missing == null) {
             Label(
-                PhysioCheck.phrase(check.places, check.ended),
+                PhysioCheck.phrase(check.places, check.leftOut.size, check.ended),
                 "Each place is compared with itself: your ratings from the four weeks before it began, and its first days, " +
                     "against the latest two weeks. The more days you rate, the good ones too, the more it says. " +
                     "It can't say that physio is the reason: rest, time and training change pain too. If pain grows or worries you, " +
@@ -316,6 +316,18 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            check.leftOut.forEach { place ->
+                Text(bodyRegionDisplayName(place.region), color = Hyle.OnBackground)
+                Text(
+                    listOfNotNull(
+                        place.before?.let { "Pain %.1f before".format(it) } ?: "Too few ratings from before",
+                        place.latest?.let { "pain %.1f %s".format(it, if (check.ended) "at its end" else "lately") }
+                            ?: if (check.ended) "too few at its end" else "too few lately",
+                    ).joinToString("  /  "),
+                    color = Hyle.OnSurfaceDim,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         } else {
             Text(
                 when (check.missing) {
@@ -323,7 +335,8 @@ private fun PhysioProgress(check: PhysioCheck.Result) {
                     PhysioCheck.Missing.BEFORE -> "There are too few pain ratings from before this plan to compare with."
                     PhysioCheck.Missing.ENDED -> "It ended too soon to compare pain before and after."
                     PhysioCheck.Missing.TIME -> "Pain before and after can be compared two weeks in."
-                    else -> "Rate your pain on two days to see whether it changed."
+                    else -> if (check.ended) "There are too few pain ratings from its last two weeks to compare with."
+                        else "Rate your pain on two days to see whether it changed."
                 },
                 color = Hyle.OnSurfaceDim,
                 style = MaterialTheme.typography.bodyMedium,

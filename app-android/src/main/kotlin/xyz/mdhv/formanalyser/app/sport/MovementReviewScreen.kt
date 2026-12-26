@@ -40,6 +40,7 @@ import xyz.mdhv.crocodyl.session.MovementReview
 import xyz.mdhv.formanalyser.app.capture.PoseCamera
 import xyz.mdhv.formanalyser.app.capture.cameraPermissionRequiresSettings
 import xyz.mdhv.formanalyser.app.data.AppPrefs
+import xyz.mdhv.formanalyser.app.ui.rememberDiscardGuard
 import xyz.mdhv.formanalyser.app.ui.theme.Hyle
 
 /** Films one stretch, shows what was measured, and lets it be added to the session. */
@@ -63,6 +64,12 @@ internal fun MovementReviewScreen(
         onClose()
     }
     BackHandler(onBack = close)
+    // A film that is ready to add is not thrown away by one gesture.
+    val waiting = state.let { it is FilmState.Done && (it.reading.usable || (keepVideo == true && videoSaved == true)) }
+    rememberDiscardGuard(
+        waiting && !keeping, close,
+        title = "Discard this film?", text = "It has not been added to your session.", stay = "Keep it here",
+    )
     val busyFilming = state is FilmState.Filming || state is FilmState.GetReady
     // Turning the phone would rebuild the screen and end the video.
     DisposableEffect(busyFilming) {
@@ -89,6 +96,7 @@ internal fun MovementReviewScreen(
                     videoSaved == false -> "The video could not be saved. The numbers can still be added."
                     else -> "Saving the video"
                 },
+                hasVideo = keepVideo == true && videoSaved == true,
                 busy = keeping,
                 onAgain = vm::reset,
                 onKeep = { review ->
@@ -162,7 +170,7 @@ private fun Filming(vm: MovementReviewViewModel, kind: MovementKind, state: Film
     if (state == FilmState.Idle) {
         Label(MovementText.setUp(kind), MovementText.limits(kind))
         Text(
-            (if (keepVideo) "The video is kept on this phone, because Keep raw video is on in Settings, Capture. "
+            (if (keepVideo) "The video is kept on this phone when you add the film to the session, because Keep raw video is on in Settings, Capture. "
                 else "Nothing you film is saved, only the numbers. To compare films later, turn on Keep raw video in Settings, Capture. ") +
                 "If anyone else is in the picture, ask them first. " +
                 "For someone under 18, ask a parent or guardian too.",
@@ -207,6 +215,7 @@ private fun Result(
     state: FilmState.Done,
     before: MovementReview?,
     video: String?,
+    hasVideo: Boolean,
     busy: Boolean,
     onAgain: () -> Unit,
     onKeep: (MovementReview) -> Unit,
@@ -221,8 +230,10 @@ private fun Result(
                 "measure. Move the phone further back or add light.",
             color = Hyle.OnBackground,
         )
-        MainButton("Film again", Modifier.fillMaxWidth(), onClick = onAgain)
-        QuietButton("Back", onClick = onClose)
+        MainButton("Film again", Modifier.fillMaxWidth(), enabled = !busy, onClick = onAgain)
+        // Kept without numbers, because the athlete asked for films to be kept.
+        if (hasVideo) QuietButton("Keep the video only", enabled = !busy) { onKeep(review.copy(metrics = emptyMap())) }
+        QuietButton(if (hasVideo) "Discard" else "Back", enabled = !busy, onClick = onClose)
         return
     }
     Label(

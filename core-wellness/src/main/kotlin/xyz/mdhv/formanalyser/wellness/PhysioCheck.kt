@@ -27,11 +27,16 @@ object PhysioCheck {
         val more get() = change >= NOTICEABLE
     }
 
+    /** A place without enough rated days before, lately or both. A side that has enough shows its average. */
+    data class LeftOut(val region: String, val before: Double?, val latest: Double?)
+
     data class Result(
         val sessionsDone: Int,
         /** Null when the plan has no days. */
         val sessionsPlanned: Int?,
         val places: List<Place> = emptyList(),
+        /** Treated places that can't be compared, with what is known of them. */
+        val leftOut: List<LeftOut> = emptyList(),
         val ended: Boolean = false,
         /** Why there is no comparison yet, or null when there is one. */
         val missing: Missing? = null,
@@ -58,13 +63,16 @@ object PhysioCheck {
             generateSequence(added) { it.plusDays(1) }.takeWhile { it <= last }
                 .count { it.dayOfWeek in days && (it < today || it in doneDays) }
         val settled = began.plusDays(SETTLING_DAYS)
+        // Pain rated with a session on the last day belongs to the plan too.
+        val until = maxOf(last, doneDays.maxOrNull() ?: last)
         val from = maxOf(last.minusDays(LATEST_DAYS - 1), settled.plusDays(1))
         // Each place against itself: a sore shoulder before and an easy elbow now say nothing together.
         fun rated(region: String, days: ClosedRange<java.time.chrono.ChronoLocalDate>): List<Int> =
             pain.filter { it.region == region && it.date in days }.groupBy({ it.date }, { it.intensity })
                 .map { it.value.max() }.takeIf { it.size >= MIN_DAYS }.orEmpty()
         val before = regions.associateWith { rated(it, began.minusDays(BEFORE_DAYS)..settled) }.filterValues { it.isNotEmpty() }
-        val latest = before.keys.associateWith { rated(it, from..last) }.filterValues { it.isNotEmpty() }
+        val lately = regions.associateWith { rated(it, from..until) }.filterValues { it.isNotEmpty() }
+        val latest = lately.filterKeys { it in before }
         val missing = when {
             regions.isEmpty() -> Missing.REGION
             before.isEmpty() -> Missing.BEFORE
@@ -77,22 +85,25 @@ object PhysioCheck {
             val then = before.getValue(region)
             Place(region, then.average(), then.size, now.average(), now.size)
         }
-        return Result(doneDays.size, planned, places.sortedBy { it.region }, ended)
+        val leftOut = (regions - latest.keys).sorted().map { LeftOut(it, before[it]?.average(), lately[it]?.average()) }
+        return Result(doneDays.size, planned, places.sortedBy { it.region }, leftOut, ended)
     }
 
     /** One point of ten is less than people can tell apart reliably. */
     private const val NOTICEABLE = 1.0
 
-    /** Never one word for places that went different ways. */
-    fun phrase(places: List<Place>, ended: Boolean): String {
+    /** One word for all places only when they all went the same way and none is left out. */
+    fun phrase(places: List<Place>, leftOut: Int, ended: Boolean): String {
         val since = if (ended) "in its last two weeks than before it began" else "than before you started"
+        val same = if (ended) "in its last two weeks as before it began" else "as before you started"
+        val total = places.size + leftOut
+        fun some(n: Int) = if (n == total) "" else "in $n of $total places "
+        val more = places.count { it.more }
+        val less = places.count { it.less }
         return when {
-            places.all { it.less } -> "Less pain $since"
-            places.all { it.more } -> "More pain $since"
-            places.none { it.less || it.more } ->
-                if (ended) "About the same pain in its last two weeks as before it began" else "About the same as before you started"
-            places.any { it.more } -> "More pain in at least one place $since"
-            else -> "Less pain in some places $since"
+            more > 0 -> "More pain ${some(more)}$since"
+            less > 0 -> "Less pain ${some(less)}$since"
+            else -> "About the same pain ${some(places.size)}$same"
         }
     }
 }

@@ -921,6 +921,10 @@ class ExportViewModel @JvmOverloads constructor(
         return when (column.type) {
             "TEXT" -> {
                 require(primitive.isString) { "$table.${column.name} must be text" }
+                // The app reads these as days, and a day it can't read would stop it from opening.
+                if (column.name in DAY_COLUMNS) {
+                    require(runCatching { java.time.LocalDate.parse(primitive.content) }.isSuccess) { "$table.${column.name} must be a day" }
+                }
                 primitive.content
             }
             "INTEGER" ->
@@ -1124,6 +1128,8 @@ class ExportViewModel @JvmOverloads constructor(
         /** Row ceilings that bound a zip-bomb-shaped archive (the byte limits above do not). */
         internal const val MAX_TABLE_ROWS = 200_000
         internal const val MAX_ARCHIVE_ROWS = 1_000_000
+
+        private val DAY_COLUMNS = setOf("date", "startDate", "endDate", "beganDate", "onset", "resolvedDate")
 
         /** Parents before children so foreign-key enforcement remains active throughout import. */
         private val IMPORT_ORDER =

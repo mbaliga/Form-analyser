@@ -70,8 +70,9 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String
     // The id of the plan being changed, NEW for a new one, or null.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(asked) {
-        if (asked) {
+    // A plan that is open is finished first, so that nothing typed is lost.
+    LaunchedEffect(asked, editing) {
+        if (asked && editing == null) {
             editing = NEW
             planVm.started()
         }

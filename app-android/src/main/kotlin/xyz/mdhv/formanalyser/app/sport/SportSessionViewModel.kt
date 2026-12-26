@@ -62,6 +62,8 @@ data class SportSessionState(
     val message: String? = null,
     /** Offered for undo until the next change. */
     val deleted: SportSessionEntity? = null,
+    /** A video of the deleted session is still on this phone. */
+    val deletedHasVideo: Boolean = false,
 )
 
 /**
@@ -250,7 +252,8 @@ class SportSessionViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 AppDatabase.get(getApplication()).sportSessionDao().retract(session.entity.id, now())
             }
-            stateHolder.update { it.copy(deleted = session.entity, message = null) }
+            val video = withContext(Dispatchers.IO) { Repository(getApplication()).captureMedia(session.entity.id).isNotEmpty() }
+            stateHolder.update { it.copy(deleted = session.entity, deletedHasVideo = video, message = null) }
             loadHistory()
         }
     }

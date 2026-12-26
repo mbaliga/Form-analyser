@@ -102,7 +102,7 @@ fun ExportScreen(vm: ExportViewModel) {
             vm.setTier(it)
         }
         Text(
-            if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, exercise, goals, plans and your bow, with the notes on them. Your check-ins, injuries, physio and medication stay here."
+            if (tier == ExportTier.SHAREABLE_ONLY) "Sessions, shots, scores, exercise, goals, plans, rest days, events and your bow, with the notes on them. Your check-ins, injuries, physio and medication stay here."
             else "Your training, plus what you switch on below. For a new phone, switch on everything. Mood, life events, cycle, videos, app settings and a session under way stay on this one.",
             color = Hyle.OnSurfaceDim,
             style = MaterialTheme.typography.labelMedium,

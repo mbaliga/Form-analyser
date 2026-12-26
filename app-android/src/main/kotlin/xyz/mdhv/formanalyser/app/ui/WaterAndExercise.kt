@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -138,8 +139,10 @@ internal fun ExerciseForm(vm: WellnessViewModel, onDone: () -> Unit) {
     Choices((1..10).toList(), effort, { it.toString() }) { effort = it }
     PastDay(day?.let(LocalDate::parse) ?: LocalDate.now()) { picked -> day = picked.takeIf { it != LocalDate.now() }?.toString() }
     OutlinedTextField(note, { note = it.take(200) }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-    MainButton("Save", Modifier.fillMaxWidth(), enabled = effort != null) {
-        effort?.let {
+    var saving by remember { mutableStateOf(false) }
+    MainButton("Save", Modifier.fillMaxWidth(), enabled = effort != null && !saving) {
+        effort?.takeUnless { saving }?.let {
+            saving = true
             vm.logExercise(kind, minutes, it, note, day?.let(LocalDate::parse) ?: LocalDate.now())
             onDone()
         }

@@ -101,7 +101,7 @@ fun SportSessionScreen(sport: Sport, openedId: String? = null, onBack: () -> Uni
                     }
                     filming && kind != null -> {
                         val label = live.climb?.filmLabel()
-                        fun comparable(r: MovementReview) = r.kind == kind.id &&
+                        fun comparable(r: MovementReview) = r.kind == kind.id && r.metrics.isNotEmpty() &&
                             (kind != MovementKind.CLIMB || (label != null && label.equals(r.label, ignoreCase = true)))
                         MovementReviewScreen(
                             kind,
@@ -356,8 +356,7 @@ private fun EffortAndNote(effort: Int?, onEffort: (Int?) -> Unit, note: String, 
 private fun History(vm: SportSessionViewModel, sport: Sport, state: SportSessionState) {
     if (state.deleted != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val filmed = PastSession.of(state.deleted).document.reviews.any { it.clipId != null }
-            Text(if (filmed) "Session deleted. Its video stays in Settings, Capture." else "Session deleted", color = Hyle.OnSurfaceDim, modifier = Modifier.weight(1f))
+            Text(if (state.deletedHasVideo) "Session deleted. Its video stays in Settings, Capture." else "Session deleted", color = Hyle.OnSurfaceDim, modifier = Modifier.weight(1f))
             QuietButton("Undo", onClick = vm::undoDelete)
         }
     }

@@ -108,14 +108,20 @@ private fun decodePhysioExercises(
  * than popping the stack, so its arrow lands here too.
  */
 @Composable
-internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
+internal fun rememberDiscardGuard(
+    dirty: Boolean,
+    onLeave: () -> Unit,
+    title: String = "Discard changes?",
+    text: String = "What you have filled in here has not been saved.",
+    stay: String = "Keep editing",
+): () -> Unit {
     var asking by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = dirty) { asking = true }
     if (asking)
         AlertDialog(
             onDismissRequest = { asking = false },
-            title = { Text("Discard changes?") },
-            text = { Text("What you have filled in here has not been saved.") },
+            title = { Text(title) },
+            text = { Text(text) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -126,7 +132,7 @@ internal fun rememberDiscardGuard(dirty: Boolean, onLeave: () -> Unit): () -> Un
                     Text("Discard", color = Hyle.Danger)
                 }
             },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep editing") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stay) } },
         )
     return { if (dirty) asking = true else onLeave() }
 }
