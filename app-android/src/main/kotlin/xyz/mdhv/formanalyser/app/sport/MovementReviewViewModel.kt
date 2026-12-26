@@ -66,7 +66,9 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
         if (keepingHolder.value) return
         keepingHolder.value = true
         viewModelScope.launch {
+            // Taken out first, so that leaving the screen now can't delete the video.
             val mine = take
+            take = null
             val clip = mine?.let { withTimeoutOrNull(CLIP_WAIT_MS) { it.clip.await() } }
             if (mine != null && clip != null) withContext(Dispatchers.IO) {
                 Repository(getApplication()).saveCaptureMedia(
@@ -76,7 +78,6 @@ class MovementReviewViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
             }
-            take = null
             keepingHolder.value = false
             onKept(review.copy(clipId = mine?.id.takeIf { clip != null }))
         }

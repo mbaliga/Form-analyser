@@ -60,15 +60,18 @@ the user chooses: a question to an online AI model.**
 | Deletion? | **Yes, in the app.** Per-item delete (kept under Settings → Data → Recently deleted until restored; documents can then be erased permanently) and Settings → Data → Wipe everything. |
 
 Never shared, whatever the settings: the text of check-in and mood notes and life events, and cycle information; opponents' names and session notes; camera frames,
-raw video, photos and documents. Exports are files the user saves or shares themselves; the app
+raw video, photos, documents and the answers saved for forms. Exports are files the user saves or shares themselves; the app
 sends them nowhere. They are signed, **not encrypted**.
 
 The point a reviewer will look for, and the answer:
 - **Camera frames are processed on device by MediaPipe BlazePose and are never
   transmitted.** Raw session video is off by default; when the user switches it on it is kept in
   the app's own storage, is never exported and never sent.
-- Filming in fencing, Muay Thai and climbing never writes a picture or a video. Only the numbers are
-  kept, with the session.
+- The same switch covers fencing, Muay Thai and climbing. While it is off, filming them writes no picture
+  and no video, and only the numbers are kept, with the session.
+- Answers saved for entry and medical forms (name, birth date, contact details, licence numbers, medical
+  notes) stay in the local database. The user copies or sends them; the app sends them nowhere, and the
+  AI coach never gets them.
 - Sessions, shots, scores and the baseline live in a local Room database.
 - **Home-screen widgets** (only if the user places them) show a short summary from that database on
   the device's home screen, drawn by the launcher on the device; nothing is sent anywhere, and no

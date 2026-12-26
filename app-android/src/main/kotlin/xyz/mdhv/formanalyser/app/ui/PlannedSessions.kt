@@ -126,6 +126,9 @@ internal fun PlanForm(
     var choosing by rememberSaveable { mutableStateOf(false) }
     var saving by rememberSaveable { mutableStateOf(false) }
     val sport = Sport.fromId(sportId) ?: sports.first()
+    val changed = title != old?.title.orEmpty() || place != old?.place.orEmpty() || note != old?.note.orEmpty() ||
+        (old != null && (day != old.date || sportId != old.sportId || competition != old.isCompetition))
+    val leave = rememberDiscardGuard(changed && !saving, onClose)
 
     Text(if (old == null) "Plan" else "Change the plan", style = MaterialTheme.typography.headlineMedium, color = Hyle.OnBackground)
     if (old?.isCompetition == true) TextButton(onClick = onForm) { Text("Fill in an entry form  >") }
@@ -162,7 +165,7 @@ internal fun PlanForm(
         onSave(PlanDraft(competition, sport, title, LocalDate.parse(day), place, note, weeks))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onClose) { Text("Cancel") }
+        TextButton(onClick = leave) { Text("Cancel") }
         if (old != null) DeletePlan(old, onDelete)
     }
 }

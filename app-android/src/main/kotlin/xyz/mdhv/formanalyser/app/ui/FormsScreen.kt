@@ -53,18 +53,24 @@ private enum class FormTab(val label: String) { ENTRY("Competition entry"), MEDI
 
 /** Answers saved once, set out the way a form asks for them, ready to copy or send. */
 @Composable
-fun FormsScreen(vm: FormsViewModel, competitionId: String?) {
+fun FormsScreen(vm: FormsViewModel, competitionId: String?, onLeave: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     val state = vm.state.collectAsState().value ?: return
     var tab by rememberSaveable { mutableStateOf(if (competitionId != null || state.saved.isNotEmpty()) FormTab.ENTRY else FormTab.DETAILS) }
     var chosen by rememberSaveable { mutableStateOf(competitionId) }
+    // What was typed and not saved yet, by field id. Kept here so that looking at a form doesn't lose it.
+    var typed by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    val changed = typed.filter { (id, text) -> text.trim() != state.saved[id].orEmpty() }
+    rememberDiscardGuard(changed.isNotEmpty(), onLeave)
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Choices(FormTab.entries, tab, { it.label }) { tab = it }
         when (tab) {
-            FormTab.DETAILS -> Details(state, vm)
+            FormTab.DETAILS -> Details(state, typed, changed.isNotEmpty(), onType = { id, text -> typed = typed + (id to text) }) {
+                vm.save(changed) { typed = emptyMap() }
+            }
             FormTab.ENTRY -> {
                 val competition = state.competitions.firstOrNull { it.id == chosen } ?: state.competitions.firstOrNull()
                 if (state.competitions.size > 1) Choices(state.competitions, competition, PlannedSessionEntity::title) { chosen = it.id }
@@ -130,11 +136,16 @@ private fun copy(context: Context, text: String) {
 }
 
 @Composable
-private fun Details(state: FormsViewModel.State, vm: FormsViewModel) {
-    var typed by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+private fun Details(
+    state: FormsViewModel.State,
+    typed: Map<String, String>,
+    changed: Boolean,
+    onType: (String, String) -> Unit,
+    onSave: () -> Unit,
+) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     fun value(id: String) = typed[id] ?: state.saved[id].orEmpty()
-    fun type(id: String, text: String) { typed = typed + (id to text.take(300)) }
+    fun type(id: String, text: String) = onType(id, text.take(300))
     Label("Save what forms keep asking", "It stays on this phone, and only leaves when you copy it, send it or choose it in an export. Every answer is optional.")
     DetailField.entries.groupBy { it.group }.forEach { (group, fields) ->
         HyleSectionHeader(group)
@@ -166,9 +177,6 @@ private fun Details(state: FormsViewModel.State, vm: FormsViewModel) {
         val id = FormsViewModel.licenceField(sport)
         OutlinedTextField(value(id), { type(id, it) }, label = { Text(sport.label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
-    val changed = typed.filter { (id, text) -> text.trim() != state.saved[id].orEmpty() }
-    MainButton(if (changed.isEmpty()) "Saved" else "Save", Modifier.fillMaxWidth(), enabled = changed.isNotEmpty()) {
-        vm.save(changed) { typed = emptyMap() }
-    }
+    MainButton(if (changed) "Save" else "Saved", Modifier.fillMaxWidth(), enabled = changed, onClick = onSave)
     Text("Your club and hand come from Profile, and injuries from Body.", color = Hyle.OnSurfaceDim, style = MaterialTheme.typography.bodyMedium)
 }

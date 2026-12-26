@@ -484,7 +484,7 @@ private fun MainShell() {
                 }),
             ) {
                 val vm: FormsViewModel = viewModel()
-                FormsScreen(vm, it.arguments?.getString("competition"))
+                FormsScreen(vm, it.arguments?.getString("competition")) { nav.popBackStack() }
             }
             composable(Routes.CLIPS) {
                 val vm: ClipsViewModel = viewModel()

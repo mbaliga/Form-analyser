@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import xyz.mdhv.formanalyser.wellness.WellnessConstants
 private const val NEW = "new"
 
 /** Calendar tab (Phase 2 §E): month grid + streak strip, with a Load view toggle. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String) -> Unit, onLog: () -> Unit) {
     LaunchedEffect(Unit) {
@@ -131,7 +134,7 @@ fun CalendarScreen(vm: CalendarViewModel, planVm: PlanViewModel, onForm: (String
             StreakStrip(marks)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { vm.setMonth(month.minusMonths(1)) }) { Text("← prev") }
             TextButton(onClick = { vm.setMonth(month.plusMonths(1)) }) { Text("next →") }
             TextButton(onClick = onLog) { Text("+ Log") }
