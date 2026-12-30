@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import java.time.LocalDate
 import java.time.ZoneId
@@ -123,7 +125,7 @@ class WidgetLayoutFitTest {
     fun everyLayoutFitsTheHeightItIsChosenFor() {
         val failures = mutableListOf<String>()
         val report = StringBuilder()
-        for (scale in listOf(1f, 1.3f, 2f)) {
+        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
             val context = scaled(scale)
             for ((kind, content) in samples()) {
                 val template = WidgetRenderer.templateOf(kind, content)
@@ -145,5 +147,50 @@ class WidgetLayoutFitTest {
         }
         println(report)
         assertTrue("Layouts taller than their declared need:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** What the athlete typed may end in "…"; a label, a number, a state or a button may not. */
+    private val typed = listOf("WA 1440 (90 m) Gents Recurve", "Olympic round", "Indoor build", "Indoor competition recurve")
+
+    private fun cutTexts(root: View): List<String> =
+        when {
+            root.visibility != View.VISIBLE -> emptyList()
+            root is ViewGroup -> (0 until root.childCount).flatMap { cutTexts(root.getChildAt(it)) }
+            root is TextView && root.text.isNotEmpty() && typed.none { it in root.text } -> {
+                val layout = root.layout
+                val cut = layout == null || layout.getEllipsisCount(layout.lineCount - 1) > 0 ||
+                    layout.height > root.height - root.totalPaddingTop - root.totalPaddingBottom + 2
+                if (cut) listOf(root.text.toString()) else emptyList()
+            }
+            else -> emptyList()
+        }
+
+    @Test
+    fun noLabelNumberOrStateIsCutOnAPhone() {
+        val cells = listOf(130f to 102f, 130f to 220f, 276f to 102f, 276f to 220f, 276f to 338f, 269f to 51f)
+        val failures = mutableListOf<String>()
+        for (scale in listOf(1f, 1.3f, 1.5f)) {
+            val context = scaled(scale)
+            val density = context.resources.displayMetrics.density
+            for ((kind, content) in samples()) {
+                for ((w, h) in cells) {
+                    val size = WidgetSizing.of(WidgetRenderer.templateOf(kind, content), w, h, scale)
+                    val root = WidgetRenderer.build(context, 7, kind, content, size, now).apply(context, FrameLayout(context))
+                    val wide = (w * density).roundToInt()
+                    val high = (h * density).roundToInt()
+                    // Twice: a text that shrinks to fit settles once it knows its box.
+                    repeat(2) {
+                        root.forceLayout()
+                        root.measure(
+                            View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.EXACTLY),
+                        )
+                        root.layout(0, 0, wide, high)
+                    }
+                    cutTexts(root).forEach { failures += "$kind/${content::class.simpleName} $size ${w}x$h @${scale}x: $it" }
+                }
+            }
+        }
+        assertTrue("Cut on a phone:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 }

@@ -26,7 +26,7 @@
             android:id="@+id/widget_pad1_label"
             style="@style/CrocodylWidgetPadLabel"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="18sp"
             android:text="@string/widget_pad_score" />
     </LinearLayout>
     <LinearLayout
@@ -47,7 +47,7 @@
             android:id="@+id/widget_pad2_label"
             style="@style/CrocodylWidgetPadLabel"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="18sp"
             android:text="@string/widget_pad_train" />
     </LinearLayout>
     <LinearLayout
@@ -68,7 +68,7 @@
             android:id="@+id/widget_pad3_label"
             style="@style/CrocodylWidgetPadLabel"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="18sp"
             android:text="@string/widget_pad_log" />
     </LinearLayout>
 </LinearLayout>

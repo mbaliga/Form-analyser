@@ -88,8 +88,14 @@ class WidgetRuntimeTest {
     private fun layoutOf(view: View): WidgetSize =
         when {
             view.findViewById<View>(R.id.widget_row1) != null -> WidgetSize.LARGE
-            view.findViewById<View>(R.id.widget_detail1) != null -> WidgetSize.MEDIUM
-            view.findViewById<View>(R.id.widget_label) != null -> WidgetSize.SMALL
+            view.findViewById<TextView>(R.id.widget_detail3) != null ->
+                if (view.findViewById<TextView>(R.id.widget_detail1).maxLines > 1) WidgetSize.WIDE else WidgetSize.MEDIUM
+            // The rig's medium layout has a title and a second fact.
+            view.findViewById<View>(R.id.widget_title) != null && view.findViewById<View>(R.id.widget_detail2) != null ->
+                WidgetSize.MEDIUM
+            view.findViewById<View>(R.id.widget_label) != null ->
+                if (view.findViewById<TextView>(R.id.widget_caption).maxLines > 1) WidgetSize.TALL else WidgetSize.SMALL
+            view.findViewById<View>(R.id.widget_title) != null -> WidgetSize.STACK
             else -> WidgetSize.COMPACT
         }
 
@@ -106,14 +112,16 @@ class WidgetRuntimeTest {
         assertEquals(WidgetSize.COMPACT, layoutOf(applyAt(stat, 554f, 51f))) // 4x1 landscape
         assertEquals(WidgetSize.SMALL, layoutOf(applyAt(stat, 130f, 102f))) // 2x1 portrait
         assertEquals(WidgetSize.MEDIUM, layoutOf(applyAt(stat, 276f, 102f))) // 4x1 portrait
-        assertEquals(WidgetSize.MEDIUM, layoutOf(applyAt(stat, 276f, 230f))) // too short for large
+        assertEquals(WidgetSize.TALL, layoutOf(applyAt(stat, 130f, 220f))) // 2x2 portrait
+        assertEquals(WidgetSize.TALL, layoutOf(applyAt(stat, 130f, 455f))) // 2x4 portrait
+        assertEquals(WidgetSize.WIDE, layoutOf(applyAt(stat, 276f, 230f))) // too short for large
         assertEquals(WidgetSize.LARGE, layoutOf(applyAt(stat, 276f, 337f))) // 4x3 portrait
 
         val rig =
             WidgetContent.ActiveRig(RigModel("Rig", BowType.RECURVE, null, null, emptyList()))
         val card = sized(WidgetKind.ACTIVE_RIG, rig)
-        // Five stacked lines do not fit a 4x1, so the card stays small there.
-        assertEquals(WidgetSize.SMALL, layoutOf(applyAt(card, 276f, 102f)))
+        // Five stacked lines do not fit a 4x1, so the card stays small there (its caption has two lines).
+        assertTrue(applyAt(card, 276f, 102f).findViewById<View>(R.id.widget_detail2) == null)
         assertEquals(WidgetSize.MEDIUM, layoutOf(applyAt(card, 276f, 220f)))
     }
 

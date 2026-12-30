@@ -36,33 +36,35 @@ class WidgetModelTest {
         assertEquals(WidgetSize.COMPACT, WidgetSizing.of(stat, 110f, 40f, 1f)) // 2x1 at its minimum
         assertEquals(WidgetSize.COMPACT, WidgetSizing.of(stat, 554f, 51f, 1f)) // 4x1 in landscape
         assertEquals(WidgetSize.SMALL, WidgetSizing.of(stat, 130f, 102f, 1f)) // 2x1 in portrait
-        assertEquals(WidgetSize.SMALL, WidgetSizing.of(stat, 130f, 220f, 1f)) // 2x2, narrow
-        assertEquals(WidgetSize.SMALL, WidgetSizing.of(stat, 130f, 455f, 1f)) // 2x4: narrow stays small
+        assertEquals(WidgetSize.TALL, WidgetSizing.of(stat, 130f, 220f, 1f)) // 2x2: room to wrap
+        assertEquals(WidgetSize.TALL, WidgetSizing.of(stat, 130f, 220f, 1.5f)) // and still at 150%
+        assertEquals(WidgetSize.TALL, WidgetSizing.of(stat, 130f, 455f, 1f)) // 2x4: narrow stays narrow
         assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(stat, 276f, 102f, 1f)) // 4x1 in portrait
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(stat, 276f, 220f, 1f)) // 4x2
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(stat, 276f, 220f, 1f)) // 4x2
         assertEquals(WidgetSize.LARGE, WidgetSizing.of(stat, 276f, 337f, 1f)) // 4x3
         // Four rows and the 48dp Log check-in action need more than a 230dp tall widget.
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(stat, 276f, 230f, 1f))
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(stat, 276f, 230f, 1f))
         // The card's medium layout stacks five lines, too many for a 4x1.
         assertEquals(WidgetSize.SMALL, WidgetSizing.of(WidgetTemplate.CARD, 276f, 102f, 1f))
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(WidgetTemplate.CARD, 276f, 220f, 1f))
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(WidgetTemplate.CARD, 276f, 220f, 1f))
         // The progress layouts fit a 4x1 and, with the day strip, a 4x2.
         assertEquals(WidgetSize.SMALL, WidgetSizing.of(WidgetTemplate.PROGRESS, 130f, 102f, 1f))
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(WidgetTemplate.PROGRESS, 276f, 102f, 1f))
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(WidgetTemplate.PROGRESS, 276f, 102f, 1f))
         // Pads: one target on a short widget, three across a 4x1, six from 4x2.
         assertEquals(WidgetSize.COMPACT, WidgetSizing.of(WidgetTemplate.PADS, 554f, 51f, 1f))
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(WidgetTemplate.PADS, 276f, 102f, 1f))
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(WidgetTemplate.PADS, 276f, 102f, 1f))
         assertEquals(WidgetSize.LARGE, WidgetSizing.of(WidgetTemplate.PADS, 276f, 220f, 1f))
     }
 
     @Test
     fun aLargerFontNeedsMoreHeightForTheSameLayout() {
-        // 4x1 portrait: the stat's block fits at 1x but not at 1.3x, so it collapses to one line.
+        // 4x1 portrait: the stat's block fits at 1x but not at 1.3x, so it drops its label.
         assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(WidgetTemplate.STAT, 276f, 102f, 1f))
-        assertEquals(WidgetSize.COMPACT, WidgetSizing.of(WidgetTemplate.STAT, 276f, 102f, 1.3f))
-        // 4x3: large at 1x and 1.3x, medium at 2x.
+        assertEquals(WidgetSize.STACK, WidgetSizing.of(WidgetTemplate.STAT, 276f, 102f, 1.3f))
+        assertEquals(WidgetSize.STACK, WidgetSizing.of(WidgetTemplate.STAT, 130f, 102f, 1.5f))
+        // 4x3: large at 1x and 1.3x, wide at 2x.
         assertEquals(WidgetSize.LARGE, WidgetSizing.of(WidgetTemplate.STAT, 276f, 337f, 1.3f))
-        assertEquals(WidgetSize.MEDIUM, WidgetSizing.of(WidgetTemplate.STAT, 276f, 337f, 2f))
+        assertEquals(WidgetSize.WIDE, WidgetSizing.of(WidgetTemplate.STAT, 276f, 337f, 2f))
         for (template in WidgetTemplate.entries) {
             for (size in WidgetSize.entries) {
                 val need = WidgetSizing.need(template, size)
@@ -72,25 +74,29 @@ class WidgetModelTest {
     }
 
     @Test
-    fun sizedLayoutKeysAreAChainThatAgreesWithTheFallbackRule() {
+    fun sizedLayoutKeysAgreeWithTheFallbackRule() {
+        // The platform's rule: of the keys that fit, the one nearest the widget's size.
+        fun launcherPick(keys: Map<WidgetSize, Pair<Float, Float>>, w: Float, h: Float): Pair<Float, Float> =
+            keys.values.filter { it.first <= w && it.second <= h }
+                .minBy { (kw, kh) -> (w - kw) * (w - kw) + (h - kh) * (h - kh) }
         for (template in WidgetTemplate.entries) {
-            for (scale in listOf(0.85f, 1f, 1.3f, 2f)) {
+            for (scale in listOf(0.85f, 1f, 1.3f, 1.5f, 2f)) {
                 val keys = WidgetSizing.keys(template, scale)
                 assertEquals(WidgetSize.entries, keys.keys.toList())
                 assertEquals(1f to 1f, keys.getValue(WidgetSize.COMPACT))
-                assertEquals("one layout per size", keys.size, keys.values.toSet().size)
-                // Each key covers the one before it, so the launcher's nearest fitting key is the
-                // largest layout that fits...
-                keys.values.zipWithNext().forEach { (a, b) ->
-                    assertTrue("$template $scale", b.first >= a.first && b.second >= a.second)
-                }
-                for ((size, key) in keys) assertEquals(size, WidgetSizing.of(template, key.first, key.second, scale))
-                // ...and is never smaller than what that layout needs at this font scale.
+                // Never smaller than what that layout needs at this font scale.
                 for ((size, key) in keys) {
                     if (size == WidgetSize.COMPACT) continue
                     val need = WidgetSizing.need(template, size)
                     assertTrue("$template $size $scale", key.second >= need.heightDp(scale))
                     assertTrue("$template $size $scale", key.first >= need.minWidthDp)
+                }
+                // Phone cells, portrait and landscape: both rules land on the same layout.
+                for (w in listOf(130f, 203f, 276f, 349f, 127f, 269f, 411f, 554f)) {
+                    for (h in listOf(51f, 102f, 118f, 184f, 220f, 337f, 455f)) {
+                        val ours = keys.getValue(WidgetSizing.of(template, w, h, scale))
+                        assertEquals("$template ${w}x$h $scale", ours, launcherPick(keys, w, h))
+                    }
                 }
             }
         }
@@ -105,7 +111,7 @@ class WidgetModelTest {
         )
         // A 4x3: 276 x 337 in portrait, 554 x 184 in landscape.
         assertEquals(
-            WidgetSize.LARGE to WidgetSize.MEDIUM,
+            WidgetSize.LARGE to WidgetSize.WIDE,
             WidgetSizing.portraitAndLandscape(WidgetTemplate.STAT, 276f, 554f, 184f, 337f, 1f),
         )
     }
@@ -268,6 +274,19 @@ class WidgetModelTest {
         assertEquals(8.5, m.arrowAverage!!, 1e-9)
         assertEquals(640, m.roundBest)
         assertNull(m.setPoints)
+    }
+
+    @Test
+    fun aRoundsNameIsNotRepeatedByItsArrowsOrDistance() {
+        assertEquals("WA Recurve 70 m", LastScorecard.shortRoundName("WA Recurve 70 m · 72 arrows"))
+        assertEquals(
+            "WA Recurve Indoor 18 m · triple face",
+            LastScorecard.shortRoundName("WA Recurve Indoor 18 m · 60 arrows · triple face"),
+        )
+        assertNull(LastScorecard.shortRoundName("36 arrows"))
+        assertTrue(LastScorecard.namesDistance("WA Recurve 70 m", 70))
+        assertFalse(LastScorecard.namesDistance("WA Recurve 170 m", 70))
+        assertFalse(LastScorecard.namesDistance("Practice", 18))
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -32,8 +33,14 @@ class WidgetBelowApi31Test {
     private fun layoutOf(view: View): WidgetSize =
         when {
             view.findViewById<View>(R.id.widget_row1) != null -> WidgetSize.LARGE
-            view.findViewById<View>(R.id.widget_detail1) != null -> WidgetSize.MEDIUM
-            view.findViewById<View>(R.id.widget_label) != null -> WidgetSize.SMALL
+            view.findViewById<TextView>(R.id.widget_detail3) != null ->
+                if (view.findViewById<TextView>(R.id.widget_detail1).maxLines > 1) WidgetSize.WIDE else WidgetSize.MEDIUM
+            // The rig's medium layout has a title and a second fact.
+            view.findViewById<View>(R.id.widget_title) != null && view.findViewById<View>(R.id.widget_detail2) != null ->
+                WidgetSize.MEDIUM
+            view.findViewById<View>(R.id.widget_label) != null ->
+                if (view.findViewById<TextView>(R.id.widget_caption).maxLines > 1) WidgetSize.TALL else WidgetSize.SMALL
+            view.findViewById<View>(R.id.widget_title) != null -> WidgetSize.STACK
             else -> WidgetSize.COMPACT
         }
 
@@ -70,13 +77,13 @@ class WidgetBelowApi31Test {
     fun aFourByThreeGetsTheLargeLayoutUprightAndTheMediumOnItsSide() {
         place(12, 276, 554, 184, 337)
         assertEquals(WidgetSize.LARGE, applied(12, Configuration.ORIENTATION_PORTRAIT))
-        assertEquals(WidgetSize.MEDIUM, applied(12, Configuration.ORIENTATION_LANDSCAPE))
+        assertEquals(WidgetSize.WIDE, applied(12, Configuration.ORIENTATION_LANDSCAPE))
     }
 
     @Test
     fun aResizeRedrawsWithTheNewSize() {
         place(13, 130, 269, 117, 220)
-        assertEquals(WidgetSize.SMALL, applied(13, Configuration.ORIENTATION_PORTRAIT))
+        assertEquals(WidgetSize.TALL, applied(13, Configuration.ORIENTATION_PORTRAIT))
         place(13, 276, 554, 184, 337)
         assertEquals(WidgetSize.LARGE, applied(13, Configuration.ORIENTATION_PORTRAIT))
     }
