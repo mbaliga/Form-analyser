@@ -14,6 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="24sp"
         android:gravity="center_vertical|start"
+        android:autoSizeMinTextSize="10sp"
         android:autoSizeMaxTextSize="18sp" />
 
     <TextView

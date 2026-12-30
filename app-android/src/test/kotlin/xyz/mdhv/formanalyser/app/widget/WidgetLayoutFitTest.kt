@@ -12,6 +12,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,7 +151,7 @@ class WidgetLayoutFitTest {
     }
 
     /** What the athlete typed may end in "…"; a label, a number, a state or a button may not. */
-    private val typed = listOf("WA 1440 (90 m) Gents Recurve", "Olympic round", "Indoor build", "Indoor competition recurve")
+    private val typed = listOf("WA 1440 (90 m) Gents Recurve", "Olympic round", "Indoor build", "Indoor competition recurve", "Outdoor competition")
 
     private fun cutTexts(root: View): List<String> =
         when {
@@ -164,6 +165,28 @@ class WidgetLayoutFitTest {
             }
             else -> emptyList()
         }
+
+    /** A launcher keeps the last size's views when the next size uses the same layout file. */
+    @Test
+    fun aReusedViewShowsNothingLeftOverFromAnotherSize() {
+        val context = scaled(1f)
+        fun texts(v: View): List<String> =
+            when {
+                v.visibility != View.VISIBLE -> emptyList()
+                v is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+                v is TextView -> listOf("${v.text} (${v.maxLines})")
+                else -> emptyList()
+            }
+        for ((kind, content) in samples()) {
+            val built = WidgetSize.entries.associateWith { WidgetRenderer.build(context, 7, kind, content, it, now) }
+            for ((from, first) in built) for ((to, second) in built) {
+                if (first.layoutId != second.layoutId) continue
+                val fresh = second.apply(context, FrameLayout(context))
+                val reused = first.apply(context, FrameLayout(context)).also { second.reapply(context, it) }
+                assertEquals("$kind $from to $to", texts(fresh), texts(reused))
+            }
+        }
+    }
 
     @Test
     fun noLabelNumberOrStateIsCutOnAPhone() {

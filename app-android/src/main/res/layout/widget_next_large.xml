@@ -41,14 +41,14 @@
         <TextView
             android:id="@+id/widget_row1_key"
             style="@style/CrocodylWidgetRowKey"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/widget_row1_value"
             style="@style/CrocodylWidgetRowValue"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:layout_marginStart="8dp" />
     </LinearLayout>
     <LinearLayout
@@ -62,14 +62,14 @@
         <TextView
             android:id="@+id/widget_row2_key"
             style="@style/CrocodylWidgetRowKey"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/widget_row2_value"
             style="@style/CrocodylWidgetRowValue"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:layout_marginStart="8dp" />
     </LinearLayout>
     <LinearLayout
@@ -83,14 +83,14 @@
         <TextView
             android:id="@+id/widget_row3_key"
             style="@style/CrocodylWidgetRowKey"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/widget_row3_value"
             style="@style/CrocodylWidgetRowValue"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:layout_marginStart="8dp" />
     </LinearLayout>
     <LinearLayout
@@ -104,14 +104,14 @@
         <TextView
             android:id="@+id/widget_row4_key"
             style="@style/CrocodylWidgetRowKey"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
         <TextView
             android:id="@+id/widget_row4_value"
             style="@style/CrocodylWidgetRowValue"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:layout_marginStart="8dp" />
     </LinearLayout>
     <LinearLayout

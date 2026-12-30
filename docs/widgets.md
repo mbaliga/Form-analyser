@@ -313,7 +313,8 @@ receiver and the tap activity are not exported. No permission was added.
   open-failure flag stops retries.
 - `widget/WidgetLayoutFitTest` (Robolectric native graphics, SDK 31 and 35, xxhdpi): every layout,
   every size, at 1x, 1.3x, 1.5x and 2x, is no taller than its declared need, and no label, number or
-  state is cut at any phone cell.
+  state is cut at any phone cell, and a view a launcher reuses at
+  another size shows nothing left over from the last one.
 - `widget/WidgetRuntimeTest` (Robolectric, SDK 35): the platform's own pick from the sized
   `RemoteViews` at 4x1 landscape, 2x1, 4x1, 4x3 and a 230dp-tall widget (stat and card), states
   sized too; a placed widget is drawn on app start, the boundary alarm is set with its 10-minute

@@ -123,8 +123,8 @@ object WidgetSizing {
                     WidgetTemplate.PROGRESS -> LayoutNeed(1f, ROOT + 18f, 48f)
                     // label 12 + day 24 + caption 12; margins 2 + 2
                     WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 4f, 48f)
-                    // label 12 + title 16 + caption 2 x 12; margins 4 + 2
-                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 6f, 52f)
+                    // label 12 + title 16 + caption 2 x 12; margins 2 + 2
+                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 4f, 52f)
                     // one pad: 6 + 6 padding twice, 24dp icon, 2dp gap, a 14sp word (counted as 16)
                     WidgetTemplate.PADS -> LayoutNeed(1f, 12f + 12f + 24f + 2f, 16f)
                     // label 12 + title 3 x 15 with no caption (or 14 + 2 x 12); margins 4 + 2
@@ -138,8 +138,8 @@ object WidgetSizing {
                     WidgetTemplate.PROGRESS -> LayoutNeed(1f, ROOT + 20f, 72f)
                     // as small, the caption on 2 lines, what the day holds 2 x 12; margin 6
                     WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 10f, 84f)
-                    // label 12 + title 2 x 16 + caption 2 x 12 + one fact 2 x 12; margins 4 + 2 + 6
-                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 12f, 92f)
+                    // label 12 + title 2 x 16 + caption 3 x 12 + one fact 2 x 12; margins 2 + 2 + 4
+                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 8f, 104f)
                     WidgetTemplate.PADS -> need(template, WidgetSize.SMALL)
                     WidgetTemplate.MESSAGE -> need(template, WidgetSize.MEDIUM)
                 }
