@@ -136,8 +136,9 @@ object WidgetSizing {
                     WidgetTemplate.STAT -> LayoutNeed(1f, ROOT + 12f, 100f)
                     // as small, the caption on 2 lines, and the sessions 12; margin 2
                     WidgetTemplate.PROGRESS -> LayoutNeed(1f, ROOT + 20f, 72f)
-                    // as small, the caption on 2 lines, what the day holds 2 x 12; margin 6
-                    WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 10f, 84f)
+                    // as small, the caption on 2 lines, what the day holds 2 x 12 (84, counted as 86: at
+                    // 2x "exercises" is wider than two cells and the line that breaks is taller); margin 6
+                    WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 10f, 86f)
                     // label 12 + title 2 x 16 + caption 3 x 12 + one fact 2 x 12; margins 2 + 2 + 4
                     WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 8f, 104f)
                     WidgetTemplate.PADS -> need(template, WidgetSize.SMALL)
