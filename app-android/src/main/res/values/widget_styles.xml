@@ -36,6 +36,27 @@
         <item name="android:textColor">@color/widget_on_surface</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
+    <!-- Values, labels and counts whose column can be narrower than the words: the text shrinks to
+         fit, so no number or label is ever cut. Always used with a fixed height (in sp). -->
+    <style name="CrocodylWidgetValueFit" parent="CrocodylWidgetValue">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">28sp</item>
+    </style>
+
+    <style name="CrocodylWidgetLabelNarrow" parent="CrocodylWidgetLabel">
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+    </style>
+
+    <style name="CrocodylWidgetBodyFit" parent="CrocodylWidgetBody">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+    </style>
+
     <style name="CrocodylWidgetUnit" parent="CrocodylWidgetText">
         <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/widget_on_surface_dim</item>
@@ -89,5 +110,8 @@
         <item name="android:gravity">center</item>
         <item name="android:textAlignment">center</item>
         <item name="android:layout_marginTop">2dp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
     </style>
 </resources>

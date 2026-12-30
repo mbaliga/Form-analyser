@@ -36,14 +36,18 @@ enum class WidgetKind {
 }
 
 /**
- * Compact (one line: a single tappable summary, for a 1-row widget in landscape or any height too
- * short for the small layout), small (about 2x1 or 2x2 cells), medium (about 4x1 or 4x2) and large
- * (about 4x3 or taller). Which one a widget gets depends on its template and the font scale.
+ * Compact (one line, for a 1-row widget in landscape), stack (value over caption, for a 1-row widget
+ * at a large font), small (about 2x1 cells), tall (about 2x2: narrow, but with room to wrap words),
+ * medium (about 4x1), wide (about 4x2: medium, with room to wrap) and large (about 4x3 or taller).
+ * Which one a widget gets depends on its template and the font scale.
  */
 enum class WidgetSize {
     COMPACT,
+    STACK,
     SMALL,
+    TALL,
     MEDIUM,
+    WIDE,
     LARGE,
 }
 
@@ -103,6 +107,14 @@ object WidgetSizing {
             // icon beside a 14sp word, 4dp + 4dp padding.
             WidgetSize.COMPACT ->
                 if (template == WidgetTemplate.PADS) LayoutNeed(1f, 16f + 4f, 16f) else LayoutNeed(1f, 16f, 21f)
+            WidgetSize.STACK ->
+                when (template) {
+                    WidgetTemplate.PADS -> need(template, WidgetSize.SMALL)
+                    // title 3 x 15, no caption; 8dp padding
+                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, 16f, 45f)
+                    // value 24sp box (20) + caption 2 x 12; 8dp padding, margin 2
+                    else -> LayoutNeed(1f, 16f + 2f, 44f)
+                }
             WidgetSize.SMALL ->
                 when (template) {
                     // label 12 + value 28 + caption 12; margins 2 + 2
@@ -111,12 +123,26 @@ object WidgetSizing {
                     WidgetTemplate.PROGRESS -> LayoutNeed(1f, ROOT + 18f, 48f)
                     // label 12 + day 24 + caption 12; margins 2 + 2
                     WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 4f, 48f)
-                    // label 12 + title 2 x 16 + caption 12; margins 4 + 2
-                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 6f, 56f)
+                    // label 12 + title 16 + caption 2 x 12; margins 2 + 2
+                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 4f, 52f)
                     // one pad: 6 + 6 padding twice, 24dp icon, 2dp gap, a 14sp word (counted as 16)
                     WidgetTemplate.PADS -> LayoutNeed(1f, 12f + 12f + 24f + 2f, 16f)
-                    // label 12 + title 16 + caption 2 x 12; margins 4 + 2
-                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 52f)
+                    // label 12 + title 3 x 15 with no caption (or 14 + 2 x 12); margins 4 + 2
+                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 57f)
+                }
+            WidgetSize.TALL ->
+                when (template) {
+                    // as small, the caption on 2 lines, the round 2 x 12 and the date 12; margins 6 + 2
+                    WidgetTemplate.STAT -> LayoutNeed(1f, ROOT + 12f, 100f)
+                    // as small, the caption on 2 lines, and the sessions 12; margin 2
+                    WidgetTemplate.PROGRESS -> LayoutNeed(1f, ROOT + 20f, 72f)
+                    // as small, the caption on 2 lines, what the day holds 2 x 12 (84, counted as 86: at
+                    // 2x "exercises" is wider than two cells and the line that breaks is taller); margin 6
+                    WidgetTemplate.NEXT -> LayoutNeed(1f, ROOT + 10f, 86f)
+                    // label 12 + title 2 x 16 + caption 3 x 12 + one fact 2 x 12; margins 2 + 2 + 4
+                    WidgetTemplate.CARD -> LayoutNeed(1f, ROOT + 8f, 104f)
+                    WidgetTemplate.PADS -> need(template, WidgetSize.SMALL)
+                    WidgetTemplate.MESSAGE -> need(template, WidgetSize.MEDIUM)
                 }
             WidgetSize.MEDIUM ->
                 when (template) {
@@ -130,8 +156,17 @@ object WidgetSizing {
                     WidgetTemplate.CARD -> LayoutNeed(WIDE_MIN_DP, ROOT + 14f, 70f)
                     // three pads in a row, each as the small pad
                     WidgetTemplate.PADS -> LayoutNeed(WIDE_MIN_DP, 12f + 12f + 24f + 2f, 16f)
-                    // caption 3 lines
-                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 64f)
+                    // label 12 + title 2 x 15 + caption 3 x 12
+                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 78f)
+                }
+            WidgetSize.WIDE ->
+                when (template) {
+                    // the right column wraps: 3 x 14, 2 x 12 and 3 x 12; margins 4 + 4
+                    WidgetTemplate.STAT -> LayoutNeed(WIDE_MIN_DP, ROOT + 8f, 102f)
+                    // the right column wraps: 2 x 14, 2 x 12 and 3 x 12; margins 4 + 4
+                    WidgetTemplate.NEXT -> LayoutNeed(WIDE_MIN_DP, ROOT + 8f, 88f)
+                    // already one full-width line each: nothing to wrap
+                    else -> need(template, WidgetSize.MEDIUM)
                 }
             WidgetSize.LARGE ->
                 when (template) {
@@ -142,35 +177,42 @@ object WidgetSizing {
                     // counted as 104 for today's "▸" and the footer's "◆", fallback-font glyphs);
                     // margins 2 + 6 + 4 + 12 + 2 + 10 + 10, bar 6
                     WidgetTemplate.PROGRESS -> LayoutNeed(WIDE_MIN_DP, ROOT + 52f, 104f)
-                    // label 12 + day 24 + caption 12 + line 14 + 4 rows x 14 + footer 12;
+                    // label 12 + day 24 + caption 12 + line 2 x 14 + 4 rows x 14 + footer 12;
                     // margins 2 + 2 + 6 + 4 x 4 + 10
-                    WidgetTemplate.NEXT -> LayoutNeed(WIDE_MIN_DP, ROOT + 36f, 130f)
+                    WidgetTemplate.NEXT -> LayoutNeed(WIDE_MIN_DP, ROOT + 36f, 144f)
                     // label 12 + title 16 + caption 12 + line 14 + 6 rows x 14 + footer 12;
                     // margins 4 + 2 + 6 + 6 x 4 + 10
                     WidgetTemplate.CARD -> LayoutNeed(WIDE_MIN_DP, ROOT + 46f, 150f)
-                    // caption 12 (4dp top padding, 6dp gap) and two rows of pads (as the small pad)
-                    WidgetTemplate.PADS -> LayoutNeed(WIDE_MIN_DP, 12f + 4f + 6f + 2 * (12f + 24f + 2f) + 6f, 44f)
-                    // title 2 lines, caption 4 lines
-                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 92f)
+                    // caption 2 x 12 (4dp top padding, 6dp gap) and two rows of pads (as the small pad)
+                    WidgetTemplate.PADS -> LayoutNeed(WIDE_MIN_DP, 12f + 4f + 6f + 2 * (12f + 24f + 2f) + 6f, 56f)
+                    // label 12 + title 3 x 15 + caption 4 x 12
+                    WidgetTemplate.MESSAGE -> LayoutNeed(1f, ROOT + 6f, 105f)
                 }
         }
 
     /**
      * The smallest widget size, in dp, each layout is used at, for [fontScale]. On API 31+ these are
      * the keys of `RemoteViews(Map<SizeF, RemoteViews>)`. Each key is at least the one before it in
-     * both directions, so the launcher's choice (the fitting key nearest the widget's size) is
-     * always the largest layout that fits, which is exactly [of]; nothing fits, the compact one.
+     * both directions, except that a wide layout need not be as high as the tall one it replaces,
+     * so the launcher's choice (the fitting key nearest the widget's size) is the largest layout
+     * that fits, which is exactly [of]; nothing fits, the compact one. Two sizes may share a key
+     * (a template with nothing to add for one of them); the later one is used.
      */
     fun keys(template: WidgetTemplate, fontScale: Float): Map<WidgetSize, Pair<Float, Float>> {
         var width = 1f
         var height = 1f
         return WidgetSize.entries.associateWith { size ->
-            if (size != WidgetSize.COMPACT) {
-                val need = need(template, size)
-                width = maxOf(width, need.minWidthDp)
-                height = maxOf(height, kotlin.math.ceil(need.heightDp(fontScale)))
+            val need = need(template, size)
+            val own = maxOf(height, kotlin.math.ceil(need.heightDp(fontScale)))
+            when (size) {
+                WidgetSize.COMPACT -> 1f to 1f
+                WidgetSize.TALL -> width to own
+                else -> {
+                    width = maxOf(width, need.minWidthDp)
+                    height = own
+                    width to height
+                }
             }
-            width to height
         }
     }
 
@@ -301,6 +343,18 @@ data class LastScorecardModel(
 
 object LastScorecard {
     const val SET_MATCH = "SET_MATCH"
+
+    private val ARROW_COUNT = Regex("\\d+ arrows?")
+
+    /**
+     * A round's name for a widget that already prints the arrows shot: "WA Recurve 70 m · 72 arrows"
+     * without its arrow count. Null when nothing else is left.
+     */
+    fun shortRoundName(name: String): String? =
+        name.split(" · ").filterNot { ARROW_COUNT.matches(it.trim()) }.joinToString(" · ").ifBlank { null }
+
+    /** True when the round's own name says its distance, so it is not printed twice. */
+    fun namesDistance(name: String, meters: Int): Boolean = Regex("(^|\\D)$meters ?m\\b").containsMatchIn(name)
 
     /** The most recently finished scorecard; an unfinished card is not a "last" result. */
     fun pick(rows: List<ScorecardRow>): ScorecardRow? =
@@ -605,8 +659,8 @@ object QuickStart {
     fun pads(size: WidgetSize, archer: Boolean = true): List<Pad> {
         val pads = if (archer) Pad.entries.toList() else Pad.entries - Pad.SCORE
         return when (size) {
-            WidgetSize.COMPACT, WidgetSize.SMALL -> pads.take(1)
-            WidgetSize.MEDIUM -> pads.take(3)
+            WidgetSize.COMPACT, WidgetSize.STACK, WidgetSize.SMALL, WidgetSize.TALL -> pads.take(1)
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> pads.take(3)
             WidgetSize.LARGE -> pads
         }
     }

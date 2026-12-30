@@ -85,9 +85,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day1_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -108,9 +108,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day2_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -131,9 +131,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day3_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -154,9 +154,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day4_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -177,9 +177,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day5_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -200,9 +200,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day6_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView
@@ -223,9 +223,9 @@
             android:orientation="vertical">
             <TextView
                 android:id="@+id/widget_day7_count"
-                style="@style/CrocodylWidgetBody"
+                style="@style/CrocodylWidgetBodyFit"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="16.8sp"
                 android:gravity="center"
                 android:textAlignment="center" />
             <TextView

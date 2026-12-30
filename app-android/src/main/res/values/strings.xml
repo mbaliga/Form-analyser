@@ -4,16 +4,19 @@
 
     <!-- Home-screen widgets (docs/widgets.md). Measurements only: no advice, no streak. -->
     <string name="widget_last_scorecard_name">Last scorecard</string>
+    <string name="widget_last_scorecard_short">Last score</string>
     <string name="widget_last_scorecard_description">Your most recent finished scorecard: total, arrows and round.</string>
     <string name="widget_this_week_name">This week</string>
     <string name="widget_this_week_description">Arrows shot this week against your active plan\'s weekly target.</string>
     <string name="widget_next_physio_name">Next physio day</string>
+    <string name="widget_next_physio_short">Physio</string>
     <string name="widget_next_physio_description">The next day a physio plan is scheduled and how many exercises it has. Plan names stay in the app.</string>
     <string name="widget_readiness_name">Readiness</string>
     <string name="widget_readiness_description">Readiness as Crocodyl computes it, shown as a shape and a word, with the check-in behind it.</string>
     <string name="widget_active_rig_name">Active rig</string>
     <string name="widget_active_rig_description">Your active rig and the tuning you recorded for it.</string>
     <string name="widget_quick_start_name">Start training</string>
+    <string name="widget_quick_start_short">Start</string>
     <string name="widget_quick_start_description">Shortcuts into Score, Train and Log.</string>
 
     <!-- States -->
@@ -21,19 +24,20 @@
     <string name="widget_first_run_title">Set up Crocodyl</string>
     <string name="widget_first_run_body">Open the app to create your profile.</string>
     <string name="widget_needs_app_title">Open Crocodyl</string>
-    <string name="widget_needs_app_body">Your saved data needs attention in the app.</string>
+    <string name="widget_needs_app_body">Your data needs attention there.</string>
     <string name="widget_error_title">Couldn\'t read your data</string>
     <string name="widget_error_body">Open Crocodyl to see it there.</string>
     <string name="widget_empty_last_scorecard_title">No finished scorecard yet</string>
     <string name="widget_empty_last_scorecard_body">Finished rounds appear here.</string>
     <string name="widget_empty_next_physio_title">No physio day scheduled</string>
-    <string name="widget_empty_next_physio_body">Scheduled days from your physio plans appear here.</string>
+    <string name="widget_empty_next_physio_body">Days from your physio plans appear here.</string>
     <string name="widget_empty_active_rig_title">No rig yet</string>
     <string name="widget_empty_active_rig_body">Your active rig appears here.</string>
     <!-- Provenance is a shape and a word on a widget, never the radium-green colour alone. -->
-    <string name="widget_provenance_native">◆ native · computed on this phone</string>
+    <string name="widget_provenance_native">◆ native · on this phone</string>
+    <string name="widget_provenance_native_short">◆ native</string>
     <string name="widget_as_of">As of %1$s</string>
-    <string name="widget_separator">%1$s · %2$s</string>
+    <string name="widget_separator">%1$s\u00A0· %2$s</string>
     <string name="widget_open_description">%1$s. Opens %2$s.</string>
 
     <!-- Tap destinations, for TalkBack -->
@@ -77,19 +81,20 @@
     </plurals>
     <string name="widget_week_unit">arrows</string>
     <string name="widget_week_unit_minutes">min trained</string>
-    <string name="widget_week_all_sports">Sports and exercise together</string>
+    <string name="widget_week_all_sports">All training</string>
     <plurals name="widget_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
     <string name="widget_pads_caption">Start training</string>
-    <string name="widget_week_percent">%1$d%% of weekly target</string>
+    <string name="widget_week_percent">%1$d%% of target</string>
     <plurals name="widget_week_over">
-        <item quantity="one">%d arrow over weekly target</item>
-        <item quantity="other">%d arrows over weekly target</item>
+        <item quantity="one">%d arrow over</item>
+        <item quantity="other">%d arrows over</item>
     </plurals>
-    <string name="widget_week_no_target">No weekly target in an active plan</string>
+    <string name="widget_week_no_target">No weekly target</string>
     <string name="widget_week_from">From %1$s</string>
+    <string name="widget_week_target_short">/ %1$d</string>
     <string name="widget_week_plan">Plan · %1$s</string>
     <plurals name="widget_sessions">
         <item quantity="one">%d session</item>
@@ -118,6 +123,8 @@
     </plurals>
     <string name="widget_physio_today_logged">Today\'s session logged</string>
     <string name="widget_physio_adherence_label">Last 28 days</string>
+    <string name="widget_physio_adherence_short">%1$d of %2$d in 28 days</string>
+    <string name="widget_physio_adherence_count">%1$d of %2$d</string>
     <plurals name="widget_physio_adherence">
         <item quantity="one">%1$d of %2$d day (%3$d%%)</item>
         <item quantity="other">%1$d of %2$d days (%3$d%%)</item>
@@ -136,6 +143,7 @@
     <string name="widget_readiness_value">%1$s %2$s</string>
     <string name="widget_readiness_checkin">Check-in %1$s</string>
     <string name="widget_readiness_no_checkin">No check-in logged</string>
+    <string name="widget_readiness_no_checkin_short">No check-in</string>
     <string name="widget_readiness_energy">Energy</string>
     <string name="widget_readiness_sleep">Sleep</string>
     <string name="widget_readiness_out_of_five">%1$d/5</string>
@@ -145,8 +153,9 @@
         <item quantity="other">%d regions</item>
     </plurals>
     <string name="widget_readiness_acwr">Load ratio (ACWR)</string>
+    <string name="widget_readiness_acwr_short">Load ratio</string>
     <string name="widget_readiness_acwr_value">%1$.2f</string>
-    <string name="widget_readiness_acwr_building">Baseline building</string>
+    <string name="widget_readiness_acwr_building">not yet</string>
     <string name="widget_readiness_log">Log check-in</string>
     <string name="widget_readiness_content">Readiness: %1$s</string>
 
@@ -191,28 +200,25 @@
     <string name="widget_pad_body_description">Open Body</string>
     <string name="widget_pad_calendar_description">Open Calendar</string>
     <plurals name="widget_pads_open_card">
-        <item quantity="one">Open scorecard · %1$s · %2$d of %3$d arrow</item>
-        <item quantity="other">Open scorecard · %1$s · %2$d of %3$d arrows</item>
+        <item quantity="one">Open scorecard · %2$d of %3$d arrow · %1$s</item>
+        <item quantity="other">Open scorecard · %2$d of %3$d arrows · %1$s</item>
     </plurals>
     <string name="widget_pads_no_open_card">No open scorecard</string>
 
     <!-- Widget-picker previews (API 31+). Sample values, drawn without data. -->
-    <string name="widget_preview_score_total">612</string>
-    <string name="widget_preview_score_out_of">/720</string>
+    <string name="widget_preview_score_value">612 <small><small>/720</small></small></string>
     <string name="widget_preview_score_arrows">72 arrows</string>
-    <string name="widget_preview_score_round">WA 70 m · 70 m</string>
+    <string name="widget_preview_score_round">WA Recurve 70 m</string>
     <string name="widget_preview_score_date">Mon, 3 Nov</string>
-    <string name="widget_preview_score_detail">14 X · 8.50 per arrow</string>
     <string name="widget_preview_week_total">214</string>
     <string name="widget_preview_week_unit">/ 300 arrows</string>
-    <string name="widget_preview_week_caption" formatted="false">71% of weekly target</string>
+    <string name="widget_preview_week_caption" formatted="false">71% of target</string>
     <string name="widget_preview_week_sessions">3 sessions</string>
     <string name="widget_preview_physio_day">Thursday</string>
-    <string name="widget_preview_physio_when">In 2 days · Thu, 6 Nov</string>
-    <string name="widget_preview_physio_detail">5 exercises · 1 plan</string>
+    <string name="widget_preview_physio_when">In 2 days\u00A0· 6\u00A0Nov</string>
+    <string name="widget_preview_physio_detail">5 exercises\n1 plan</string>
     <string name="widget_preview_readiness_value">◐ Caution</string>
-    <string name="widget_preview_readiness_checkin">Check-in Tue, 4 Nov 08:12</string>
-    <string name="widget_preview_readiness_detail">Energy 3/5 · Sleep 2/5</string>
+    <string name="widget_preview_readiness_as_of">As of 08:12</string>
     <string name="widget_preview_rig_name">Indoor recurve</string>
     <string name="widget_preview_rig_meta">Recurve · ≈ 36 lbs estimated</string>
     <string name="widget_preview_rig_detail">Brace height 220 mm</string>

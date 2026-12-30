@@ -1,12 +1,14 @@
 # Home-screen widgets
 
-_Added 2026-11-04. Compiled and unit-tested here only; nothing below has run on a phone or a
-launcher yet (see [Owner verify](#owner-verify))._
+_Added 2026-11-04. Photographed with made-up content on an emulator (Android 15) at six sizes, in
+light, dark and 150% text on 2026-12-30; nothing below has run on a real phone yet (see
+[Owner verify](#owner-verify))._
 
 Crocodyl ships six standard Android App Widgets (`AppWidgetProvider` + `appwidget-provider` XML +
 `RemoteViews`), so any launcher that hosts widgets can place them: Pixel Launcher, One UI, Nova, and
-the owner's own launcher once it hosts App Widgets. Each one is resizable and has a small, a medium
-and a large layout, plus a one-line compact form for a widget too short for the small one. They read
+the owner's own launcher once it hosts App Widgets. Each one is resizable: small (2x1), tall (2x2),
+medium (4x1), wide (4x2) and large (4x3), plus two forms for a one-row widget: compact (one line, in
+landscape) and stack (value over caption, at a large font). They read
 the app's own Room database on the device; there is no snapshot cache, no network, no new permission
 and no new dependency.
 
@@ -32,7 +34,8 @@ The house rules hold on the home screen, which is a public surface:
   for widgets only, per the widget strategy: D-BD (PROPOSED; renumbered from D-AD), v1.1 §2 rule 6
   and §6, `personal-tracker/snapshots/widget-strategy-2026-10-14.md` in the owner's
   `personal-tracker` repository. No widget value comes from a cloud
-  model, so the widgets only ever print `◆ native · computed on this phone`; radium green is not
+  model, so the widgets only ever print `◆ native · on this phone` (`◆ native` beside the Log check-in button);
+  radium green is not
   used on any widget.
 - Red and green never carry meaning. Widget colours are the Hyle palette from `ui/theme/Theme.kt`
   (accent violet, surfaces, ink), with a `values-night` pair for the dark palette.
@@ -56,24 +59,29 @@ All six resize from 2x1 upwards (`minResizeWidth` 110dp, `minResizeHeight` 40dp,
 width (200dp for the two-column and multi-pad layouts) and a height made of fixed dp (padding,
 margins, the progress bar, the 48dp touch targets) plus its stacked text in sp, which grows with the
 font scale (`LayoutNeed`, 1.2dp of line per sp). The widget gets the largest layout whose need fits
-its size **at the current font scale**; when even the small one does not fit (a 1-row widget in
-landscape, about 51dp tall, or a large font on a 1-row widget) it gets the **compact** form: one
-tappable line, the value and a caption, no label. So the size class depends on the template and the
-font: at 1x, for example, the stat widgets are small at 2x1, medium at 4x1 and 4x2 and large at 4x3;
-the card (five stacked lines) stays small at 4x1; This week shows its day strip from 4x2; at 1.3x a
-4x1 stat widget is compact, and at 2x a 4x3 one is medium.
+its size **at the current font scale**. On a phone's cells at 1x that is small at 2x1, tall at 2x2,
+medium at 4x1, wide at 4x2 and large at 4x3; the card stays small at 4x1, This week shows its day
+strip from 4x2, and Start training has one pad until it is wide. Where a template has nothing to add
+for a size (medium and wide are the same for This week and Active rig) the two share one layout.
 
-On API 31+ the app hands the launcher all four layouts at once (`RemoteViews(Map<SizeF,
-RemoteViews>)`), keyed by each layout's need at the current font scale; the keys grow in both
-directions, so the launcher's choice (the fitting key nearest the widget's size) is always the
-largest layout that fits, without waking the app. Below API 31 the provider reads the reported size
+**Nothing but a name is ever cut.** A narrow column (2x1, 2x2, half of a 4x1) shows short labels
+("Last score", "Physio", "Start"), and labels, values, day counts and pad words shrink to fit their
+box (`autoSizeTextType`) instead of ending in "…". Tall and wide let their other lines wrap. A round's
+name is printed without its arrow count and without a second mention of its distance, since both are
+shown beside it. What the athlete typed (a rig, a round, a plan) may still end in "…".
+`WidgetLayoutFitTest` checks this at every phone cell at 1x, 1.3x and 1.5x.
+
+On API 31+ the app hands the launcher every layout at once (`RemoteViews(Map<SizeF,
+RemoteViews>)`), keyed by each layout's need at the current font scale, and the launcher's choice (the
+fitting key nearest the widget's size) is the largest layout that fits, without waking the app
+(`WidgetModelTest` checks both rules agree). Below API 31 the provider reads the reported size
 range and hands over one layout for portrait (minimum width x maximum height) and one for
 landscape (maximum width x minimum height) as `RemoteViews(landscape, portrait)`, and redraws on
 `onAppWidgetOptionsChanged`. A change of the system font size redraws every widget while the app
 process is alive; otherwise the next redraw (a write, the app opening, midnight) picks it up.
 
 `WidgetLayoutFitTest` measures every layout, filled with long content, with real font metrics
-(Robolectric native graphics, xxhdpi) at 1x, 1.3x and 2x on SDK 31 (linear font scaling) and 35
+(Robolectric native graphics, xxhdpi) at 1x, 1.3x, 1.5x and 2x on SDK 31 (linear font scaling) and 35
 (non-linear), at the narrowest width it is used at, and fails if any layout is taller than its
 declared need. That is what makes "the layout fits the size it is chosen for" a tested fact rather
 than an estimate, for Robolectric's Roboto; a device font with taller metrics is an owner-verify
@@ -81,11 +89,11 @@ item.
 
 ### Last scorecard (`stat`)
 
-- **Compact:** `612 /720` and the arrows.
+- **Compact and stack:** `612 /720` and the arrows.
 - **Small:** total, `/maximum`, and arrows shot (`48 of 72 arrows` when the round was not completed).
   A set match shows the set score (`6–4 sets`) instead of a total.
-- **Medium:** adds the round name and distance, the date it finished, and X count with points per
-  arrow.
+- **Tall:** adds the round's name and the date it finished.
+- **Medium and wide:** the round's name, the date, and X count with points per arrow.
 - **Large:** adds rows for X count, points per arrow, round best (the same basis as the scorer's PB
   and Progress: complete, finished, not retracted, set matches excluded) and the rig, and the
   provenance footer.
@@ -95,10 +103,11 @@ item.
 
 ### This week (`progress`)
 
-- **Compact:** the arrows and `/ target arrows · % of weekly target`.
-- **Small:** arrows this week, `/ target arrows`, a progress bar, and `% of weekly target`
-  (or `14 arrows over weekly target`, or "No weekly target in an active plan").
-- **Medium:** adds the week's first day and the session count.
+- **Compact and stack:** `214 / 300` and `71% of target`.
+- **Small:** `214 / 300`, a progress bar, and `71% of target` (or `14 arrows over`, or "No weekly
+  target" when no active plan has one).
+- **Tall:** adds the session count.
+- **Medium:** `/ 300 arrows` in full, the week's first day and the session count.
 - **Large:** adds a day-by-day strip (today marked with `▸`, a shape, not a colour), the plan's title
   and the provenance footer.
 - **Data:** the week is the locale's week (`WeekFields.of(Locale.getDefault())`, as the Calendar's
@@ -111,12 +120,13 @@ item.
 
 ### Next physio day (`next`)
 
-- **Compact:** the day and `Physio · Sat, 8 Nov` (no label fits, so the caption says what it is).
-- **Small:** the day (`Today`, `Tomorrow` or the weekday) and the date (`In 3 days · Sat, 8 Nov`).
-- **Medium:** adds what the day holds (`5 exercises · 2 plans`), "Today's session logged" when today
-  was scheduled and every plan due today has a session, and scheduled days attended over the last 28.
+- **Compact and stack:** the day and `Physio · 8 Nov` (no label fits, so the caption says what it is).
+- **Small:** the day (`Today`, `Tomorrow` or the weekday) and the date (`In 3 days · 8 Nov`).
+- **Tall:** adds what the day holds (`5 exercises · 2 plans`).
+- **Medium and wide:** also "Today's session logged" when today was scheduled and every plan due today
+  has a session, and scheduled days attended over the last 28 (wide adds the percentage).
 - **Large:** adds the next scheduled days as rows, the 28-day adherence row
-  (`6 of 8 days (75%)`, computed by `PhysioAdherence` exactly as Progress does) and the footer
+  (`6 of 8`, computed by `PhysioAdherence` exactly as Progress does) and the footer
   "Plan names stay in the app".
 - **Data:** `BodyDao.activePlans`, `exercisesFor`, `physioSessionsFor`. The widget model
   (`PhysioPlanRow`) has no field for a plan's title, target regions or notes, so they cannot reach a
@@ -125,12 +135,12 @@ item.
 
 ### Readiness (`stat`)
 
-- **Compact and small:** the level as shape + word (`◐ Caution`) and `As of 14:05`. With no
+- **Compact, stack, small and tall:** the level as shape + word (`◐ Caution`) and `As of 14:05`. With no
   check-in ever logged the cascade has nothing to lower the level with and returns Ready, so every
-  size that shows the level also says so: `● Ready` with `No check-in logged · As of 14:05` (small,
-  compact), or the "No check-in logged" line (medium, large). Missing data never reads as readiness.
-- **Medium:** adds the latest check-in's date and time, energy and sleep (`n/5`), and the load ratio
-  (ACWR, only once the app's own warm-up is complete; "Baseline building" before that).
+  size that shows the level also says so: `● Ready` with `No check-in logged` (small),
+  `No check-in` (compact, stack), or the "No check-in logged" line (tall and larger). Missing data never reads as readiness.
+- **Medium and wide:** add the latest check-in's day and time, energy and sleep (`n/5`), and the load
+  ratio (ACWR, only once the app's own warm-up is complete; "not yet" before that).
 - **Large:** the same as rows plus soreness (a count of regions), the provenance footer and a
   **Log check-in** action that opens Log.
 - **Data:** the level is `WellnessAssembler.readiness`, the same call Home makes, so the widget never
@@ -146,10 +156,11 @@ item.
 
 ### Active rig (`card`)
 
-- **Compact:** the rig's name and its bow type with poundage.
+- **Compact and stack:** the rig's name and its poundage, or its bow type when none is known.
 - **Small:** the rig's name and bow type with effective poundage (`≈ 36 lbs estimated`,
   `36 lbs measured` or `40 lbs marked`, the app's measured > estimated > marked precedence).
-- **Medium:** adds the first two recorded tuning facts.
+- **Tall:** adds the first recorded tuning fact.
+- **Medium:** the first two.
 - **Large:** up to six rows: brace height, tiller (only when both limbs are recorded), arrow spine,
   arrow length, point, arrow mass, FOC and GPP. Only what the athlete recorded, or what follows from
   it through `Tuning.focPercent`/`Tuning.gpp`; nothing is estimated for the widget.
@@ -159,11 +170,11 @@ item.
 ### Start training (`pads`)
 
 - **Compact:** the whole widget is one target, Score or Resume, icon beside the word.
-- **Small (below the pads template's 2x2 minimum):** one target, Score, or **Resume** when a scorecard
+- **Small, tall and stack (narrower than three pads):** one target, Score, or **Resume** when a scorecard
   is still open.
 - **Medium:** Score/Resume, Train (form capture), Log.
 - **Large:** adds Progress, Body and Calendar, and a line naming the open scorecard
-  (`Open scorecard · WA 70 m · 36 of 72 arrows`).
+  (`Open scorecard · 36 of 72 arrows · WA Recurve 70 m`).
 - **Data:** `ScoringDao.activeForAthlete`, `activeArrowCount`.
 
 ### States every widget can show
@@ -180,8 +191,9 @@ All in the app's words, from `res/values/strings.xml`:
 - **Withheld:** there is no all-or-nothing withheld state; the privacy reductions above (counts
   instead of physio plan names, the readiness level without its reasons) are always on.
 
-States are sized like everything else: one line (title and body) when the widget is too short,
-otherwise the label, the title and two to four lines of body as the height allows.
+States are sized like everything else: the title alone in one row (and, in 2x1, wherever the title
+needs the room), otherwise the label, the title and two to four lines of body as the height allows.
+TalkBack always reads the whole message.
 
 ## Refresh: pushed, never polled
 
@@ -266,7 +278,8 @@ receiver and the tap activity are not exported. No permission was added.
   `WidgetTapActivity.kt` (where every tap lands first), `WidgetProviders.kt` (the six providers).
 - `domain/WellnessAssembler.kt`: `readiness` takes an optional, already computed ACWR series.
 - `domain/TrainingVolume.kt`: the volume rule shared with `ProgressViewModel`.
-- `res/layout/widget_*.xml` (`widget_compact` and `widget_pads_compact` are the one-line forms;
+- `res/layout/widget_*.xml` (`widget_compact`, `widget_stack` and `widget_pads_compact` are the one-row forms, and `*_small`
+  and `*_medium` also draw tall and wide;
   only `LinearLayout`, `TextView`, `ImageView` and `ProgressBar`, which
   RemoteViews allows; two lint suggestions are declined in place with the reason: pads keep their
   icon centred over the word rather than as a compound drawable, and the large pads' two rows share
@@ -299,7 +312,9 @@ receiver and the tap activity are not exported. No permission was added.
   readiness with no check-in says so at every size; Room accepts the observed table names; the
   open-failure flag stops retries.
 - `widget/WidgetLayoutFitTest` (Robolectric native graphics, SDK 31 and 35, xxhdpi): every layout,
-  every size, at 1x, 1.3x and 2x, is no taller than its declared need.
+  every size, at 1x, 1.3x, 1.5x and 2x, is no taller than its declared need, and no label, number or
+  state is cut at any phone cell, and a view a launcher reuses at
+  another size shows nothing left over from the last one.
 - `widget/WidgetRuntimeTest` (Robolectric, SDK 35): the platform's own pick from the sized
   `RemoteViews` at 4x1 landscape, 2x1, 4x1, 4x3 and a 230dp-tall widget (stat and card), states
   sized too; a placed widget is drawn on app start, the boundary alarm is set with its 10-minute
@@ -308,7 +323,7 @@ receiver and the tap activity are not exported. No permission was added.
   opens the destination (no `CLEAR_TOP`), a tap with another screen on top only brings the task to
   the front, an unknown destination falls back to Home.
 - `widget/WidgetBelowApi31Test` (Robolectric, SDK 26): from the reported size range, a 4x1 gets the
-  medium layout in portrait and the compact one in landscape, a 4x3 large and medium, and a resize
+  medium layout in portrait and the compact one in landscape, a 4x3 large and wide, and a resize
   redraws with the new size.
 - `tools/release/test_manifest_contract.py`: the widget-provider allowance and its three rejections.
 
@@ -332,7 +347,7 @@ Only a device can confirm these:
 1. Each widget appears in the picker of Pixel Launcher, One UI, Nova and Orrery Home (when it hosts
    App Widgets), with its preview (API 31+) or preview image (API 26–30).
 2. Placing, resizing through 2x1, 2x2, 4x1, 4x2 and 4x3, in portrait and landscape, switches
-   compact/small/medium/large as described, and nothing is clipped at 1x, 1.3x and 2x font scale
+   layouts as described, and nothing is clipped at 1x, 1.3x and 2x font scale
    with the device's own font (the fit test uses Roboto; an OEM font with taller metrics could
    still clip by a few dp). After changing the font size with the app closed, the widgets may keep
    the old choice until the next redraw.

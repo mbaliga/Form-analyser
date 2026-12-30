@@ -125,8 +125,8 @@ class WidgetSourceTest {
         assertEquals(54, content.model.roundBest)
         assertEquals("Indoor recurve", content.model.rigName)
         val small = texts(content, WidgetKind.LAST_SCORECARD, WidgetSize.SMALL)
-        assertTrue(small.containsAll(listOf("54", "/60", "6 arrows")))
-        assertTrue(texts(content, WidgetKind.LAST_SCORECARD, WidgetSize.LARGE).contains("◆ native · computed on this phone"))
+        assertTrue(small.containsAll(listOf("54 /60", "6 arrows")))
+        assertTrue(texts(content, WidgetKind.LAST_SCORECARD, WidgetSize.LARGE).contains("◆ native · on this phone"))
     }
 
     @Test
@@ -145,7 +145,7 @@ class WidgetSourceTest {
         assertEquals(30, content.model.total)
         assertEquals(300, content.model.target)
         assertEquals(1, content.model.sessions)
-        assertTrue(texts(content, WidgetKind.THIS_WEEK, WidgetSize.MEDIUM).contains("10% of weekly target"))
+        assertTrue(texts(content, WidgetKind.THIS_WEEK, WidgetSize.MEDIUM).contains("10% of target"))
         assertTrue(texts(content, WidgetKind.THIS_WEEK, WidgetSize.LARGE).contains("Plan · Indoor build"))
     }
 
@@ -217,7 +217,7 @@ class WidgetSourceTest {
         val quick = load(WidgetKind.QUICK_START) as WidgetContent.QuickStart
         assertEquals(OpenScorecard("Practice", 1, 6), quick.open)
         assertTrue(texts(quick, WidgetKind.QUICK_START, WidgetSize.SMALL).contains("Resume"))
-        assertTrue(texts(quick, WidgetKind.QUICK_START, WidgetSize.LARGE).contains("Open scorecard · Practice · 1 of 6 arrows"))
+        assertTrue(texts(quick, WidgetKind.QUICK_START, WidgetSize.LARGE).contains("Open scorecard · 1 of 6 arrows · Practice"))
     }
 
     @Test
@@ -340,7 +340,7 @@ class WidgetSourceTest {
         for (size in WidgetSize.entries) {
             val drawn = texts(content, WidgetKind.READINESS, size)
             assertTrue("$size: $drawn", drawn.any { it.contains("Not enough data") })
-            assertTrue("$size: $drawn", drawn.any { it.contains("No check-in logged") })
+            assertTrue("$size: $drawn", drawn.any { it.contains("No check-in") })
         }
     }
 

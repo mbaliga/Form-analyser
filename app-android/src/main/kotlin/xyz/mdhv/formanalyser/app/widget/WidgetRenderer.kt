@@ -5,7 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.format.DateFormat
+import android.text.style.RelativeSizeSpan
+import android.text.style.TypefaceSpan
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -138,42 +142,126 @@ internal object WidgetRenderer {
             if (content is WidgetContent.Empty) destinationOf(kind) else WidgetDestination.HOME
         val spoken =
             "${context.getString(nameOf(kind))}. ${context.getString(title)}. ${context.getString(body)}"
-        if (size == WidgetSize.COMPACT) {
-            return compact(context, id, context.getString(title), context.getString(body), destination, spoken)
+        // One row has room for the title alone; the whole message is still read aloud.
+        if (size == WidgetSize.COMPACT) return compact(context, id, context.getString(title), null, destination, spoken)
+        if (size == WidgetSize.STACK) {
+            val rv = RemoteViews(context.packageName, R.layout.widget_stack)
+            rv.show(R.id.widget_value, null)
+            rv.show(R.id.widget_caption, null)
+            rv.show(R.id.widget_title, context.getString(title))
+            open(context, rv, id, destination, spoken)
+            return rv
         }
         val rv = RemoteViews(context.packageName, R.layout.widget_message)
-        rv.setTextViewText(R.id.widget_label, context.getString(nameOf(kind)))
+        rv.setTextViewText(R.id.widget_label, context.getString(shortNameOf(kind)))
         rv.setTextViewText(R.id.widget_title, context.getString(title))
-        rv.setTextViewText(R.id.widget_caption, context.getString(body))
-        // As many lines as WidgetSizing.need(MESSAGE, size) counts for this size.
-        rv.setInt(R.id.widget_title, "setMaxLines", if (size == WidgetSize.LARGE) 2 else 1)
+        // As many lines as WidgetSizing.need(MESSAGE, size) counts for this size. In 2x1 a short
+        // title keeps its sentence; a long one takes the sentence's place.
+        val titleOnly = size == WidgetSize.SMALL && (content is WidgetContent.Empty || content is WidgetContent.Error)
+        rv.show(R.id.widget_caption, if (titleOnly) null else context.getString(body))
+        rv.setTextViewTextSize(
+            R.id.widget_title,
+            TypedValue.COMPLEX_UNIT_SP,
+            if (size == WidgetSize.SMALL && !titleOnly) 14f else 15f,
+        )
+        rv.setInt(
+            R.id.widget_title,
+            "setMaxLines",
+            when (size) {
+                WidgetSize.LARGE -> 3
+                WidgetSize.SMALL -> if (titleOnly) 3 else 1
+                else -> 2
+            },
+        )
         rv.setInt(
             R.id.widget_caption,
             "setMaxLines",
             when (size) {
                 WidgetSize.LARGE -> 4
-                WidgetSize.MEDIUM -> 3
-                else -> 2
+                WidgetSize.SMALL -> 2
+                else -> 3
             },
         )
         open(context, rv, id, destination, spoken)
         return rv
     }
 
-    /** One line, the value and a caption: a single tappable summary for a very short widget. */
+    /** One line, the value and a short caption: a single tappable summary for a very short widget. */
     private fun compact(
         context: Context,
         id: Int,
-        value: String,
+        value: CharSequence,
+        caption: String?,
+        destination: WidgetDestination,
+        spoken: String,
+    ): RemoteViews = summary(context, R.layout.widget_compact, id, value, caption, destination, spoken)
+
+    /** The value over its caption: a 1-row widget whose font is too large for the small layout. */
+    private fun stack(
+        context: Context,
+        id: Int,
+        value: CharSequence,
         caption: String,
         destination: WidgetDestination,
         spoken: String,
+    ): RemoteViews = summary(context, R.layout.widget_stack, id, value, caption, destination, spoken)
+
+    private fun summary(
+        context: Context,
+        layout: Int,
+        id: Int,
+        value: CharSequence,
+        caption: String?,
+        destination: WidgetDestination,
+        spoken: String,
     ): RemoteViews {
-        val rv = RemoteViews(context.packageName, R.layout.widget_compact)
-        rv.setTextViewText(R.id.widget_value, value)
-        rv.setTextViewText(R.id.widget_caption, caption)
+        val rv = RemoteViews(context.packageName, layout)
+        if (layout == R.layout.widget_stack) rv.show(R.id.widget_title, null)
+        rv.show(R.id.widget_value, value)
+        rv.show(R.id.widget_caption, caption)
         open(context, rv, id, destination, spoken)
         return rv
+    }
+
+    /**
+     * A value and its smaller unit in one text, so a narrow column shrinks both together. No colour
+     * span: it would be fixed at build time and wrong after a switch between day and night.
+     */
+    private fun withUnit(value: String, unit: String, size: WidgetSize): CharSequence {
+        if (unit.isEmpty()) return value
+        val text = SpannableString("$value $unit")
+        val from = value.length + 1
+        // The one-row values are smaller, so their unit is nearer to them in size.
+        val factor = if (size == WidgetSize.COMPACT || size == WidgetSize.STACK) 0.7f else 0.55f
+        text.setSpan(RelativeSizeSpan(factor), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(TypefaceSpan("sans-serif"), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return text
+    }
+
+    private fun sized(text: String, factor: Float): CharSequence =
+        SpannableString(text).apply { setSpan(RelativeSizeSpan(factor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+
+    /**
+     * A line that only some sizes or states of a layout show. Its visibility is always set: a launcher
+     * reuses the views of the last size or state when the layout is the same.
+     */
+    private fun RemoteViews.show(view: Int, text: CharSequence?) {
+        if (text.isNullOrBlank()) {
+            setViewVisibility(view, View.GONE)
+        } else {
+            setViewVisibility(view, View.VISIBLE)
+            setTextViewText(view, text)
+        }
+    }
+
+    /** Lets the lines of a wide (4x2) layout wrap, and keeps the first one small enough for a 4x1. */
+    private fun RemoteViews.wrapDetails(size: WidgetSize, first: Int, second: Int, third: Int) {
+        val wide = size == WidgetSize.WIDE
+        setInt(R.id.widget_caption, "setMaxLines", if (wide) 2 else 1)
+        setInt(R.id.widget_detail1, "setMaxLines", if (wide) first else 1)
+        setInt(R.id.widget_detail2, "setMaxLines", if (wide) second else 1)
+        setInt(R.id.widget_detail3, "setMaxLines", if (wide) third else 1)
+        setTextViewTextSize(R.id.widget_detail1, TypedValue.COMPLEX_UNIT_SP, if (wide) 14f else 13f)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -196,16 +284,24 @@ internal object WidgetRenderer {
                 res.getQuantityString(R.plurals.widget_arrows_of, m.arrowsPlanned, m.arrowsShot, m.arrowsPlanned)
             else res.getQuantityString(R.plurals.widget_arrows, m.arrowsShot, m.arrowsShot)
         val spoken = context.getString(R.string.widget_score_content, m.roundName, "$value $unit, $arrows")
-        if (size == WidgetSize.COMPACT) {
-            return compact(context, id, "$value $unit".trim(), arrows, WidgetDestination.PROGRESS, spoken)
-        }
+        val total = withUnit(value, unit, size)
+        if (size == WidgetSize.COMPACT) return compact(context, id, total, arrows, WidgetDestination.PROGRESS, spoken)
+        if (size == WidgetSize.STACK) return stack(context, id, total, arrows, WidgetDestination.PROGRESS, spoken)
         val rv = RemoteViews(context.packageName, statLayout(size))
-        rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_last_scorecard_name))
-        rv.setTextViewText(R.id.widget_value, value)
-        rv.setTextViewText(R.id.widget_unit, unit)
         rv.setTextViewText(R.id.widget_caption, arrows)
+        if (size == WidgetSize.LARGE) {
+            rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_last_scorecard_name))
+            rv.setTextViewText(R.id.widget_value, value)
+            rv.setTextViewText(R.id.widget_unit, unit)
+        } else {
+            rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_last_scorecard_short))
+            rv.setTextViewText(R.id.widget_value, total)
+        }
+        // The arrows are printed beside it, and most rounds name their distance themselves.
+        val shortName = LastScorecard.shortRoundName(m.roundName) ?: m.roundName
         val round =
-            sep(context, m.roundName, context.getString(R.string.widget_distance, m.distanceMeters))
+            if (LastScorecard.namesDistance(shortName, m.distanceMeters)) shortName
+            else sep(context, context.getString(R.string.widget_distance, m.distanceMeters), shortName)
         val detail =
             listOfNotNull(
                     context.getString(R.string.widget_score_x_count, m.xCount).takeIf { m.setPoints == null },
@@ -214,14 +310,21 @@ internal object WidgetRenderer {
                 )
                 .joinToString(" · ")
         when (size) {
-            WidgetSize.COMPACT, WidgetSize.SMALL -> Unit
-            WidgetSize.MEDIUM -> {
+            WidgetSize.COMPACT, WidgetSize.STACK -> Unit
+            WidgetSize.SMALL, WidgetSize.TALL -> {
+                val tall = size == WidgetSize.TALL
+                rv.setInt(R.id.widget_caption, "setMaxLines", if (tall) 2 else 1)
+                rv.show(R.id.widget_detail1, round.takeIf { tall })
+                rv.show(R.id.widget_detail2, date(m.finishedOn).takeIf { tall })
+            }
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> {
+                rv.wrapDetails(size, 3, 2, 3)
                 rv.setTextViewText(R.id.widget_detail1, round)
                 rv.setTextViewText(R.id.widget_detail2, date(m.finishedOn))
                 rv.setTextViewText(R.id.widget_detail3, detail)
             }
             WidgetSize.LARGE -> {
-                rv.setTextViewText(R.id.widget_detail1, sep(context, round, date(m.finishedOn)))
+                rv.setTextViewText(R.id.widget_detail1, sep(context, date(m.finishedOn), round))
                 rows(
                     context,
                     rv,
@@ -263,19 +366,20 @@ internal object WidgetRenderer {
             }
         val sessions = res.getQuantityString(R.plurals.widget_sessions, m.sessions, m.sessions)
         val spoken = context.getString(R.string.widget_week_content, "${m.total} $unitText, $caption, $sessions")
-        if (size == WidgetSize.COMPACT) {
-            return compact(context, id, m.total.toString(), sep(context, unitText, caption), WidgetDestination.PROGRESS, spoken)
-        }
+        val short = withUnit(m.total.toString(), m.target?.let { context.getString(R.string.widget_week_target_short, it) } ?: unitText, size)
+        if (size == WidgetSize.COMPACT) return compact(context, id, short, caption, WidgetDestination.PROGRESS, spoken)
+        if (size == WidgetSize.STACK) return stack(context, id, short, caption, WidgetDestination.PROGRESS, spoken)
         val layout =
             when (size) {
-                WidgetSize.MEDIUM -> R.layout.widget_progress_medium
+                WidgetSize.MEDIUM, WidgetSize.WIDE -> R.layout.widget_progress_medium
                 WidgetSize.LARGE -> R.layout.widget_progress_large
                 else -> R.layout.widget_progress_small
             }
         val rv = RemoteViews(context.packageName, layout)
         rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_this_week_name))
-        rv.setTextViewText(R.id.widget_value, m.total.toString())
-        rv.setTextViewText(R.id.widget_unit, unitText)
+        val narrow = size == WidgetSize.SMALL || size == WidgetSize.TALL
+        rv.setTextViewText(R.id.widget_value, if (narrow) short else m.total.toString())
+        if (!narrow) rv.setTextViewText(R.id.widget_unit, unitText)
         if (fraction != null) {
             rv.setViewVisibility(R.id.widget_progress, View.VISIBLE)
             rv.setProgressBar(R.id.widget_progress, 1000, (fraction * 1000).roundToInt(), false)
@@ -283,8 +387,11 @@ internal object WidgetRenderer {
             rv.setViewVisibility(R.id.widget_progress, View.GONE)
         }
         rv.setTextViewText(R.id.widget_caption, caption)
-        if (size != WidgetSize.SMALL) {
-            rv.setTextViewText(R.id.widget_meta, context.getString(R.string.widget_week_from, date(m.weekStart)))
+        if (narrow) {
+            rv.setInt(R.id.widget_caption, "setMaxLines", if (size == WidgetSize.TALL) 2 else 1)
+            rv.show(R.id.widget_detail1, sessions.takeIf { size == WidgetSize.TALL })
+        } else {
+            rv.setTextViewText(R.id.widget_meta, context.getString(R.string.widget_week_from, dayMonth(m.weekStart)))
             rv.setTextViewText(R.id.widget_detail1, sessions)
         }
         if (size == WidgetSize.LARGE) {
@@ -304,12 +411,12 @@ internal object WidgetRenderer {
                 val arrows = m.days[i]
                 val countText =
                     if (arrows > 0) arrows.toString() else context.getString(R.string.widget_week_no_arrows)
-                val narrow = day.getDisplayName(TextStyle.NARROW, locale)
+                val letter = day.getDisplayName(TextStyle.NARROW, locale)
                 rv.setTextViewText(count, countText)
                 // Today is marked with a shape (▸), not a colour.
                 rv.setTextViewText(
                     label,
-                    if (i == m.todayIndex) context.getString(R.string.widget_week_today, narrow) else narrow,
+                    if (i == m.todayIndex) context.getString(R.string.widget_week_today, letter) else letter,
                 )
                 val full = day.getDisplayName(TextStyle.FULL, locale)
                 val spokenCount =
@@ -360,7 +467,12 @@ internal object WidgetRenderer {
         val absolute = date(m.next.date)
         val caption =
             if (distance >= 2) {
-                sep(context, res.getQuantityString(R.plurals.widget_physio_in_days, distance.toInt(), distance.toInt()), absolute)
+                // The weekday is the value above it.
+                sep(
+                    context,
+                    res.getQuantityString(R.plurals.widget_physio_in_days, distance.toInt(), distance.toInt()),
+                    dayMonth(m.next.date),
+                )
             } else {
                 absolute
             }
@@ -368,17 +480,24 @@ internal object WidgetRenderer {
         val spoken = context.getString(R.string.widget_physio_content, "$dayName, $caption, $holds")
         if (size == WidgetSize.COMPACT) {
             // No label fits, so the caption says what the day is for.
-            val what = context.getString(R.string.widget_physio_compact, absolute)
+            val what = context.getString(R.string.widget_physio_compact, dayMonth(m.next.date))
             return compact(context, id, dayName, what, WidgetDestination.BODY, spoken)
+        }
+        if (size == WidgetSize.STACK) {
+            val what = context.getString(R.string.widget_physio_compact, dayMonth(m.next.date))
+            return stack(context, id, dayName, what, WidgetDestination.BODY, spoken)
         }
         val layout =
             when (size) {
-                WidgetSize.MEDIUM -> R.layout.widget_next_medium
+                WidgetSize.MEDIUM, WidgetSize.WIDE -> R.layout.widget_next_medium
                 WidgetSize.LARGE -> R.layout.widget_next_large
                 else -> R.layout.widget_next_small
             }
         val rv = RemoteViews(context.packageName, layout)
-        rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_next_physio_name))
+        rv.setTextViewText(
+            R.id.widget_label,
+            context.getString(if (size == WidgetSize.LARGE) R.string.widget_next_physio_name else R.string.widget_next_physio_short),
+        )
         rv.setTextViewText(R.id.widget_value, dayName)
         rv.setTextViewText(R.id.widget_caption, caption)
         val adherence =
@@ -392,27 +511,47 @@ internal object WidgetRenderer {
                 )
             }
         when (size) {
-            WidgetSize.COMPACT, WidgetSize.SMALL -> Unit
-            WidgetSize.MEDIUM -> {
+            WidgetSize.COMPACT, WidgetSize.STACK -> Unit
+            WidgetSize.SMALL, WidgetSize.TALL -> {
+                val tall = size == WidgetSize.TALL
+                rv.setInt(R.id.widget_caption, "setMaxLines", if (tall) 2 else 1)
+                // One count to a line: joined, they are wider than two cells at a large font.
+                val lines = "${exercises(context, m.next)}\n${plans(context, m.next)}"
+                rv.show(R.id.widget_detail1, lines.takeIf { tall })
+            }
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> {
+                rv.wrapDetails(size, 2, 2, 3)
                 rv.setTextViewText(R.id.widget_detail1, holds)
-                rv.setTextViewText(
+                rv.show(
                     R.id.widget_detail2,
-                    if (m.todayLogged) context.getString(R.string.widget_physio_today_logged) else "",
+                    if (m.todayLogged) context.getString(R.string.widget_physio_today_logged) else null,
                 )
-                rv.setTextViewText(
+                rv.show(
                     R.id.widget_detail3,
-                    adherence?.let { sep(context, context.getString(R.string.widget_physio_adherence_label), it) }.orEmpty(),
+                    m.adherence?.let { w ->
+                        if (size == WidgetSize.WIDE) {
+                            sep(context, context.getString(R.string.widget_physio_adherence_label), adherence.orEmpty())
+                        } else {
+                            context.getString(R.string.widget_physio_adherence_short, w.completed, w.expected)
+                        }
+                    },
                 )
             }
             WidgetSize.LARGE -> {
+                rv.setInt(R.id.widget_detail1, "setMaxLines", 2)
                 rv.setTextViewText(
                     R.id.widget_detail1,
                     if (m.todayLogged) sep(context, holds, context.getString(R.string.widget_physio_today_logged)) else holds,
                 )
                 val upcoming =
-                    m.upcoming.drop(1).map { day -> date(day.date) to holds(context, day) }
+                    m.upcoming.drop(1).map { day ->
+                        date(day.date) to exercises(context, day)
+                    }
                 val adherenceRow =
-                    adherence?.let { context.getString(R.string.widget_physio_adherence_label) to it }
+                    m.adherence?.let {
+                        context.getString(R.string.widget_physio_adherence_label) to
+                            context.getString(R.string.widget_physio_adherence_count, it.completed, it.expected)
+                    }
                 rowsText(rv, listOfNotNull(*upcoming.toTypedArray(), adherenceRow), 4)
                 rv.setTextViewText(R.id.widget_footer, context.getString(R.string.widget_physio_privacy))
             }
@@ -422,11 +561,13 @@ internal object WidgetRenderer {
     }
 
     private fun holds(context: Context, day: PhysioDay): String =
-        sep(
-            context,
-            context.resources.getQuantityString(R.plurals.widget_exercises, day.exercises, day.exercises),
-            context.resources.getQuantityString(R.plurals.widget_plans, day.plans, day.plans),
-        )
+        sep(context, exercises(context, day), plans(context, day))
+
+    private fun exercises(context: Context, day: PhysioDay): String =
+        context.resources.getQuantityString(R.plurals.widget_exercises, day.exercises, day.exercises)
+
+    private fun plans(context: Context, day: PhysioDay): String =
+        context.resources.getQuantityString(R.plurals.widget_plans, day.plans, day.plans)
 
     // -----------------------------------------------------------------------------------------
     // Readiness: stat
@@ -454,21 +595,34 @@ internal object WidgetRenderer {
         // the level is shown, so missing data never reads as readiness.
         val shortCaption = if (m.checkin == null) sep(context, noCheckin, asOf) else asOf
         val spoken = context.getString(R.string.widget_readiness_content, "$word, $shortCaption")
-        if (size == WidgetSize.COMPACT) return compact(context, id, level, shortCaption, WidgetDestination.HOME, spoken)
+        if (size == WidgetSize.COMPACT || size == WidgetSize.STACK) {
+            val caption = if (m.checkin == null) context.getString(R.string.widget_readiness_no_checkin_short) else asOf
+            return if (size == WidgetSize.COMPACT) compact(context, id, level, caption, WidgetDestination.HOME, spoken)
+            else stack(context, id, level, caption, WidgetDestination.HOME, spoken)
+        }
         val rv = RemoteViews(context.packageName, statLayout(size))
         rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_readiness_name))
-        rv.setTextViewText(R.id.widget_value, level)
-        rv.setTextViewTextSize(
-            R.id.widget_value,
-            TypedValue.COMPLEX_UNIT_SP,
-            if (size == WidgetSize.SMALL) 20f else 24f,
-        )
+        if (size == WidgetSize.LARGE) {
+            rv.setTextViewText(R.id.widget_value, level)
+            rv.setTextViewTextSize(R.id.widget_value, TypedValue.COMPLEX_UNIT_SP, 24f)
+            rv.show(R.id.widget_unit, null)
+        } else {
+            // The word is a step smaller than a score, and shrinks further where the column is narrow.
+            rv.setTextViewText(R.id.widget_value, sized(level, 0.86f))
+        }
         rv.setContentDescription(R.id.widget_value, word)
-        rv.setTextViewText(R.id.widget_unit, "")
-        // Medium and large print the check-in (or its absence) on their own line below.
-        rv.setTextViewText(R.id.widget_caption, if (size == WidgetSize.SMALL) shortCaption else asOf)
+        // Medium and larger print the check-in (or its absence) on their own line. In 2x1 a missing
+        // check-in matters more than the time.
+        rv.setTextViewText(
+            R.id.widget_caption,
+            when (size) {
+                WidgetSize.SMALL -> if (m.checkin == null) noCheckin else asOf
+                WidgetSize.TALL -> shortCaption
+                else -> asOf
+            },
+        )
         val checkinLine =
-            m.checkin?.let { context.getString(R.string.widget_readiness_checkin, dateTime(context, it.atMs)) }
+            m.checkin?.let { context.getString(R.string.widget_readiness_checkin, weekdayTime(context, it.atMs)) }
                 ?: noCheckin
         val energy = m.checkin?.energy?.let { context.getString(R.string.widget_readiness_out_of_five, it) }
         val sleep = m.checkin?.sleep?.let { context.getString(R.string.widget_readiness_out_of_five, it) }
@@ -478,8 +632,13 @@ internal object WidgetRenderer {
             m.acwr?.let { context.getString(R.string.widget_readiness_acwr_value, it) }
                 ?: context.getString(R.string.widget_readiness_acwr_building)
         when (size) {
-            WidgetSize.COMPACT, WidgetSize.SMALL -> Unit
-            WidgetSize.MEDIUM -> {
+            WidgetSize.COMPACT, WidgetSize.STACK -> Unit
+            WidgetSize.SMALL, WidgetSize.TALL -> {
+                // Only the level: what is behind it stays off the smallest squares (docs/widgets.md).
+                rv.setInt(R.id.widget_caption, "setMaxLines", if (size == WidgetSize.TALL) 3 else 1)
+            }
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> {
+                rv.wrapDetails(size, 3, 2, 3)
                 rv.setTextViewText(R.id.widget_detail1, checkinLine)
                 rv.setTextViewText(
                     R.id.widget_detail2,
@@ -491,7 +650,7 @@ internal object WidgetRenderer {
                 )
                 rv.setTextViewText(
                     R.id.widget_detail3,
-                    context.getString(R.string.widget_fact, context.getString(R.string.widget_readiness_acwr), acwr),
+                    context.getString(R.string.widget_fact, context.getString(R.string.widget_readiness_acwr_short), acwr),
                 )
             }
             WidgetSize.LARGE -> {
@@ -507,7 +666,7 @@ internal object WidgetRenderer {
                     ),
                     4,
                 )
-                rv.setTextViewText(R.id.widget_footer, context.getString(R.string.widget_provenance_native))
+                rv.setTextViewText(R.id.widget_footer, context.getString(R.string.widget_provenance_native_short))
                 rv.setViewVisibility(R.id.widget_action, View.VISIBLE)
                 rv.setTextViewText(R.id.widget_action, context.getString(R.string.widget_readiness_log))
                 rv.setOnClickPendingIntent(R.id.widget_action, openIntent(context, id, WidgetDestination.LOG))
@@ -548,10 +707,11 @@ internal object WidgetRenderer {
             }
         val meta = poundage?.let { sep(context, bow, it) } ?: bow
         val spoken = context.getString(R.string.widget_rig_content, "${m.name}, $meta")
-        if (size == WidgetSize.COMPACT) return compact(context, id, m.name, meta, WidgetDestination.RIGS, spoken)
+        if (size == WidgetSize.COMPACT) return compact(context, id, m.name, poundage ?: bow, WidgetDestination.RIGS, spoken)
+        if (size == WidgetSize.STACK) return stack(context, id, m.name, poundage ?: bow, WidgetDestination.RIGS, spoken)
         val layout =
             when (size) {
-                WidgetSize.MEDIUM -> R.layout.widget_card_medium
+                WidgetSize.MEDIUM, WidgetSize.WIDE -> R.layout.widget_card_medium
                 WidgetSize.LARGE -> R.layout.widget_card_large
                 else -> R.layout.widget_card_small
             }
@@ -561,8 +721,19 @@ internal object WidgetRenderer {
         rv.setTextViewText(R.id.widget_caption, meta)
         val facts = m.facts.map { fact -> context.getString(factLabel(fact.key)) to factValue(context, fact) }
         when (size) {
-            WidgetSize.COMPACT, WidgetSize.SMALL -> Unit
-            WidgetSize.MEDIUM -> {
+            WidgetSize.COMPACT, WidgetSize.STACK -> Unit
+            WidgetSize.SMALL, WidgetSize.TALL -> {
+                val tall = size == WidgetSize.TALL
+                val fact =
+                    facts.firstOrNull()?.let { (k, v) ->
+                        // The unit stays with its number when the line wraps.
+                        context.getString(R.string.widget_fact, k, v.replace(Regex(" (?=[a-z]+$)"), "\u00A0"))
+                    } ?: context.getString(R.string.widget_rig_no_tuning)
+                rv.setInt(R.id.widget_title, "setMaxLines", if (tall) 2 else 1)
+                rv.setInt(R.id.widget_caption, "setMaxLines", if (tall) 3 else 2)
+                rv.show(R.id.widget_detail1, fact.takeIf { tall })
+            }
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> {
                 val lines = facts.map { (k, v) -> context.getString(R.string.widget_fact, k, v) }
                 rv.setTextViewText(
                     R.id.widget_detail1,
@@ -628,8 +799,8 @@ internal object WidgetRenderer {
         val layout =
             when (size) {
                 WidgetSize.COMPACT -> R.layout.widget_pads_compact
-                WidgetSize.SMALL -> R.layout.widget_pads_small
-                WidgetSize.MEDIUM -> R.layout.widget_pads_medium
+                WidgetSize.STACK, WidgetSize.SMALL, WidgetSize.TALL -> R.layout.widget_pads_small
+                WidgetSize.MEDIUM, WidgetSize.WIDE -> R.layout.widget_pads_medium
                 WidgetSize.LARGE -> R.layout.widget_pads_large
             }
         val rv = RemoteViews(context.packageName, layout)
@@ -665,7 +836,7 @@ internal object WidgetRenderer {
                     context.resources.getQuantityString(
                         R.plurals.widget_pads_open_card,
                         it.arrowsPlanned,
-                        it.roundName,
+                        LastScorecard.shortRoundName(it.roundName) ?: it.roundName,
                         it.arrowsShot,
                         it.arrowsPlanned,
                     )
@@ -681,7 +852,7 @@ internal object WidgetRenderer {
 
     private fun statLayout(size: WidgetSize) =
         when (size) {
-            WidgetSize.MEDIUM -> R.layout.widget_stat_medium
+            WidgetSize.MEDIUM, WidgetSize.WIDE -> R.layout.widget_stat_medium
             WidgetSize.LARGE -> R.layout.widget_stat_large
             else -> R.layout.widget_stat_small
         }
@@ -715,18 +886,26 @@ internal object WidgetRenderer {
 
     private fun sep(context: Context, a: String, b: String) = context.getString(R.string.widget_separator, a, b)
 
-    private fun date(day: LocalDate): String {
-        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM")
+    private fun date(day: LocalDate): String = formatted(day, "EEEdMMM")
+
+    private fun dayMonth(day: LocalDate): String = unbroken(formatted(day, "dMMM"))
+
+    /** A day and its month, or an hour and its AM or PM, stay on one line when the text wraps. */
+    private fun unbroken(text: String) = text.replace(' ', '\u00A0')
+
+    private fun formatted(day: LocalDate, skeleton: String): String {
+        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
         return day.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
     }
 
-    private fun time(context: Context, epochMs: Long): String = DateFormat.getTimeFormat(context).format(Date(epochMs))
-
-    private fun dateTime(context: Context, epochMs: Long): String {
-        val day =
-            java.time.Instant.ofEpochMilli(epochMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        return "${date(day)} ${time(context, epochMs)}"
+    /** A check-in counts for a day and a half, so its weekday is enough to place it. */
+    private fun weekdayTime(context: Context, epochMs: Long): String {
+        val day = java.time.Instant.ofEpochMilli(epochMs).atZone(java.time.ZoneId.systemDefault()).dayOfWeek
+        return "${day.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${time(context, epochMs)}"
     }
+
+    private fun time(context: Context, epochMs: Long): String =
+        unbroken(DateFormat.getTimeFormat(context).format(Date(epochMs)))
 
     fun nameOf(kind: WidgetKind): Int =
         when (kind) {
@@ -736,6 +915,15 @@ internal object WidgetRenderer {
             WidgetKind.READINESS -> R.string.widget_readiness_name
             WidgetKind.ACTIVE_RIG -> R.string.widget_active_rig_name
             WidgetKind.QUICK_START -> R.string.widget_quick_start_name
+        }
+
+    /** The label where the column is narrow: one or two short words that fit at every font size. */
+    private fun shortNameOf(kind: WidgetKind): Int =
+        when (kind) {
+            WidgetKind.LAST_SCORECARD -> R.string.widget_last_scorecard_short
+            WidgetKind.NEXT_PHYSIO -> R.string.widget_next_physio_short
+            WidgetKind.QUICK_START -> R.string.widget_quick_start_short
+            else -> nameOf(kind)
         }
 
     fun destinationOf(kind: WidgetKind): WidgetDestination =
