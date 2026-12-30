@@ -515,7 +515,9 @@ internal object WidgetRenderer {
             WidgetSize.SMALL, WidgetSize.TALL -> {
                 val tall = size == WidgetSize.TALL
                 rv.setInt(R.id.widget_caption, "setMaxLines", if (tall) 2 else 1)
-                rv.show(R.id.widget_detail1, holds.takeIf { tall })
+                // One count to a line: joined, they are wider than two cells at a large font.
+                val lines = "${exercises(context, m.next)}\n${plans(context, m.next)}"
+                rv.show(R.id.widget_detail1, lines.takeIf { tall })
             }
             WidgetSize.MEDIUM, WidgetSize.WIDE -> {
                 rv.wrapDetails(size, 2, 2, 3)
@@ -543,7 +545,7 @@ internal object WidgetRenderer {
                 )
                 val upcoming =
                     m.upcoming.drop(1).map { day ->
-                        date(day.date) to res.getQuantityString(R.plurals.widget_exercises, day.exercises, day.exercises)
+                        date(day.date) to exercises(context, day)
                     }
                 val adherenceRow =
                     m.adherence?.let {
@@ -559,11 +561,13 @@ internal object WidgetRenderer {
     }
 
     private fun holds(context: Context, day: PhysioDay): String =
-        sep(
-            context,
-            context.resources.getQuantityString(R.plurals.widget_exercises, day.exercises, day.exercises),
-            context.resources.getQuantityString(R.plurals.widget_plans, day.plans, day.plans),
-        )
+        sep(context, exercises(context, day), plans(context, day))
+
+    private fun exercises(context: Context, day: PhysioDay): String =
+        context.resources.getQuantityString(R.plurals.widget_exercises, day.exercises, day.exercises)
+
+    private fun plans(context: Context, day: PhysioDay): String =
+        context.resources.getQuantityString(R.plurals.widget_plans, day.plans, day.plans)
 
     // -----------------------------------------------------------------------------------------
     // Readiness: stat
@@ -601,7 +605,7 @@ internal object WidgetRenderer {
         if (size == WidgetSize.LARGE) {
             rv.setTextViewText(R.id.widget_value, level)
             rv.setTextViewTextSize(R.id.widget_value, TypedValue.COMPLEX_UNIT_SP, 24f)
-            rv.setTextViewText(R.id.widget_unit, "")
+            rv.show(R.id.widget_unit, null)
         } else {
             // The word is a step smaller than a score, and shrinks further where the column is narrow.
             rv.setTextViewText(R.id.widget_value, sized(level, 0.86f))
@@ -721,8 +725,10 @@ internal object WidgetRenderer {
             WidgetSize.SMALL, WidgetSize.TALL -> {
                 val tall = size == WidgetSize.TALL
                 val fact =
-                    facts.firstOrNull()?.let { (k, v) -> context.getString(R.string.widget_fact, k, v) }
-                        ?: context.getString(R.string.widget_rig_no_tuning)
+                    facts.firstOrNull()?.let { (k, v) ->
+                        // The unit stays with its number when the line wraps.
+                        context.getString(R.string.widget_fact, k, v.replace(Regex(" (?=[a-z]+$)"), "\u00A0"))
+                    } ?: context.getString(R.string.widget_rig_no_tuning)
                 rv.setInt(R.id.widget_title, "setMaxLines", if (tall) 2 else 1)
                 rv.setInt(R.id.widget_caption, "setMaxLines", if (tall) 3 else 2)
                 rv.show(R.id.widget_detail1, fact.takeIf { tall })
